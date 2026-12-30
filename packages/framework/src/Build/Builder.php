@@ -439,14 +439,9 @@ final class Builder
         foreach ($manifest['routes'] as $pattern => $class) {
             $router->add($pattern, $class);
         }
-        $failure = null;
-        // Debug, so that a warning while rendering stops the build too.
-        $kernel = new Kernel($router, $manifest['layouts'], $manifest['site']['url'], $manifest['notFound'], debug: true,
-            log: function (\Throwable $e) use (&$failure) {
-                $failure = $e;
-            }, images: $manifest['images'], site: $manifest['site']);
-
         $known = [];
+        // Every address first: a page's breadcrumbs depend on which pages are above it.
+        $found = [];
         foreach ($pages as $pattern => ['class' => $class, 'file' => $file, 'server' => $server]) {
             if (!str_contains($pattern, '[')) {
                 $this->checkShadow($pattern);
@@ -472,6 +467,17 @@ final class Builder
             if (str_contains($pattern, '[') && !$server->dynamic) {
                 $known[$class] = $urls;
             }
+            $found[] = [$pattern, $class, $file, $server, $urls];
+        }
+
+        $failure = null;
+        // Debug, so that a warning while rendering stops the build too.
+        $kernel = new Kernel($router, $manifest['layouts'], $manifest['site']['url'], $manifest['notFound'], $known, debug: true,
+            log: function (\Throwable $e) use (&$failure) {
+                $failure = $e;
+            }, images: $manifest['images'], site: $manifest['site']);
+
+        foreach ($found as [$pattern, $class, $file, $server, $urls]) {
             foreach ($urls as $url) {
                 $failure = null;
                 str_contains($pattern, '[') && $this->checkShadow($url);

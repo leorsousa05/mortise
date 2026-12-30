@@ -13,8 +13,12 @@ final class Head
 
     /** @var array<string, array{int, string, string}> rank, tag and value, by what may appear once */
     private array $tags = [];
-    /** @var list<string> */
+    /** @var list<string> hand-written JSON-LD */
     private array $data = [];
+    /** @var array<string, true> the @type of each of those */
+    private array $written = [];
+    /** @var array<string, array{int, array}> rank and JSON-LD from helpers and automatic values, by @type */
+    private array $blocks = [];
     /** @var array<string, array{int, string}> rank and CSS, by component class */
     private array $styles = [];
 
@@ -85,10 +89,19 @@ final class Head
 
     public function jsonLd(array $data): void
     {
-        // HEX_TAG keeps "</script>" inside a value from ending the element.
-        $this->data[] = '<script type="application/ld+json">'
-            . json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)
-            . '</script>';
+        // Encoded now, so that a value that cannot be is reported at the line that passed it.
+        $this->data[] = self::script($data);
+        foreach (Schema::nodes($data) as $node) {
+            foreach ((array) ($node['@type'] ?? []) as $type) {
+                is_string($type) && $this->written[$type] = true;
+            }
+        }
+    }
+
+    /** The way to this page as [name => path], in place of the one made from its address. */
+    public function breadcrumbs(mixed $trail): void
+    {
+        $this->fact(fn () => $this->trail(Schema::trail($trail)));
     }
 
     /** For the renderer. CSS that the compiler has checked, once per component. */
@@ -105,11 +118,14 @@ final class Head
         $this->set("script:$url", '<script type="module"' . Escape::attr('src', $url) . '></script>');
     }
 
-    /** @param ?string $path the decoded path of the page; null: nothing is added by itself */
-    public function render(?string $path = null): string
+    /**
+     * @param ?string $path the decoded path of the page; null: nothing is added by itself
+     * @param list<string> $parents decoded paths of the pages above it, from "/" down
+     */
+    public function render(?string $path = null, array $parents = []): string
     {
         if ($path !== null) {
-            $this->automatic($path);
+            $this->automatic($path, $parents);
         }
 
         // Layout, then components, then page: between equal selectors the more specific place wins.
@@ -119,6 +135,11 @@ final class Head
 
         return implode('', array_column($this->tags, 1))
             . ($css === '' ? '' : "<style>$css</style>")
+            . implode('', array_map(
+                fn (array $block) => self::script($block[1]),
+                // A hand-written entry of a type replaces the one made here.
+                array_diff_key($this->blocks, $this->written),
+            ))
             . implode('', $this->data);
     }
 
@@ -130,7 +151,7 @@ final class Head
     }
 
     /** What every indexed page gets, ranked below anything a page, component or layout set. */
-    private function automatic(string $path): void
+    private function automatic(string $path, array $parents): void
     {
         $url = $this->site['url'] ?? '';
         if ($url === '' || self::hidden($this->tags['meta:robots'][2] ?? '')) {
@@ -153,6 +174,52 @@ final class Head
             $this->meta('og:image', $this->site['image']);
         }
         $this->tag('twitter:card', isset($this->tags['meta:og:image']) ? 'summary_large_image' : 'summary');
+
+        $name = $this->site['name'] ?? null;
+        if ($path === '/') {
+            if ($name !== null) {
+                $site = ['name' => $name, 'url' => "$url/"];
+                $this->block('WebSite', $site + array_filter(['inLanguage' => $this->site['language'] ?? null]));
+                $this->block('Organization', $site);
+            }
+
+            return;
+        }
+        $steps = $name === null ? [] : [[$name, '/']];
+        foreach ([...array_diff($parents, ['/']), $path] as $step) {
+            $segment = substr($step, strrpos($step, '/') + 1);
+            $steps[] = [ucfirst(str_replace(['-', '_'], ' ', $segment)), $step];
+        }
+        // This page is called what its title says; the others are not rendered now.
+        $steps[count($steps) - 1][0] = ($this->tags['title'][2] ?? '') ?: end($steps)[0];
+        if (count($steps) > 1) {
+            $this->trail($steps);
+        }
+    }
+
+    /** @param list<array{string, string}> $steps */
+    private function trail(array $steps): void
+    {
+        $items = [];
+        foreach ($steps as $i => [$name, $path]) {
+            $items[] = ['@type' => 'ListItem', 'position' => $i + 1, 'name' => $name, 'item' => ($this->site['url'] ?? '') . Escape::path($path)];
+        }
+        $this->block('BreadcrumbList', ['itemListElement' => $items]);
+    }
+
+    private function block(string $type, array $data): void
+    {
+        if (!isset($this->blocks[$type]) || $this->rank >= $this->blocks[$type][0]) {
+            $this->blocks[$type] = [$this->rank, ['@context' => 'https://schema.org', '@type' => $type] + $data];
+        }
+    }
+
+    private static function script(array $data): string
+    {
+        // HEX_TAG keeps "</script>" inside a value from ending the element.
+        return '<script type="application/ld+json">'
+            . json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)
+            . '</script>';
     }
 
     /** A full address as it is, or the full address of a picture in public/. */

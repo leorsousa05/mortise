@@ -17,7 +17,7 @@ final class Renderer
      * @param class-string<Component> $page
      * @param ?\Closure(Component): void $afterLoad where a form is submitted: after load(), before head()
      */
-    public function page(string $page, ?string $layout = null, array $props = [], ?\Closure $afterLoad = null, ?string $path = null): string
+    public function page(string $page, ?string $layout = null, array $props = [], ?\Closure $afterLoad = null, ?string $path = null, array $parents = []): string
     {
         $this->head = new Head($this->site, $this->images, $this->log);
         $instance = new $page($props);
@@ -30,7 +30,7 @@ final class Renderer
             }], Head::LAYOUT);
         }
 
-        $tags = $this->head->render($path);
+        $tags = $this->head->render($path, $parents);
         if ($tags === '') {
             return $html;
         }

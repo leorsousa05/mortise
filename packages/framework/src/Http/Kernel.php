@@ -86,10 +86,7 @@ final class Kernel
             return new Response($status, '', ['Location' => $match->redirect . ($query === '' ? '' : "?$query")]);
         }
         $page = $match?->value;
-        if ($page === null || (isset($this->paths[$page]) && !in_array($this->url($request), $this->paths[$page], true))) {
-            return $this->notFound($request->method === 'POST');
-        }
-        $props = $this->props($page, $match->params);
+        $props = $this->existing($match, $this->url($request));
         if ($props === null) {
             return $this->notFound($request->method === 'POST');
         }
@@ -138,7 +135,36 @@ final class Kernel
             ?? throw new \LogicException('No layout named ' . $page::LAYOUT);
 
         return (new Renderer($this->images, $this->site, $this->debug ? null : $this->log))
-            ->page($page, $layout, $params, afterLoad: $afterLoad, path: $path);
+            ->page($page, $layout, $params, afterLoad: $afterLoad, path: $path, parents: $path === null ? [] : $this->parents($path));
+    }
+
+    /** @return ?array<string, int|string> the props of the page at this address; null: there is none */
+    private function existing(?RouteMatch $match, string $url): ?array
+    {
+        $page = $match?->value;
+        if ($page === null || $match->redirect !== null || (isset($this->paths[$page]) && !in_array($url, $this->paths[$page], true))) {
+            return null;
+        }
+
+        return $this->props($page, $match->params);
+    }
+
+    /** @return list<string> the pages above this one that exist */
+    private function parents(string $path): array
+    {
+        $found = [];
+        $url = '';
+        foreach (array_slice(explode('/', rtrim($path, '/')), 0, -1) as $segment) {
+            $url .= $segment === '' ? '' : "/$segment";
+            $at = $url === '' ? '/' : $url;
+            $match = $this->router->match(Escape::path($at));
+            // A dynamic [param] page decides in load() whether it is there, so it is not linked to.
+            if ($this->existing($match, $at) !== null && !($match->params && $match->value::DYNAMIC)) {
+                $found[] = $at;
+            }
+        }
+
+        return $found;
     }
 
     private function notFound(bool $private = false): Response

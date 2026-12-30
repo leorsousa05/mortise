@@ -149,4 +149,71 @@ final class SeoTest extends SiteTestCase
         $this->assertStringContainsString('share%20picture.svg', $body);
         $this->assertStringContainsString('"/gone.svg"', file_get_contents("{$this->root}/log"));
     }
+
+    /** @return array<string, array> by @type */
+    private function ld(string $html): array
+    {
+        preg_match_all('~<script type="application/ld\+json">(.*?)</script>~s', $html, $m);
+        $found = array_map(fn (string $json) => json_decode($json, true, flags: JSON_THROW_ON_ERROR), $m[1]);
+        $this->assertCount(count($found), $types = array_column($found, null, '@type'), 'a type is repeated');
+
+        return $types;
+    }
+
+    /** @return list<array{string, string}> */
+    private function trail(string $path): array
+    {
+        return array_map(fn (array $i) => [$i['name'], $i['item']], $this->ld($this->get($path))['BreadcrumbList']['itemListElement'] ?? []);
+    }
+
+    public function testTheHomePageDescribesTheSite(): void
+    {
+        $this->build();
+        $this->assertSame([
+            'WebSite' => ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'Café & Co', 'url' => 'https://site.test/', 'inLanguage' => 'en'],
+            'Organization' => ['@context' => 'https://schema.org', '@type' => 'Organization', 'name' => 'Café & Co', 'url' => 'https://site.test/'],
+        ], $this->ld($this->get('/')));
+    }
+
+    public function testBreadcrumbsListOnlyParentsThatExist(): void
+    {
+        $paths = fn (string $list) => "static function paths(): array { return [$list]; }";
+        $this->build([
+            'pages/help/opening-hours/index.mor' => self::page('When we open'),
+            'pages/help/opening-hours/holidays.mor' => self::page('Holidays </script>'),
+            'pages/shop/[cat]/index.mor' => self::page('Category', '', 'prop string $cat; ' . $paths("['cat' => 'shoes']")),
+            'pages/shop/[cat]/[item].mor' => self::page('Item', '', 'prop string $cat; prop string $item; ' . $paths("['cat' => 'shoes', 'item' => 'red'], ['cat' => 'hats', 'item' => 'top']")),
+        ]);
+        $home = ['Café & Co', 'https://site.test/'];
+        $this->assertSame([$home, ['Opening hours', 'https://site.test/help/opening-hours'], ['Holidays </script>', 'https://site.test/help/opening-hours/holidays']], $this->trail('/help/opening-hours/holidays'));
+        $this->assertSame([$home, ['Shoes', 'https://site.test/shop/shoes'], ['Item', 'https://site.test/shop/shoes/red']], $this->trail('/shop/shoes/red'));
+        $this->assertSame([$home, ['Item', 'https://site.test/shop/hats/top']], $this->trail('/shop/hats/top'));
+        // Known while building too, not only live.
+        $this->assertStringContainsString('"Shoes"', file_get_contents(glob("{$this->root}/dist/public/_html/*/shop/shoes/red/index.html")[0]));
+    }
+
+    public function testAParentThatMayNotBeThereIsLeftOut(): void
+    {
+        $this->build([
+            'pages/u/[id].mor' => self::page('User', '', 'prop string $id; dynamic; static function sample(): array { return ["id" => "1"]; } function load() { $this->id === "1" || notFound(); }'),
+            'pages/u/[id]/posts.mor' => self::page('Posts', '', 'prop string $id; dynamic;'),
+        ]);
+        $this->assertSame([['Café & Co', 'https://site.test/'], ['Posts', 'https://site.test/u/zzz/posts']], $this->trail('/u/zzz/posts'));
+    }
+
+    public function testAPageCanWriteItsOwnTrail(): void
+    {
+        $this->build(['pages/a.mor' => self::page('A', "\$head->breadcrumbs(['Start' => '/', '2024' => '/a']);")]);
+        $this->assertSame([['Start', 'https://site.test/'], ['2024', 'https://site.test/a']], $this->trail('/a'));
+        foreach (['[]', "['X' => '/a?tag=x']", "['X' => '/a#top']", "['X' => 'about']", "['' => '/']", "['/a']", 'null'] as $trail) {
+            $this->assertRefused("\$head->breadcrumbs($trail);");
+        }
+    }
+
+    public function testHandWrittenDataReplacesTheSameType(): void
+    {
+        $this->build(['pages/index.mor' => self::page('Home', "\$head->jsonLd(['@context' => 'https://schema.org', '@graph' => [['@type' => ['WebSite', 'Thing'], 'name' => 'Mine']]]);")]);
+        $body = $this->get('/');
+        $this->assertSame([1, 1], [substr_count($body, '"WebSite"'), substr_count($body, '"Organization"')]);
+    }
 }
