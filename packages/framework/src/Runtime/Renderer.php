@@ -8,7 +8,7 @@ final class Renderer
     private Head $head;
 
     /** @param array<string, array{width: ?int, height: ?int, variants: array<int, string>}> $images from the build */
-    public function __construct(array $images = [])
+    public function __construct(array $images = [], private readonly array $site = [], private readonly ?\Closure $log = null)
     {
         $this->images = new Images($images);
     }
@@ -17,9 +17,9 @@ final class Renderer
      * @param class-string<Component> $page
      * @param ?\Closure(Component): void $afterLoad where a form is submitted: after load(), before head()
      */
-    public function page(string $page, ?string $layout = null, array $props = [], ?\Closure $afterLoad = null): string
+    public function page(string $page, ?string $layout = null, array $props = [], ?\Closure $afterLoad = null, ?string $path = null): string
     {
-        $this->head = new Head();
+        $this->head = new Head($this->site, $this->images, $this->log);
         $instance = new $page($props);
         $html = $this->run($instance, [], Head::PAGE, $afterLoad);
 
@@ -30,7 +30,7 @@ final class Renderer
             }], Head::LAYOUT);
         }
 
-        $tags = $this->head->render();
+        $tags = $this->head->render($path);
         if ($tags === '') {
             return $html;
         }

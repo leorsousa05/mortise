@@ -1,6 +1,8 @@
 <?php
 namespace Mortise\Build;
 
+use Mortise\Runtime\Head;
+use Mortise\Runtime\Escape;
 use Mortise\Code;
 use Mortise\Compiler\BlockSplitter;
 use Mortise\Compiler\ServerBlock;
@@ -132,7 +134,7 @@ final class Checks
             $meta[strtolower($found['name'] ?? '')] = trim($found['content'] ?? '');
         }
         // Nobody sees the description of a page that search engines are told to skip.
-        $hidden = $file === 'pages/404.mor' || stripos($meta['robots'] ?? '', 'noindex') !== false;
+        $hidden = $file === 'pages/404.mor' || Head::hidden($meta['robots'] ?? '');
         if (!$hidden && ($meta['description'] ?? '') === '') {
             $this->report(Code::PageHead, $file, 1, "$url has no description");
         }
@@ -224,7 +226,7 @@ final class Checks
             return null;
         }
 
-        $match = $this->router->match(implode('/', array_map(rawurlencode(...), explode('/', $path))));
+        $match = $this->router->match(Escape::path($path));
         $page = $match?->value;
         if ($page === null || (isset($this->known[$page]) && !in_array($path, $this->known[$page], true))) {
             return 'is neither a page nor a file in public/';

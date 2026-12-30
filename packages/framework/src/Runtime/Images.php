@@ -7,6 +7,11 @@ final class Images
     /** @param array<string, array{width: ?int, height: ?int, variants: array<int, string>}> $images by public URL */
     public function __construct(private readonly array $images = []) {}
 
+    public function has(string $src): bool
+    {
+        return isset($this->images[$src]);
+    }
+
     public function tag(string $src, string $alt, string $sizes, ?string $class, string $loading): string
     {
         // Encoded, because src can come from a visitor and this message goes to the log.
@@ -17,7 +22,7 @@ final class Images
             throw new \InvalidArgumentException('<Image> loading is "lazy" or "eager"');
         }
         $variants = $image['variants'];
-        $url = $variants ? end($variants) : implode('/', array_map(rawurlencode(...), explode('/', $src)));
+        $url = $variants ? end($variants) : Escape::path($src);
         $set = [];
         foreach (count($variants) > 1 ? $variants : [] as $width => $variant) {
             $set[] = "$variant {$width}w";

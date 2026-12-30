@@ -120,7 +120,7 @@ final class Kernel
         };
 
         try {
-            $html = $this->render($page, $props, $submit);
+            $html = $this->render($page, $props, $submit, $this->url($request));
         } catch (NotFound) {
             // Another visitor may get a page here, so a shared cache must not keep this 404.
             return $this->notFound($private);
@@ -132,12 +132,13 @@ final class Kernel
         return $this->html($status, $html, $private ? self::NEVER_CACHE : []);
     }
 
-    private function render(string $page, array $params = [], ?\Closure $afterLoad = null): string
+    private function render(string $page, array $params = [], ?\Closure $afterLoad = null, ?string $path = null): string
     {
         $layout = $this->layouts[$page::LAYOUT]
             ?? throw new \LogicException('No layout named ' . $page::LAYOUT);
 
-        return (new Renderer($this->images))->page($page, $layout, $params, afterLoad: $afterLoad);
+        return (new Renderer($this->images, $this->site, $this->debug ? null : $this->log))
+            ->page($page, $layout, $params, afterLoad: $afterLoad, path: $path);
     }
 
     private function notFound(bool $private = false): Response

@@ -11,16 +11,27 @@ final class Head
     /** Rank of whoever is calling now. */
     public int $rank = self::COMPONENT;
 
-    /** @var array<string, array{int, string}> rank and tag, by what may appear once */
+    /** @var array<string, array{int, string, string}> rank, tag and value, by what may appear once */
     private array $tags = [];
     /** @var list<string> */
     private array $data = [];
     /** @var array<string, array{int, string}> rank and CSS, by component class */
     private array $styles = [];
 
+    /**
+     * @param array{url?: string, name?: ?string, image?: ?string} $site from config/site.php
+     * @param ?\Closure $log where wrong input goes on a live page; null: it is thrown
+     */
+    public function __construct(
+        private readonly array $site = [],
+        private readonly Images $images = new Images(),
+        private readonly ?\Closure $log = null,
+    ) {
+    }
+
     public function title(string $title): void
     {
-        $this->set('title', '<title>' . Escape::text($title) . '</title>');
+        $this->set('title', '<title>' . Escape::text($title) . '</title>', $title);
     }
 
     public function description(string $description): void
@@ -30,14 +41,32 @@ final class Head
 
     public function meta(string $name, string $content): void
     {
+        $name = strtolower($name);
+        if ($name === 'og:image') {
+            $this->fact(fn () => $this->tag($name, $this->picture($content)));
+
+            return;
+        }
+        $this->tag($name, $content);
+    }
+
+    private function tag(string $name, string $content): void
+    {
         // Open Graph vocabularies use "property" where every other meta tag uses "name".
         $key = preg_match('/^(og|article|book|music|product|profile|video):/', $name) ? 'property' : 'name';
-        $this->set("meta:$name", '<meta' . Escape::attr($key, $name) . Escape::attr('content', $content) . '>');
+        $this->set("meta:$name", '<meta' . Escape::attr($key, $name) . Escape::attr('content', $content) . '>', $content);
     }
 
     public function canonical(string $url): void
     {
-        $this->set('canonical', '<link rel="canonical"' . Escape::url('href', $url) . '>');
+        // An empty value from missing data must not replace the page's own address.
+        if (trim($url) === '') {
+            return;
+        }
+        if (preg_match('~^/(?![/\\\\])~', $url)) {
+            $url = ($this->site['url'] ?? '') . $url;
+        }
+        $this->set('canonical', '<link rel="canonical"' . Escape::url('href', $url) . '>', Escape::safeUrl($url) ? $url : '');
     }
 
     public function link(string $rel, string $href): void
@@ -76,8 +105,13 @@ final class Head
         $this->set("script:$url", '<script type="module"' . Escape::attr('src', $url) . '></script>');
     }
 
-    public function render(): string
+    /** @param ?string $path the decoded path of the page; null: nothing is added by itself */
+    public function render(?string $path = null): string
     {
+        if ($path !== null) {
+            $this->automatic($path);
+        }
+
         // Layout, then components, then page: between equal selectors the more specific place wins.
         $styles = $this->styles;
         uasort($styles, fn (array $a, array $b) => $a[0] <=> $b[0]);
@@ -88,10 +122,72 @@ final class Head
             . implode('', $this->data);
     }
 
-    private function set(string $key, string $tag): void
+    /** Whether a robots value keeps the page out of search. */
+    public static function hidden(string $robots): bool
+    {
+        // Whole words of the list: "max-image-preview:none" hides nothing.
+        return (bool) preg_match('/(^|,)\s*(noindex|none)\s*(,|$)/i', $robots);
+    }
+
+    /** What every indexed page gets, ranked below anything a page, component or layout set. */
+    private function automatic(string $path): void
+    {
+        $url = $this->site['url'] ?? '';
+        if ($url === '' || self::hidden($this->tags['meta:robots'][2] ?? '')) {
+            return;
+        }
+        $this->rank = -1;
+        $this->canonical($url . Escape::path($path));
+        foreach ([
+            'og:title' => $this->tags['title'][2] ?? null,
+            'og:description' => $this->tags['meta:description'][2] ?? null,
+            'og:url' => $this->tags['canonical'][2] ?: null,
+            'og:type' => 'website',
+            'og:site_name' => $this->site['name'] ?? null,
+        ] as $name => $content) {
+            if ($content !== null) {
+                $this->tag($name, $content);
+            }
+        }
+        if (isset($this->site['image'])) {
+            $this->meta('og:image', $this->site['image']);
+        }
+        $this->tag('twitter:card', isset($this->tags['meta:og:image']) ? 'summary_large_image' : 'summary');
+    }
+
+    /** A full address as it is, or the full address of a picture in public/. */
+    private function picture(mixed $value): string
+    {
+        if (is_string($value)) {
+            if (preg_match('~^https?://[^/\s]~i', $value)) {
+                return $value;
+            }
+            if (str_starts_with($value, '/') && !str_starts_with($value, '//') && $this->images->has($value)) {
+                return ($this->site['url'] ?? '') . Escape::path($value);
+            }
+        }
+        // Encoded, because the value can come from a visitor and this message goes to the log.
+        throw new BadFact('og:image ' . json_encode(is_string($value) ? substr($value, 0, 200) : $value, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES)
+            . ' is neither a picture that was in public/ at build time (write it like /share.jpg) nor a full https:// address');
+    }
+
+    /** Wrong data must not take a live page down: the one tag is left out. */
+    private function fact(\Closure $set): void
+    {
+        try {
+            $set();
+        } catch (BadFact $e) {
+            if ($this->log === null) {
+                throw $e;
+            }
+            ($this->log)($e);
+        }
+    }
+
+    private function set(string $key, string $tag, string $value = ''): void
     {
         if (!isset($this->tags[$key]) || $this->rank >= $this->tags[$key][0]) {
-            $this->tags[$key] = [$this->rank, $tag];
+            $this->tags[$key] = [$this->rank, $tag, $value];
         }
     }
 }

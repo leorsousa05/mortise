@@ -1,6 +1,9 @@
 <?php
 namespace Mortise\Build;
 
+use Mortise\Runtime\Head;
+use Mortise\Runtime\Escape;
+use Mortise\Runtime\BadFact;
 use Mortise\Code;
 use Mortise\CompileError;
 use Mortise\Compiler\BlockSplitter;
@@ -463,7 +466,7 @@ final class Builder
                 };
             } catch (\Throwable $e) {
                 [$at, $line] = $this->locate($e, $file);
-                $this->problem($at, $line, $e->getMessage());
+                $this->problem($at, $line, $e->getMessage(), $e instanceof BadFact ? Code::BadFact : Code::Build);
                 continue;
             }
             if (str_contains($pattern, '[') && !$server->dynamic) {
@@ -472,7 +475,7 @@ final class Builder
             foreach ($urls as $url) {
                 $failure = null;
                 str_contains($pattern, '[') && $this->checkShadow($url);
-                $encoded = implode('/', array_map(rawurlencode(...), explode('/', $url)));
+                $encoded = Escape::path($url);
                 if ($router->match($encoded)?->value !== $class) {
                     $this->problem($file, 1, "$url from paths() belongs to another page");
                     continue;
@@ -494,7 +497,7 @@ final class Builder
                 is_dir($folder) || mkdir($folder, 0755, true);
                 file_put_contents("$folder/index.html", $response->body);
                 // Printed by Head, so the attribute order is known.
-                if (!preg_match('/<meta name="robots" content="[^"]*noindex/i', $response->body)) {
+                if (!preg_match('/<meta name="robots" content="([^"]*)"/i', $response->body, $m) || !Head::hidden($m[1])) {
                     $this->indexed[] = $encoded;
                 }
             }
@@ -564,7 +567,7 @@ final class Builder
             return;
         }
         [$file, $line] = $this->locate($e, $file);
-        $this->problem($file, $line, "$url: {$e->getMessage()}");
+        $this->problem($file, $line, "$url: {$e->getMessage()}", $e instanceof BadFact ? Code::BadFact : Code::Build);
     }
 
     /** A file in public/ with a page's address would be served in its place. */
@@ -624,8 +627,8 @@ final class Builder
         return false;
     }
 
-    private function problem(string $file, int $line, string $message): void
+    private function problem(string $file, int $line, string $message, Code $code = Code::Build): void
     {
-        $this->problems[] = new Diagnostic(Code::Build->value, $file, $line, $message, Code::Build->fix());
+        $this->problems[] = new Diagnostic($code->value, $file, $line, $message, $code->fix());
     }
 }

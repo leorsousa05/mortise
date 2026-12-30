@@ -37,6 +37,12 @@ final class Escape
         return " $name=\"" . self::text($value) . '"';
     }
 
+    /** A decoded path, written as a URL takes it. */
+    public static function path(string $path): string
+    {
+        return implode('/', array_map(rawurlencode(...), explode('/', $path)));
+    }
+
     public static function url(string $name, mixed $value): string
     {
         if (!is_bool($value) && $value !== null) {

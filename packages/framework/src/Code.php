@@ -27,6 +27,7 @@ enum Code: string
     case DuplicateKeyframes = 'E021';
     case UnsetState = 'E022';
     case MissingFunction = 'E023';
+    case BadFact = 'E024';
     /** A code starting with W is a warning. */
     case NoSample = 'W001';
 
@@ -51,6 +52,7 @@ enum Code: string
             self::DuplicateKeyframes => 'Rename one: @keyframes names are shared by the whole site.',
             self::UnsetState => 'Set it in load(), or give it a default.',
             self::MissingFunction => 'Fix the name, or install the PHP extension that has it (mb_* is mbstring, image* is gd).',
+            self::BadFact => 'Pass the real value in the form LANGUAGE.md shows. If you do not know it, ask; leave the call out until then.',
             self::NoSample => 'Add static function sample(): array with one value per [parameter], so check can render the page.',
             self::Build => 'Fix the file named here and build again.',
             self::BadImage => 'Put a valid JPEG, PNG, WebP, GIF or SVG in public/, at most 60 megapixels.',
