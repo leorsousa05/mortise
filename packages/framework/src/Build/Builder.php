@@ -159,6 +159,13 @@ final class Builder
         mkdir("$work/public/_mortise", 0755, true);
         $this->assets();
         [$pages, $layouts, $notFound] = $this->compile("M{$id}_", "$work/private", "$work/public");
+        if (!$this->problems) {
+            $compiled = [];
+            foreach ($this->sources as $class => $file) {
+                $compiled["$work/private/compiled/$class.php"] = $file;
+            }
+            $this->problems = Checks::missingFunctions($compiled);
+        }
         if ($this->problems) {
             return;
         }

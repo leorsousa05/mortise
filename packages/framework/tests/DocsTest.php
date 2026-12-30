@@ -1,0 +1,64 @@
+<?php
+namespace Mortise\Tests;
+
+use Mortise\Build\Builder;
+use Mortise\Build\Files;
+use Mortise\Cli\Project;
+
+/** What an agent reads has to be true: the starter site and every example in the docs pass "check". */
+final class DocsTest extends SiteTestCase
+{
+    private const AI = __DIR__ . '/../ai';
+    private const SKELETON = __DIR__ . '/../../skeleton';
+
+    /** Replaces the little test site with the one a new user gets. */
+    private function useSkeleton(): void
+    {
+        foreach (['config', 'layouts', 'pages', 'components', 'public'] as $folder) {
+            Files::delete("{$this->root}/$folder");
+            Files::copy(self::SKELETON . "/$folder", "{$this->root}/$folder");
+        }
+    }
+
+    public function testTheStarterSiteIsCleanAndBuilds(): void
+    {
+        $this->useSkeleton();
+        $this->assertSame([], (new Builder($this->root))->check());
+        $this->assertSame([], (new Builder($this->root))->build());
+    }
+
+    public function testEveryExampleInTheDocsPassesCheck(): void
+    {
+        $this->useSkeleton();
+        $examples = [];
+        foreach (Files::all(self::AI) as $name => $path) {
+            // ```mor path/to/file.mor
+            preg_match_all('/^```mor (\S+)\n(.*?)^```$/ms', file_get_contents($path), $blocks, PREG_SET_ORDER);
+            foreach ($blocks as [, $file, $source]) {
+                $this->assertTrue(($examples[$file] ?? $source) === $source, "$name: a second, different $file");
+                $examples[$file] = $source;
+            }
+        }
+        $this->assertGreaterThan(8, count($examples));
+        $this->write($examples + ['public/photo.svg' => '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>']);
+
+        $this->assertSame([], (new Builder($this->root))->check());
+    }
+
+    public function testSyncBringsTheReferenceAndSkills(): void
+    {
+        $this->assertSame([
+            '.claude/skills/mortise-add-island/SKILL.md', '.claude/skills/mortise-create-component/SKILL.md',
+            '.claude/skills/mortise-create-page/SKILL.md', 'LANGUAGE.md',
+        ], (new Project($this->root))->sync(self::AI));
+        $this->assertLessThanOrEqual(400, count(file(self::AI . '/LANGUAGE.md')));
+    }
+
+    public function testEveryCommandIsDocumented(): void
+    {
+        $reference = file_get_contents(self::AI . '/LANGUAGE.md');
+        foreach (['dev', 'check', 'build', 'list', 'make:page', 'make:component', 'sync'] as $command) {
+            $this->assertStringContainsString("mortise $command", $reference, $command);
+        }
+    }
+}

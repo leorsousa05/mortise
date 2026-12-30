@@ -1,0 +1,4 @@
+/* Styles for the whole site. Styles of one component go in its <style> block. */
+:root { font-family: system-ui, sans-serif; line-height: 1.6; color-scheme: light dark; }
+body { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+img { max-width: 100%; height: auto; }

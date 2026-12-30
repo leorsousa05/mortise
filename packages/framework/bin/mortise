@@ -35,7 +35,12 @@ if ($command === 'dev') {
     putenv("MORTISE_ROOT=$root");
     putenv("MORTISE_URL=http://127.0.0.1:$port");
     // Only this machine can reach it: it shows errors and paths.
-    passthru(escapeshellarg(PHP_BINARY) . " -S 127.0.0.1:$port " . escapeshellarg(__DIR__ . '/../resources/dev.php'), $code);
+    $server = ['-S', "127.0.0.1:$port", __DIR__ . '/../resources/dev.php'];
+    // Becoming the server, so that stopping this process stops it. A child would be left running.
+    if (function_exists('pcntl_exec')) {
+        pcntl_exec(PHP_BINARY, $server);
+    }
+    passthru(implode(' ', array_map(escapeshellarg(...), [PHP_BINARY, ...$server])), $code);
     exit($code);
 }
 

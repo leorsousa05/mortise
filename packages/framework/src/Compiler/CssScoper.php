@@ -117,6 +117,11 @@ final class CssScoper
         if ($selector === '') {
             $this->fail('Empty selector');
         }
+        // From Vue and Svelte. A browser would drop the whole rule.
+        // Escapes and strings go first: ".md\:deep" and [href$=":global"] are ordinary CSS.
+        if (preg_match('/:(global|deep)\b/i', preg_replace('/\\\\.|"[^"]*"|\'[^\']*\'/s', '', $selector))) {
+            $this->fail(':global and :deep do not exist; put site-wide CSS in a file in public/');
+        }
         $depth = 0;
         $at = strlen($selector);
         for ($i = 0; $i < strlen($selector); $i = $this->after($selector, $i)) {

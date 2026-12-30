@@ -26,6 +26,7 @@ enum Code: string
     case BrokenLink = 'E020';
     case DuplicateKeyframes = 'E021';
     case UnsetState = 'E022';
+    case MissingFunction = 'E023';
     /** A code starting with W is a warning. */
     case NoSample = 'W001';
 
@@ -49,6 +50,7 @@ enum Code: string
             self::BrokenLink => 'Point it at a page or at a file in public/.',
             self::DuplicateKeyframes => 'Rename one: @keyframes names are shared by the whole site.',
             self::UnsetState => 'Set it in load(), or give it a default.',
+            self::MissingFunction => 'Fix the name, or install the PHP extension that has it (mb_* is mbstring, image* is gd).',
             self::NoSample => 'Add static function sample(): array with one value per [parameter], so check can render the page.',
             self::Build => 'Fix the file named here and build again.',
             self::BadImage => 'Put a valid JPEG, PNG, WebP, GIF or SVG in public/, at most 60 megapixels.',

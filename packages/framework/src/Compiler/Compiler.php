@@ -72,6 +72,10 @@ final class Compiler
     {
         $blocks = BlockSplitter::split($source, $file);
         $server = ServerBlock::parse($blocks->server ?? '', $blocks->serverLine ?: 1, $file);
+        // Said in a component or layout they would do nothing, without a word.
+        if (!$isPage && ($server->dynamic || $server->layout !== null)) {
+            throw CompileError::at(Code::ServerSyntax, $file, $blocks->serverLine, 'Only a page can say dynamic; or layout');
+        }
         $nodes = MarkupParser::parse($blocks->markup, $file);
         // The blank lines left where the blocks were are not output, and would shift every later line.
         if (($nodes[0] ?? null) instanceof Node\Text) {

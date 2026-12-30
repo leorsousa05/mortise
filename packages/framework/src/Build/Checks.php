@@ -26,6 +26,40 @@ final class Checks
     ) {}
 
     /**
+     * Calls to functions that are not there, also in code that no page ran, such as submit().
+     * Compiled files keep the line numbers of their sources.
+     * @param array<string, string> $compiled source file by compiled path
+     * @return list<Diagnostic>
+     */
+    public static function missingFunctions(array $compiled): array
+    {
+        $found = [];
+        foreach ($compiled as $path => $file) {
+            $code = file_get_contents($path);
+            $tokens = array_values(array_filter(\PhpToken::tokenize($code), fn (\PhpToken $t) => !$t->isIgnorable()));
+            foreach ($tokens as $i => $token) {
+                if (!$token->is([T_STRING, T_NAME_FULLY_QUALIFIED, T_NAME_QUALIFIED]) || ($tokens[$i + 1]->text ?? '') !== '('
+                    || $tokens[$i - 1]->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW, T_ATTRIBUTE])
+                    // "function &name(" declares one too.
+                    || ($tokens[$i - 1]->text === '&' && $tokens[$i - 2]->is(T_FUNCTION))) {
+                    continue;
+                }
+                $name = ltrim($token->text, '\\');
+                // The second is what every compiled file imports: request(), redirect() and so on.
+                // Code that asks first is left alone.
+                $guarded = '/\b(?:function_exists|is_callable)\(\s*[\'"]\\\\*' . preg_quote($name, '/') . '[\'"]/';
+                if (function_exists($name) || function_exists("Mortise\\Runtime\\$name") || preg_match($guarded, $code)) {
+                    continue;
+                }
+                $missing = Code::MissingFunction;
+                $found["$file {$token->line} $name"] = new Diagnostic($missing->value, $file, $token->line, "$name() does not exist in this PHP", $missing->fix());
+            }
+        }
+
+        return array_values($found);
+    }
+
+    /**
      * @param list<array{url: string, file: string, html: string}> $pages
      * @return list<Diagnostic>
      */

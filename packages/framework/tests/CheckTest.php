@@ -36,6 +36,21 @@ final class CheckTest extends SiteTestCase
         $this->assertSame([], $this->check());
     }
 
+    public function testCallsThatExistAreNotReported(): void
+    {
+        $this->write(['pages/s.mor' => "<server>\nfunction submit(Request \$r)\n{\n    if (function_exists('not_here')) { not_here(); }\n    \$a = array_map(fn (\$x) => \\strlen(\$x), [new \\ArrayObject(), \\DateTime::createFromFormat('Y', '1')?->format('Y'), \$this->name()]);\n    invalid([]); redirect('/');\n}\nfunction name(): string { return ''; }\nfunction head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n</server>x"]);
+        $this->assertSame([], $this->check());
+    }
+
+    public function testValidCodeAndCssThatOnlyLookWrongAreNotReported(): void
+    {
+        $this->write([
+            'components/C.mor' => "<server>\nfunction load()\n{\n    if (function_exists(\"no_a\")) no_a();\n    if (function_exists('\\no_b')) \\no_b();\n    if (is_callable('no_c')) no_c();\n    \$o = new class { public function &items(): array { static \$a = []; return \$a; } };\n    \$f = fn (#[\\SensitiveParameter('a')] \$x) => 1;\n}\n</server>\n<i></i>\n<style>\na[href$=\":global\"] {} [data-x=':deep'] {} .md\\:deep {} .hover\\:global {}\n</style>\n",
+            'pages/index.mor' => self::HEAD . '<C />',
+        ]);
+        $this->assertSame([], $this->check());
+    }
+
     public function testRelativeLinksFollowTheBaseElement(): void
     {
         $this->write(['public/a.pdf' => 'x', 'layouts/main.mor' => '<html><head><base href="/"></head><body><slot /></body></html>', 'pages/x/y.mor' => self::HEAD . '<a href="a.pdf">a</a>']);
@@ -71,6 +86,11 @@ final class CheckTest extends SiteTestCase
                 'components/B.mor' => "<i></i>\n<style>\n@keyframes spin { to { opacity: 1 } }\n</style>\n",
             ], 'E021', 'components/B.mor', 3],
             'state never set' => [$page("") + ['components/S.mor' => "<server>\nstate int \$n;\n</server>\n<i></i>"], 'E022', 'components/S.mor', 2],
+            'missing function in submit()' => [['pages/s.mor' => "<server>\nfunction submit(Request \$r)\n{\n    no_such_function(1);\n}\nfunction head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n</server>x"], 'E023', 'pages/s.mor', 4],
+            'missing function in a branch' => [$page("\n{#if false}{no_such_function()}{/if}"), 'E023', 'pages/index.mor', 5],
+            'dynamic in a component' => [['components/C.mor' => "<server>\ndynamic;\n</server>\n<i></i>"], 'E003', 'components/C.mor', 1],
+            'layout chosen by a component' => [['components/C.mor' => "<server>\nlayout main;\n</server>\n<i></i>"], 'E003', 'components/C.mor', 1],
+            ':global in CSS' => [['components/C.mor' => "<i></i>\n<style>\n:global(body) { margin: 0 }\n</style>\n"], 'E014', 'components/C.mor', 2],
             'own index.php in public' => [['public/index.php' => 'x'], 'E017', 'public/index.php', 1],
             'sample() of the wrong type' => [['pages/u/[id].mor' => "<server>\nprop int \$id; dynamic; static function sample(): array { return ['id' => 'abc']; }\n</server>x"], 'E017', 'pages/u/[id].mor', 1],
             'sample() not found' => [['pages/u/[id].mor' => "<server>\nprop int \$id; dynamic; static function sample(): array { return ['id' => 1]; }\nfunction load() { notFound(); }\n</server>x"], 'E017', 'pages/u/[id].mor', 1],

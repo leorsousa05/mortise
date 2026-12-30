@@ -9,7 +9,7 @@
 Mortise is a PHP frontend framework built to be used together with a coding agent: server components with a small template language of its own, opt-in JavaScript islands, static pages by default, and errors an agent can act on.
 
 > [!WARNING]
-> Early development. The command line works, but there is **no starter site, language reference or agent skills yet**.
+> Early development. The core is in place, but it is **not on Packagist**, and the landing page and local business templates are not written yet.
 
 ## What works today
 
@@ -55,6 +55,22 @@ Mortise is a PHP frontend framework built to be used together with a coding agen
 - **Fast:** static HTML without starting PHP, and no JavaScript on pages without islands.
 - **Plain hosting:** PHP 8.3 or newer on Apache, with no Node, database or third-party runtime dependencies.
 
+## For your coding agent
+
+A new site comes with `AGENTS.md`, and `mortise sync` puts in the [language reference](packages/framework/ai/LANGUAGE.md) and three skills: create a page, create a component, add an island. Every example in them is compiled and checked by the tests.
+
+## Speed
+
+Measured by `packages/framework/bench/run.sh` on the starter site (PHP 8.3, OPcache, Apache in Docker, AMD Ryzen 5 5500):
+
+| What | Result | Target |
+| --- | --- | --- |
+| Static page, median server time | 1.1 ms | under 10 ms |
+| Dynamic page, median server time | 1.7 ms | under 30 ms |
+| Island runtime | 1.6 KB gzip | under 3 KB |
+| JavaScript on a page without islands | 0 | 0 |
+| Lighthouse mobile performance | 100 | 95 or more |
+
 ## Command line
 
 ```bash
@@ -78,17 +94,18 @@ Upload the content of `dist/public/` to the web root and `dist/private/` beside 
 You only need Docker.
 
 ```bash
-cd packages/framework
-docker run --rm -v "$PWD":/app -w /app -u "$(id -u):$(id -g)" composer:2 composer install
-docker build -t mortise-test - < docker/Dockerfile   # PHP with GD, for the image tests
-docker run --rm -v "$PWD":/app -w /app -u "$(id -u):$(id -g)" mortise-test vendor/bin/phpunit
-tests/apache/run.sh   # builds a site and serves it with Apache
+cd packages
+docker run --rm -v "$PWD":/packages -w /packages/framework -u "$(id -u):$(id -g)" composer:2 composer install
+docker build -t mortise-test - < framework/docker/Dockerfile   # PHP with GD, for the image tests
+docker run --rm -v "$PWD":/packages -w /packages/framework -u "$(id -u):$(id -g)" mortise-test vendor/bin/phpunit
+framework/tests/apache/run.sh   # builds a site and serves it with Apache
+framework/bench/run.sh          # speed targets; LIGHTHOUSE=1 adds Lighthouse
 ```
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| `packages/framework` | The compiler and its tests |
-| `packages/skeleton` | Starting point for a new site (only `composer.json` and `.gitignore` so far) |
+| `packages/framework` | The compiler, command line, docs for agents and tests |
+| `packages/skeleton` | Starting point for a new site  |
 | `docs/superpowers` | Design and implementation plan |
