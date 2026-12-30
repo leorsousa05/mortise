@@ -1,5 +1,5 @@
 <?php
-namespace Fw;
+namespace Mortise;
 
 /** Every error the framework reports, each with the fix an agent should apply. */
 enum Code: string

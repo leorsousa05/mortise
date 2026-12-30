@@ -1,5 +1,5 @@
 <?php
-namespace Fw\Compiler;
+namespace Mortise\Compiler;
 
 /** A prop or state line. `default` is PHP source, null when there is none. */
 final class Declaration

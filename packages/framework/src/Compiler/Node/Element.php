@@ -1,5 +1,5 @@
 <?php
-namespace Fw\Compiler\Node;
+namespace Mortise\Compiler\Node;
 
 /** An HTML element, or a component when the tag starts with a capital. */
 final class Element

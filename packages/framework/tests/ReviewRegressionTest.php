@@ -1,10 +1,10 @@
 <?php
-namespace Fw\Tests;
+namespace Mortise\Tests;
 
-use Fw\Compiler\BlockSplitter;
-use Fw\Compiler\MarkupParser;
-use Fw\Compiler\ServerBlock;
-use Fw\CompileError;
+use Mortise\Compiler\BlockSplitter;
+use Mortise\Compiler\MarkupParser;
+use Mortise\Compiler\ServerBlock;
+use Mortise\CompileError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -12,7 +12,7 @@ final class ReviewRegressionTest extends TestCase
 {
     public function testByteOrderMarkDoesNotPublishTheServerBlock(): void
     {
-        $blocks = BlockSplitter::split("\xEF\xBB\xBF<server>\nprop string \$a;\n</server>", 'a.fw');
+        $blocks = BlockSplitter::split("\xEF\xBB\xBF<server>\nprop string \$a;\n</server>", 'a.mortise');
         $this->assertNotNull($blocks->server);
         $this->assertStringNotContainsString('prop', $blocks->markup);
     }
@@ -37,7 +37,7 @@ final class ReviewRegressionTest extends TestCase
     #[DataProvider('markup')]
     public function testRejectsMarkup(string $markup, string $code, int $line): void
     {
-        $this->assertFails(fn () => MarkupParser::parse($markup, 'a.fw'), $code, $line);
+        $this->assertFails(fn () => MarkupParser::parse($markup, 'a.mortise'), $code, $line);
     }
 
     public static function server(): array
@@ -58,21 +58,21 @@ final class ReviewRegressionTest extends TestCase
     #[DataProvider('server')]
     public function testRejectsServer(string $src, string $code): void
     {
-        $this->assertFails(fn () => ServerBlock::parse($src, 1, 'a.fw'), $code, 1);
+        $this->assertFails(fn () => ServerBlock::parse($src, 1, 'a.mortise'), $code, 1);
     }
 
     public function testBareLessThanCannotStartATagWithWhatFollows(): void
     {
-        $nodes = MarkupParser::parse('<<!-- -->{$x}>', 'a.fw');
+        $nodes = MarkupParser::parse('<<!-- -->{$x}>', 'a.mortise');
         $this->assertSame('&lt;', $nodes[0]->text);
     }
 
     public function testAcceptsWhatIsValid(): void
     {
-        $this->assertSame('blog-post', ServerBlock::parse('layout blog-post;', 1, 'a.fw')->layout);
-        $this->assertNotEmpty(MarkupParser::parse('{#if $a}{:else if($b)}{/if}', 'a.fw'));
-        $this->assertNotEmpty(MarkupParser::parse(str_repeat('< ', 200000), 'a.fw'));
-        ServerBlock::parse('function a() { return "\400"; }', 1, 'a.fw');
+        $this->assertSame('blog-post', ServerBlock::parse('layout blog-post;', 1, 'a.mortise')->layout);
+        $this->assertNotEmpty(MarkupParser::parse('{#if $a}{:else if($b)}{/if}', 'a.mortise'));
+        $this->assertNotEmpty(MarkupParser::parse(str_repeat('< ', 200000), 'a.mortise'));
+        ServerBlock::parse('function a() { return "\400"; }', 1, 'a.mortise');
     }
 
     private function assertFails(callable $run, string $code, int $line): void

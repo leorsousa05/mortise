@@ -1,13 +1,13 @@
 <?php
-namespace Fw\Tests;
+namespace Mortise\Tests;
 
-use Fw\Compiler\Node\EachBlock;
-use Fw\Compiler\Node\Element;
-use Fw\Compiler\Node\Expr;
-use Fw\Compiler\Node\IfBlock;
-use Fw\Compiler\Node\Text;
-use Fw\Compiler\MarkupParser;
-use Fw\CompileError;
+use Mortise\Compiler\Node\EachBlock;
+use Mortise\Compiler\Node\Element;
+use Mortise\Compiler\Node\Expr;
+use Mortise\Compiler\Node\IfBlock;
+use Mortise\Compiler\Node\Text;
+use Mortise\Compiler\MarkupParser;
+use Mortise\CompileError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -15,7 +15,7 @@ final class MarkupParserTest extends TestCase
 {
     private static function parse(string $markup): array
     {
-        return MarkupParser::parse($markup, 'a.fw');
+        return MarkupParser::parse($markup, 'a.mortise');
     }
 
     public static function expressions(): array

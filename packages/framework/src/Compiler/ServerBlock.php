@@ -1,8 +1,8 @@
 <?php
-namespace Fw\Compiler;
+namespace Mortise\Compiler;
 
-use Fw\Code;
-use Fw\CompileError;
+use Mortise\Code;
+use Mortise\CompileError;
 
 final class ServerBlock
 {

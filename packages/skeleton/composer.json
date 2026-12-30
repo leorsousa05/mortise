@@ -1,8 +1,8 @@
 {
-  "name": "fw/skeleton",
+  "name": "mortise/skeleton",
   "type": "project",
   "license": "MIT",
-  "require": { "fw/framework": "@dev" },
+  "require": { "mortise/framework": "@dev" },
   "repositories": [ { "type": "path", "url": "../framework" } ],
   "autoload": { "classmap": [ "app/" ] }
 }

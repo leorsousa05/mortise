@@ -1,8 +1,8 @@
 <?php
-namespace Fw\Tests;
+namespace Mortise\Tests;
 
-use Fw\Compiler\ServerBlock;
-use Fw\CompileError;
+use Mortise\Compiler\ServerBlock;
+use Mortise\CompileError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -21,7 +21,7 @@ final class ServerBlockTest extends TestCase
           // a comment
           function load(): void { $this->list = ["{$this->title}"]; }
           static function paths(): array { return []; }
-        PHP, 1, 'a.fw');
+        PHP, 1, 'a.mortise');
 
         $this->assertSame('blog', $server->layout);
         $this->assertTrue($server->dynamic);
@@ -59,7 +59,7 @@ final class ServerBlockTest extends TestCase
     public function testRejects(string $src, string $code, int $line): void
     {
         try {
-            ServerBlock::parse($src, 1, 'a.fw');
+            ServerBlock::parse($src, 1, 'a.mortise');
             $this->fail('accepted');
         } catch (CompileError $e) {
             $this->assertSame([$code, $line], [$e->diagnostic->code, $e->diagnostic->line], $e->getMessage());

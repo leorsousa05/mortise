@@ -1,5 +1,5 @@
 <?php
-namespace Fw\Compiler;
+namespace Mortise\Compiler;
 
 final class Blocks
 {

@@ -1,5 +1,5 @@
 <?php
-namespace Fw\Compiler\Node;
+namespace Mortise\Compiler\Node;
 
 /** `{code}`, or `{@html code}` when raw. */
 final class Expr

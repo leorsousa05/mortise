@@ -1,5 +1,5 @@
 <?php
-namespace Fw\Compiler\Node;
+namespace Mortise\Compiler\Node;
 
 final class Text
 {

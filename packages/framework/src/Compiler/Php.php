@@ -1,5 +1,5 @@
 <?php
-namespace Fw\Compiler;
+namespace Mortise\Compiler;
 
 /** Small helpers over PHP's own tokenizer. */
 final class Php

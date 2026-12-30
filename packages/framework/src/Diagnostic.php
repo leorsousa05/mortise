@@ -1,5 +1,5 @@
 <?php
-namespace Fw;
+namespace Mortise;
 
 final class Diagnostic
 {

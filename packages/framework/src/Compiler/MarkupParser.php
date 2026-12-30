@@ -1,14 +1,14 @@
 <?php
-namespace Fw\Compiler;
+namespace Mortise\Compiler;
 
-use Fw\Code;
-use Fw\CompileError;
-use Fw\Compiler\Node\Attribute;
-use Fw\Compiler\Node\EachBlock;
-use Fw\Compiler\Node\Element;
-use Fw\Compiler\Node\Expr;
-use Fw\Compiler\Node\IfBlock;
-use Fw\Compiler\Node\Text;
+use Mortise\Code;
+use Mortise\CompileError;
+use Mortise\Compiler\Node\Attribute;
+use Mortise\Compiler\Node\EachBlock;
+use Mortise\Compiler\Node\Element;
+use Mortise\Compiler\Node\Expr;
+use Mortise\Compiler\Node\IfBlock;
+use Mortise\Compiler\Node\Text;
 
 final class MarkupParser
 {
