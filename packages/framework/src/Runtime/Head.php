@@ -70,6 +70,12 @@ final class Head
         }
     }
 
+    /** For the renderer: the island runtime, added only when a page has an island. */
+    public function __script(string $url): void
+    {
+        $this->set("script:$url", '<script type="module"' . Escape::attr('src', $url) . '></script>');
+    }
+
     public function render(): string
     {
         // Layout, then components, then page: between equal selectors the more specific place wins.

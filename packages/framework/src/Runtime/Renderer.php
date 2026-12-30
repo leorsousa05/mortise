@@ -36,9 +36,12 @@ final class Renderer
         return substr_replace($html, $tags, $at, 0);
     }
 
-    public function component(string $class, array $props, array $slots): string
+    public function component(string $class, array $props, array $slots, string $when = 'visible'): string
     {
-        return $this->run(new $class($props), $slots, Head::COMPONENT);
+        $component = new $class($props);
+        $component->__when = $when;
+
+        return $this->run($component, $slots, Head::COMPONENT);
     }
 
     private function run(Component $component, array $slots, int $rank, ?\Closure $afterLoad = null): string
@@ -46,6 +49,9 @@ final class Renderer
         $component->__attach($this, $slots);
         // Only what renders sends its CSS.
         $this->head->__style($component::class, $component::CSS, $rank);
+        if ($component::ISLAND !== '') {
+            $this->head->__script(Islands::runtimeUrl());
+        }
         if (method_exists($component, 'load')) {
             $component->load();
         }

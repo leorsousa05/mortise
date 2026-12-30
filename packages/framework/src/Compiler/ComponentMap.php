@@ -7,7 +7,7 @@ use Mortise\CompileError;
 /** Every component by tag name, with the props it declares. Built before anything is compiled. */
 final class ComponentMap
 {
-    /** @var array<string, array{class: string, name: string, file: string, props: array<string, Declaration>, slots: list<string>}> by lower-cased name */
+    /** @var array<string, array{class: string, name: string, file: string, props: array<string, Declaration>, slots: list<string>, island: bool}> by lower-cased name */
     private array $components = [];
 
     public function __construct(private readonly string $prefix = 'Mortise_') {}
@@ -26,7 +26,7 @@ final class ComponentMap
         preg_match_all('~<slot(?:\s+name\s*=\s*["\']([^"\']*)["\'])?\s*/?>~', $blocks->markup, $found);
         $slots = array_map(fn ($slot) => $slot === '' ? 'default' : $slot, $found[1]);
         $this->components[strtolower($name)] = [
-            'class' => $this->className($name), 'name' => $name, 'file' => $file, 'props' => $props, 'slots' => $slots,
+            'class' => $this->className($name), 'name' => $name, 'file' => $file, 'props' => $props, 'slots' => $slots, 'island' => $blocks->client !== null,
         ];
     }
 
@@ -35,7 +35,7 @@ final class ComponentMap
         return "{$this->prefix}C_$name";
     }
 
-    /** @return ?array{class: string, name: string, file: string, props: array<string, Declaration>, slots: list<string>} */
+    /** @return ?array{class: string, name: string, file: string, props: array<string, Declaration>, slots: list<string>, island: bool} */
     public function get(string $name): ?array
     {
         $component = $this->components[strtolower($name)] ?? null;

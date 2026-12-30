@@ -18,6 +18,7 @@ enum Code: string
     case BadProp = 'E012';
     case UnknownVariable = 'E013';
     case BadStyle = 'E014';
+    case BadClient = 'E015';
 
     public function fix(): string
     {
@@ -34,6 +35,7 @@ enum Code: string
             self::BadAttribute => 'Use each plain attribute name once.',
             self::UnknownComponent => 'Create components/<Name>.mor, or use a lower-case HTML tag.',
             self::BadProp => 'Pass exactly the props the component declares; use {} for values that are not text.',
+            self::BadClient => 'Export mount() from <client>, give the markup one HTML element, and use client="load|idle|visible".',
             self::BadStyle => 'Write plain CSS rules; put global or imported CSS in a file in public/.',
             self::UnknownVariable => 'Declare it as a prop or state in <server>, or fix the spelling.',
         };

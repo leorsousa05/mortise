@@ -41,6 +41,7 @@ final class Emitter
         private readonly ?ComponentMap $map = null,
         private ?array $scope = null,
         private readonly ?string $mark = null,
+        private readonly ?Element $root = null,
     ) {}
 
     /** A whole PHP file for a fragment with no component around it. */
@@ -53,9 +54,9 @@ final class Emitter
     }
 
     /** Statements to place inside a method that begins on line $line. */
-    public static function body(array $nodes, string $file, ComponentMap $map, array $scope, int $line, ?string $mark = null): string
+    public static function body(array $nodes, string $file, ComponentMap $map, array $scope, int $line, ?string $mark = null, ?Element $root = null): string
     {
-        $emitter = new self($file, $map, $scope, $mark);
+        $emitter = new self($file, $map, $scope, $mark, $root);
         $emitter->code = '';
         $emitter->line = $line;
         $emitter->nodes($nodes);
@@ -100,6 +101,14 @@ final class Emitter
         // The attribute that this component's CSS selects on.
         if ($this->mark !== null && !in_array(strtolower($tag), self::UNSTYLED, true)) {
             $this->literal(" $this->mark");
+        }
+        if ($element === $this->root) {
+            foreach ($element->attributes as $attribute) {
+                if (preg_match('/^data-(island|when|props)$/i', $attribute->name)) {
+                    $this->fail(Code::BadAttribute, $attribute->line, "{$attribute->name} is set by the island itself");
+                }
+            }
+            $this->write('echo $this->__island();');
         }
         $names = array_map(fn (Attribute $a) => strtolower($a->name), $element->attributes);
         $loads = strtolower($tag) === 'link' && $this->loadsCode($element);
@@ -176,8 +185,16 @@ final class Emitter
 
         $this->write('echo $this->__child(' . var_export($component['class'], true) . ', [', $element->line);
         $passed = [];
+        $when = 'visible';
         foreach ($element->attributes as $attribute) {
             $name = $attribute->name;
+            if ($name === 'client') {
+                $when = $this->staticAttribute($element, 'client');
+                if (!$component['island'] || !in_array($when, ['load', 'idle', 'visible'], true)) {
+                    $this->fail(Code::BadClient, $attribute->line, "client=\"load|idle|visible\" is for components with <client>");
+                }
+                continue;
+            }
             $prop = $component['props'][$name] ?? null;
             if ($prop === null || isset($passed[$name])) {
                 $this->fail(Code::BadProp, $attribute->line, "<$tag> has no prop '$name', or it is repeated");
@@ -212,7 +229,7 @@ final class Emitter
             $this->nodes($nodes);
             $this->write('}, ');
         }
-        $this->write(']);');
+        $this->write('], ' . var_export($when, true) . ');');
     }
 
     /** @return array<string, list<object>> the children of a component, by the slot they fill */
@@ -273,7 +290,8 @@ final class Emitter
             }
             $value = $attribute->value;
             if (!is_array($value) || array_filter($value, fn ($part) => $part instanceof Expr)) {
-                $this->fail(Code::BadAttribute, $attribute->line, "'$name' must be a fixed name");
+                $code = $name === 'client' ? Code::BadClient : Code::BadAttribute;
+                $this->fail($code, $attribute->line, "'$name' must be a fixed name");
             }
 
             return $this->decode(implode('', $value));

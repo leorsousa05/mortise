@@ -19,6 +19,7 @@ Mortise is a PHP frontend framework built to be used together with a coding agen
 - Compiling to PHP with escaping for text, attributes and URLs.
 - Components with typed props, slots, `load()` and `head()`, inside a layout.
 - CSS scoped to its component, sent only for components that render.
+- JavaScript islands that load on demand, with no script on pages without one.
 - Routing from file paths, forms with cross-site protection, and 404 and error pages.
 - Errors with a code, file, line and suggested fix.
 

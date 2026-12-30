@@ -1,6 +1,8 @@
 <?php
 namespace Mortise\Compiler;
 
+use Mortise\Code;
+use Mortise\CompileError;
 use Mortise\Http\Request;
 use Mortise\Runtime\Component;
 use Mortise\Runtime\Head;
@@ -12,6 +14,59 @@ use Mortise\Runtime\Head;
 final class Compiler
 {
     public function __construct(private readonly ComponentMap $map) {}
+
+    /** @return ?array{url: string, code: string} the module the build writes for a file with <client> */
+    public static function island(string $source, string $file): ?array
+    {
+        $blocks = BlockSplitter::split($source, $file);
+        if ($blocks->client === null) {
+            return null;
+        }
+        if (!self::exportsMount($blocks->client)) {
+            throw CompileError::at(Code::BadClient, $file, $blocks->clientLine, '<client> must export mount()');
+        }
+        $name = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower(basename($file, '.mor'))), '-');
+        $code = trim($blocks->client) . "\n";
+
+        // Named after its content, so a browser can keep it forever.
+        return ['url' => "/_mortise/$name-" . substr(hash('sha256', $code), 0, 10) . '.js', 'code' => $code];
+    }
+
+    /** Good enough to catch a forgotten or misnamed export before a browser does. */
+    private static function exportsMount(string $js): bool
+    {
+        // Strings are matched first, so that "//" inside one is not taken for a comment.
+        $js = preg_replace_callback(
+            '~("(?:[^"\\\\\n]|\\\\.)*+"|\'(?:[^\'\\\\\n]|\\\\.)*+\'|`(?:[^`\\\\]|\\\\.)*+`)|//[^\n]*|/\*.*?\*/~s',
+            fn (array $m) => $m[1] ?? ' ',
+            $js
+        );
+        $export = '(?:^|[;}])\s*export\s+';
+        if (preg_match("~$export(?:(?:async\s+)?function\s+mount\b|(?:const|let|var)\s[^;\n]*?\bmount\s*=)~m", $js)) {
+            return true;
+        }
+        preg_match_all("~$export\{([^}]*)\}~m", $js, $lists);
+        foreach (explode(',', implode(',', $lists[1])) as $item) {
+            $names = preg_split('/\s+as\s+/', trim($item));
+            if (end($names) === 'mount') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The one HTML element of an island: the runtime mounts on it. */
+    private static function root(array $nodes, string $file, int $line): Node\Element
+    {
+        $content = array_values(array_filter($nodes, fn ($node) => !$node instanceof Node\Text || trim($node->text) !== ''));
+        $root = $content[0] ?? null;
+        if (count($content) !== 1 || !$root instanceof Node\Element || $root->tag === 'slot' || ctype_upper($root->tag[0])) {
+            throw CompileError::at(Code::BadClient, $file, $line, 'A file with <client> needs exactly one HTML element around its markup');
+        }
+
+        return $root;
+    }
 
     public function compile(string $source, string $file, string $class, bool $isPage = false): string
     {
@@ -36,6 +91,10 @@ final class Compiler
         // One line, so that the CSS does not move the methods that follow off their source lines.
         $code .= 'public const CSS = ' . var_export(str_replace(["\r", "\n"], ' ', $css), true) . '; ';
 
+        $island = self::island($source, $file);
+        $root = $island === null ? null : self::root($nodes, $file, $blocks->clientLine);
+        $code .= 'public const ISLAND = ' . var_export($island['url'] ?? '', true) . '; ';
+
         $assign = $declare = '';
         $variables = [];
         foreach ([...$server->props, ...$server->state] as $property) {
@@ -54,7 +113,7 @@ final class Compiler
         }
 
         $code .= "public function __render(): void { $assign";
-        $code .= Emitter::body($nodes, $file, $this->map, $variables, substr_count($code, "\n") + 1, $mark);
+        $code .= Emitter::body($nodes, $file, $this->map, $variables, substr_count($code, "\n") + 1, $mark, $root);
 
         return $code . '} ' . $this->constructor($server) . '}';
     }
