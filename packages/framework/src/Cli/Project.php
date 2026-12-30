@@ -49,7 +49,15 @@ final class Project
             $server .= "\n  // One entry for each page to build.\n  static function paths(): array\n  {\n      return [];\n  }\n\n";
         }
         $last = basename($name) === 'index' && dirname($name) !== '.' ? basename(dirname($name)) : basename($name);
-        $title = ucfirst(trim(str_replace(['-', '_', '[', ']'], [' ', ' ', '', ''], $last)));
+        $words = fn (string $part) => ucfirst(trim(str_replace(['-', '_', '[', ']'], [' ', ' ', '', ''], $part)));
+        $title = $words($last);
+        // Two folders can hold a page of the same name, so the folder is in the title too.
+        $above = dirname($name) === '.' || basename($name) === 'index' ? '' : basename(dirname($name));
+        if ($above !== '' && !str_contains($above, '[')) {
+            $title .= ' | ' . $words($above);
+        }
+        // Each entry of a [parameter] page needs its own words.
+        $values = implode('', array_map(fn (string $parameter) => " {\$this->$parameter}", $parameters[1]));
 
         // The same rules as the build: reserved and repeated names, and no two pages for one address.
         try {
@@ -62,13 +70,15 @@ final class Project
             str_ends_with($existing, '.mor') && $router->add(Router::pattern($existing), $existing);
         }
         $router->add(Router::pattern("$name.mor"), $name);
+        // No two pages have the same address, so no two new pages have one description.
+        $address = Router::pattern("$name.mor");
 
         return $this->create("pages/$name.mor", <<<PAGE
         <server>
         $server  function head(Head \$head): void
           {
-              \$head->title('$title');
-              \$head->description('Say in one sentence what this page offers.');
+              \$head->title("$title$values");
+              \$head->description("Say in one sentence what $address$values offers.");
           }
         </server>
 

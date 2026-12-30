@@ -2,6 +2,7 @@
 namespace Mortise\Build;
 
 use Mortise\Runtime\Head;
+use Mortise\Runtime\Schema;
 use Mortise\Runtime\Escape;
 use Mortise\Code;
 use Mortise\Compiler\BlockSplitter;
@@ -69,10 +70,36 @@ final class Checks
     {
         $this->keyframes();
         $this->states();
+        $titles = $descriptions = [];
+        $noPicture = false;
         foreach ($pages as $page) {
             $html = self::visible($page['html']);
             $this->head($page['url'], $page['file'], $html);
             $this->tags($page['url'], $page['file'], $html);
+            $facts = self::facts($html);
+            $this->language($page['url'], $page['file'], $facts['lang']);
+            $this->data($page['url'], $page['file'], $page['html'], $html);
+            // What follows matters only for pages that are meant to be found.
+            if ($page['file'] === 'pages/404.mor' || $facts['noindex']) {
+                continue;
+            }
+            // A copy that names another page as the real one may say the same as it.
+            if ($this->isItsOwn($page['url'], $html)) {
+                $titles[$facts['titles'][0] ?? ''][] = $page;
+                $descriptions[$facts['meta']['description'] ?? ''][] = $page;
+            }
+            $noPicture = $noPicture || ($facts['meta']['og:image'] ?? '') === '';
+        }
+        $this->repeated(Code::DuplicateTitle, 'title', $titles);
+        $this->repeated(Code::DuplicateDescription, 'description', $descriptions);
+        // Without an address the config is broken, and that is already reported.
+        if ($this->site['url'] !== '') {
+            if ($this->site['name'] === null) {
+                $this->report(Code::NoSiteName, 'config/site.php', 1, "The site has no 'name', so llms.txt and the data about the site are left out");
+            }
+            if ($noPicture) {
+                $this->report(Code::NoSharePicture, 'config/site.php', 1, 'There is no picture for shared links');
+            }
         }
 
         return array_values($this->found);
@@ -115,6 +142,84 @@ final class Checks
             'lang' => self::elements($visible, 'html')[0][1]['lang'] ?? '',
             'noindex' => Head::hidden($robots),
         ];
+    }
+
+    private function isItsOwn(string $url, string $html): bool
+    {
+        foreach (self::elements($html, 'link') as [, $found]) {
+            if (strcasecmp($found['rel'] ?? '', 'canonical') === 0) {
+                return ($found['href'] ?? '') === $this->site['url'] . Escape::path($url);
+            }
+        }
+
+        return true;
+    }
+
+    /** @param array<string, list<array{url: string, file: string}>> $pages by what they say */
+    private function repeated(Code $code, string $what, array $pages): void
+    {
+        // A page without one is reported as such.
+        unset($pages['']);
+        foreach ($pages as $same) {
+            if (count($same) < 2) {
+                continue;
+            }
+            $urls = implode(', ', array_slice(array_column($same, 'url'), 0, 3)) . (count($same) > 3 ? ' and more' : '');
+            $this->report($code, $same[1]['file'], 1, "The same $what on $urls");
+        }
+    }
+
+    private function language(string $url, string $file, string $lang): void
+    {
+        $want = $this->site['language'] ?? null;
+        if ($lang === '') {
+            $this->report(Code::PageLanguage, $file, 1, "$url has no <html lang>");
+        } elseif ($want !== null && !str_starts_with(strtolower("$lang-"), strtolower("$want-")) && !str_starts_with(strtolower("$want-"), strtolower("$lang-"))) {
+            // en and en-GB agree; en and pt do not.
+            $this->report(Code::PageLanguage, $file, 1, "$url has lang=\"$lang\" and the site's language is $want");
+        }
+    }
+
+    /** The structured data of a page: complete, and about what the page shows. */
+    private function data(string $url, string $file, string $html, string $visible): void
+    {
+        // Head prints these, so their form is known and they never hold "<".
+        preg_match_all('~<script type="application/ld\+json">([^<]*+)</script>~', $html, $found);
+        $text = null;
+        foreach ($found[1] as $json) {
+            $data = json_decode($json, true);
+            if (!is_array($data)) {
+                continue;
+            }
+            foreach (array_is_list($data) && $data ? $data : [$data] as $entry) {
+                if (!isset($entry['@context']) || !(isset($entry['@type']) || isset($entry['@graph']))) {
+                    $this->report(Code::BadJsonLd, $file, 1, "$url has JSON-LD without @context or @type");
+                }
+            }
+            foreach (Schema::nodes($data) as $node) {
+                if (!in_array('FAQPage', (array) ($node['@type'] ?? []), true) || !is_array($node['mainEntity'] ?? null)) {
+                    continue;
+                }
+                $text ??= self::bare(html_entity_decode(strip_tags(preg_replace('~<head\b.*?</head>~si', '', $visible) ?? $visible), ENT_QUOTES | ENT_HTML5));
+                $questions = array_is_list($node['mainEntity']) ? $node['mainEntity'] : [$node['mainEntity']];
+                foreach ($questions as $question) {
+                    $name = $question['name'] ?? null;
+                    if (is_string($name) && !str_contains($text, self::bare($name))) {
+                        $this->report(Code::HiddenQuestion, $file, 1, "$url does not show the question \"$name\"");
+                    }
+                }
+            }
+        }
+    }
+
+    /** Text without any space, so that line breaks and markup between words do not count. */
+    private static function bare(string $text): string
+    {
+        // No /u: bytes that are not UTF-8 must not make this fail.
+        // Spaces that do not break, and the curly quotes an editor puts in, count as the plain ones.
+        $text = strtr($text, ["\u{2018}" => "'", "\u{2019}" => "'", "\u{201C}" => '"', "\u{201D}" => '"', "\u{202F}" => ' ', "\u{00A0}" => ' ']);
+
+        return preg_replace('/\s+/', '', $text);
     }
 
     private function keyframes(): void

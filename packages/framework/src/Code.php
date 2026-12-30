@@ -28,8 +28,15 @@ enum Code: string
     case UnsetState = 'E022';
     case MissingFunction = 'E023';
     case BadFact = 'E024';
+    case DuplicateTitle = 'E025';
+    case PageLanguage = 'E026';
+    case BadJsonLd = 'E027';
     /** A code starting with W is a warning. */
     case NoSample = 'W001';
+    case DuplicateDescription = 'W002';
+    case NoSharePicture = 'W003';
+    case HiddenQuestion = 'W004';
+    case NoSiteName = 'W005';
 
     public function fix(): string
     {
@@ -53,6 +60,13 @@ enum Code: string
             self::UnsetState => 'Set it in load(), or give it a default.',
             self::MissingFunction => 'Fix the name, or install the PHP extension that has it (mb_* is mbstring, image* is gd).',
             self::BadFact => 'Pass the real value in the form LANGUAGE.md shows. If you do not know it, ask; leave the call out until then.',
+            self::DuplicateTitle => 'Give each page its own title that says what is on it.',
+            self::DuplicateDescription => 'Write one sentence for each page about what that page offers.',
+            self::PageLanguage => 'Write the language of the text on <html lang="..."> in the layout, the same as \'language\' in config/site.php.',
+            self::BadJsonLd => 'Give each entry \'@context\' => \'https://schema.org\' and an \'@type\'.',
+            self::NoSharePicture => 'Ask the user for a picture (1200 x 630 works well), put it in public/ and set \'image\' in config/site.php. Do not make one up.',
+            self::HiddenQuestion => 'Print every faq() question on the page, with its answer.',
+            self::NoSiteName => 'Add \'name\' => ... to config/site.php. Ask the user if you do not know it.',
             self::NoSample => 'Add static function sample(): array with one value per [parameter], so check can render the page.',
             self::Build => 'Fix the file named here and build again.',
             self::BadImage => 'Put a valid JPEG, PNG, WebP, GIF or SVG in public/, at most 60 megapixels.',

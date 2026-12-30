@@ -105,4 +105,16 @@ final class ProjectTest extends SiteTestCase
         $this->assertSame('keep', file_get_contents("{$this->root}/elsewhere"));
         $this->assertSame('new', file_get_contents("{$this->root}/LANGUAGE.md"));
     }
+
+    public function testNewPagesWithTheSameNameOrAParameterDoNotRepeatEachOther(): void
+    {
+        $project = new Project($this->root);
+        $project->makePage('about');
+        $project->makePage('company/about');
+        $project->makePage('blog/[slug]');
+        $file = "{$this->root}/pages/blog/[slug].mor";
+        file_put_contents($file, str_replace('return [];', "return [['slug' => 'a'], ['slug' => 'b']];", file_get_contents($file)));
+
+        $this->assertSame([], (new Builder($this->root))->check());
+    }
 }

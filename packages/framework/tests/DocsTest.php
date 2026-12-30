@@ -10,6 +10,13 @@ final class DocsTest extends SiteTestCase
 {
     private const AI = __DIR__ . '/../ai';
     private const SKELETON = __DIR__ . '/../../skeleton';
+    /** All a new site has left to do: it needs a share picture, which only its owner can give. */
+    private const NO_PICTURE = [['W003', 'config/site.php', 1]];
+
+    private function check(): array
+    {
+        return array_map(fn ($d) => [$d->code, $d->file, $d->line], (new Builder($this->root))->check());
+    }
 
     /** Replaces the little test site with the one a new user gets. */
     private function useSkeleton(): void
@@ -23,7 +30,7 @@ final class DocsTest extends SiteTestCase
     public function testTheStarterSiteIsCleanAndBuilds(): void
     {
         $this->useSkeleton();
-        $this->assertSame([], (new Builder($this->root))->check());
+        $this->assertSame(self::NO_PICTURE, $this->check());
         $this->assertSame([], (new Builder($this->root))->build());
     }
 
@@ -42,7 +49,7 @@ final class DocsTest extends SiteTestCase
         $this->assertGreaterThan(8, count($examples));
         $this->write($examples + ['public/photo.svg' => '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>']);
 
-        $this->assertSame([], (new Builder($this->root))->check());
+        $this->assertSame(self::NO_PICTURE, $this->check());
     }
 
     public function testSyncBringsTheReferenceAndSkills(): void

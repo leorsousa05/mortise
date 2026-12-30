@@ -6,7 +6,7 @@ use PHPUnit\Framework\TestCase;
 /** A throwaway project on disk, clean until a test writes something broken into it. */
 abstract class SiteTestCase extends TestCase
 {
-    protected const HEAD = "<server>\n  function head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n</server>\n";
+    protected const HEAD = "<server>\n  function head(Head \$head): void { \$head->title(self::class); \$head->description(self::class); }\n</server>\n";
 
     protected string $root;
 
@@ -16,8 +16,9 @@ abstract class SiteTestCase extends TestCase
         $this->write([
             'vendor/autoload.php' => '<?php require ' . var_export(dirname(__DIR__) . '/vendor/autoload.php', true)
                 . '; spl_autoload_register(function ($c) { $f = dirname(__DIR__) . "/app/$c.php"; if (is_file($f)) require $f; });',
-            'config/site.php' => "<?php return ['url' => 'https://site.test'];",
-            'layouts/main.mor' => '<!doctype html><html><head></head><body><a href="/">home</a><slot /></body></html>',
+            'config/site.php' => "<?php return ['url' => 'https://site.test', 'name' => 'Site', 'image' => '/share.svg'];",
+            'public/share.svg' => '<svg/>',
+            'layouts/main.mor' => '<!doctype html><html lang="en"><head></head><body><a href="/">home</a><slot /></body></html>',
             'pages/index.mor' => self::HEAD . '<p>home</p>',
         ]);
         require_once "{$this->root}/vendor/autoload.php";
