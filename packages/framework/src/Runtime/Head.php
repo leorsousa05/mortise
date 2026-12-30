@@ -19,6 +19,10 @@ final class Head
     private array $written = [];
     /** @var array<string, array{int, array}> rank and JSON-LD from helpers and automatic values, by @type */
     private array $blocks = [];
+    /** @var array<string, array{int, array}> rank and what was said, by helper */
+    private array $facts = [];
+    /** @var array<string, string> answer by question */
+    private array $faq = [];
     /** @var array<string, array{int, string}> rank and CSS, by component class */
     private array $styles = [];
 
@@ -104,6 +108,59 @@ final class Head
         $this->fact(fn () => $this->trail(Schema::trail($trail)));
     }
 
+    // The helpers below take mixed on purpose: a null from a database must reach the check
+    // that logs it and leaves the block out, not stop the page with a TypeError.
+
+    /**
+     * @param string $author
+     * @param string $published '2026-03-01', with a time and zone if known
+     * @param ?string $modified
+     * @param ?string $image a picture in public/ or a full https:// address
+     */
+    public function article(mixed $author, mixed $published, mixed $modified = null, mixed $image = null): void
+    {
+        $this->fact(function () use ($author, $published, $modified, $image) {
+            $this->remember('article', Schema::article($author, $published, $modified), $image);
+            $this->tag('og:type', 'article');
+        });
+    }
+
+    /**
+     * @param int|float|string $price
+     * @param string $currency such as 'EUR'
+     * @param ?string $name the page's title when left out
+     * @param ?string $availability such as 'InStock'
+     * @param ?string $brand
+     * @param ?string $image
+     */
+    public function product(mixed $price, mixed $currency, mixed $name = null, mixed $availability = null, mixed $brand = null, mixed $image = null): void
+    {
+        $this->fact(fn () => $this->remember('product', Schema::product($price, $currency, $name, $availability, $brand), $image));
+    }
+
+    /** @param array<string, string> $entries answer by question; the page must show them too */
+    public function faq(mixed $entries): void
+    {
+        $this->fact(function () use ($entries) {
+            $this->faq += Schema::faq($entries);
+        });
+    }
+
+    /**
+     * The name comes from config/site.php.
+     * @param string $street
+     * @param string $city
+     * @param string $postalCode
+     * @param string $country
+     * @param ?string $phone
+     * @param string|list<string>|null $hours 'Mo-Fr 07:00-16:00'
+     * @param string $type a schema.org type such as 'Bakery'
+     */
+    public function localBusiness(mixed $street, mixed $city, mixed $postalCode, mixed $country, mixed $phone = null, mixed $hours = null, mixed $type = 'LocalBusiness'): void
+    {
+        $this->fact(fn () => $this->remember('business', Schema::business($street, $city, $postalCode, $country, $phone, $hours, $type)));
+    }
+
     /** For the renderer. CSS that the compiler has checked, once per component. */
     public function __style(string $component, string $css, int $rank): void
     {
@@ -127,6 +184,7 @@ final class Head
         if ($path !== null) {
             $this->automatic($path, $parents);
         }
+        $this->helpers();
 
         // Layout, then components, then page: between equal selectors the more specific place wins.
         $styles = $this->styles;
@@ -180,7 +238,7 @@ final class Head
             if ($name !== null) {
                 $site = ['name' => $name, 'url' => "$url/"];
                 $this->block('WebSite', $site + array_filter(['inLanguage' => $this->site['language'] ?? null]));
-                $this->block('Organization', $site);
+                $this->block('Organization', $site + $this->logo());
             }
 
             return;
@@ -195,6 +253,60 @@ final class Head
         if (count($steps) > 1) {
             $this->trail($steps);
         }
+    }
+
+    /** The blocks of the helpers, made here because the title is only final now. */
+    private function helpers(): void
+    {
+        $this->rank = self::PAGE;
+        $title = $this->tags['title'][2] ?? '';
+        $name = $this->site['name'] ?? null;
+
+        if (isset($this->facts['article'])) {
+            [, $data] = $this->facts['article'];
+            $author = ['@type' => $data['author'] === $name ? 'Organization' : 'Person', 'name' => $data['author']];
+            $this->block('Article', ($title === '' ? [] : ['headline' => $title]) + ['author' => $author]
+                + array_diff_key($data, ['author' => 0])
+                + ($name === null ? [] : ['publisher' => ['@type' => 'Organization', 'name' => $name] + $this->logo()]));
+        }
+        if (isset($this->facts['product'])) {
+            [, $data] = $this->facts['product'];
+            if (isset($data['name']) || $title !== '') {
+                $this->block('Product', ['name' => $data['name'] ?? $title] + $data);
+            }
+        }
+        if ($this->faq) {
+            $questions = [];
+            foreach ($this->faq as $question => $answer) {
+                $questions[] = ['@type' => 'Question', 'name' => (string) $question, 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $answer]];
+            }
+            $this->block('FAQPage', ['mainEntity' => $questions]);
+        }
+        if (isset($this->facts['business']) && $name !== null) {
+            [, [$type, $data]] = $this->facts['business'];
+            unset($this->blocks['Organization']);
+            $this->block($type, ['name' => $name, 'url' => ($this->site['url'] ?? '') . '/'] + $this->logo() + $data);
+        }
+    }
+
+    /** @return array{logo?: string} */
+    private function logo(): array
+    {
+        return isset($this->site['logo']) ? ['logo' => ($this->site['url'] ?? '') . Escape::path($this->site['logo'])] : [];
+    }
+
+    /** A page's word beats a component's, and a component's the layout's; the picture first, so nothing is half set. */
+    private function remember(string $helper, array $data, mixed $image = null): void
+    {
+        $image = $image === null ? null : $this->picture($image);
+        if (isset($this->facts[$helper]) && $this->rank < $this->facts[$helper][0]) {
+            return;
+        }
+        if ($image !== null) {
+            $data['image'] = $image;
+            $this->tag('og:image', $image);
+        }
+        $this->facts[$helper] = [$this->rank, $data];
     }
 
     /** @param list<array{string, string}> $steps */
@@ -234,7 +346,7 @@ final class Head
             }
         }
         // Encoded, because the value can come from a visitor and this message goes to the log.
-        throw new BadFact('og:image ' . json_encode(is_string($value) ? substr($value, 0, 200) : $value, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES)
+        throw new BadFact('picture ' . (is_string($value) ? json_encode(substr($value, 0, 200), JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES) : 'of type ' . get_debug_type($value))
             . ' is neither a picture that was in public/ at build time (write it like /share.jpg) nor a full https:// address');
     }
 

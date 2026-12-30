@@ -216,4 +216,107 @@ final class SeoTest extends SiteTestCase
         $body = $this->get('/');
         $this->assertSame([1, 1], [substr_count($body, '"WebSite"'), substr_count($body, '"Organization"')]);
     }
+
+    public function testArticle(): void
+    {
+        $this->build(['pages/a.mor' => self::page('Post', "\$head->article(author: 'Ana', published: '2026-03-01', modified: '2026-03-02T10:00:00+00:00', image: '/own.svg');")]);
+        $body = $this->get('/a');
+        $this->assertSame([
+            '@context' => 'https://schema.org', '@type' => 'Article', 'headline' => 'Post', 'author' => ['@type' => 'Person', 'name' => 'Ana'],
+            'datePublished' => '2026-03-01', 'dateModified' => '2026-03-02T10:00:00+00:00', 'image' => 'https://site.test/own.svg',
+            'publisher' => ['@type' => 'Organization', 'name' => 'Café & Co'],
+        ], $this->ld($body)['Article']);
+        $this->assertStringContainsString('<meta property="og:type" content="article">', $body);
+        $this->assertStringContainsString('<meta property="og:image" content="https://site.test/own.svg">', $body);
+    }
+
+    public function testProductAndThePageBeatsAComponent(): void
+    {
+        $this->build([
+            'components/Card.mor' => "<server>\nfunction head(Head \$head): void { \$head->product(price: 9, currency: 'USD'); \$head->faq(['2024' => 'Yes']); }\n</server>\n<i></i>",
+            'pages/a.mor' => self::page('Bread', "\$head->product(price: 4.5, currency: 'EUR', availability: 'InStock', brand: 'Us'); \$head->faq(['Fresh?' => 'Daily']);", '', '<Card />'),
+        ]);
+        $data = $this->ld($this->get('/a'));
+        $this->assertSame([
+            '@context' => 'https://schema.org', '@type' => 'Product', 'name' => 'Bread', 'brand' => ['@type' => 'Brand', 'name' => 'Us'],
+            'offers' => ['@type' => 'Offer', 'price' => '4.5', 'priceCurrency' => 'EUR', 'availability' => 'https://schema.org/InStock'],
+        ], $data['Product']);
+        $this->assertSame([
+            ['@type' => 'Question', 'name' => 'Fresh?', 'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'Daily']],
+            ['@type' => 'Question', 'name' => '2024', 'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'Yes']],
+        ], $data['FAQPage']['mainEntity']);
+    }
+
+    public function testLocalBusinessReplacesTheOrganization(): void
+    {
+        $call = "\$head->localBusiness(street: 'Rua A 1', city: 'Porto', postalCode: '4000-001', country: 'PT', phone: '+351 1', hours: ['Mo-Fr 07:00-16:00', 'Sa 08:00-12:00'], type: 'Bakery');";
+        $this->build(['pages/index.mor' => self::page('Home', $call)]);
+        $data = $this->ld($this->get('/'));
+        $this->assertSame(['WebSite', 'Bakery'], array_keys($data));
+        $this->assertSame([
+            '@context' => 'https://schema.org', '@type' => 'Bakery', 'name' => 'Café & Co', 'url' => 'https://site.test/',
+            'address' => ['@type' => 'PostalAddress', 'streetAddress' => 'Rua A 1', 'addressLocality' => 'Porto', 'postalCode' => '4000-001', 'addressCountry' => 'PT'],
+            'telephone' => '+351 1', 'openingHours' => ['Mo-Fr 07:00-16:00', 'Sa 08:00-12:00'],
+        ], $data['Bakery']);
+
+        $this->build(['config/site.php' => "<?php return ['url' => 'https://site.test'];"]);
+        $this->assertStringNotContainsString('ld+json', $this->get('/'));
+    }
+
+    public static function wrongFacts(): array
+    {
+        $place = "street: 'S', city: 'C', country: 'PT'";
+
+        return array_map(fn (string $call) => [$call], [
+            "article(author: ' ', published: '2026-01-01')", "article(author: 'A', published: '2026-02-30')", "article(author: 'A', published: '1 March 2026')",
+            "article(author: 'A', published: '2026-01-01', modified: '2026-01-01T10:00')", "article(author: 'A', published: '2026-01-01', image: '/gone.png')",
+            "product(price: '12,50', currency: 'EUR')", "product(price: -1, currency: 'EUR')", "product(price: NAN, currency: 'EUR')", "product(price: null, currency: 'EUR')",
+            "product(price: 1, currency: 'eur')", "product(price: 1, currency: 'XXX')", "product(price: 1, currency: 'EUR', availability: 'in stock')",
+            'faq([])', "faq(['only text'])", "faq(['Q' => 'A', 'stray'])", "faq(array_filter(['', 'a', 'b']))",
+            "localBusiness($place, postalCode: '1', type: 'WebSite')", "localBusiness($place, postalCode: '1', type: 'Product')",
+            "localBusiness($place, postalCode: '1', hours: 'Mo 09:00-24:59')", "faq(['Q' => ''])", "localBusiness($place, postalCode: 1000)",
+            "localBusiness($place, postalCode: '1', hours: 'Mo-Fr 7:00-16:00')", "localBusiness($place, postalCode: '1', type: 'bakery shop')",
+        ]);
+    }
+
+    #[DataProvider('wrongFacts')]
+    public function testWrongFactsAreReportedWhereTheyAreWritten(string $call): void
+    {
+        $this->assertRefused("\$head->$call;");
+    }
+
+    public function testAZeroPriceAndAClosingTimeAtMidnightAreFine(): void
+    {
+        $this->build(['pages/a.mor' => self::page('A', "\$head->product(price: round(-0.001, 2), currency: 'EUR'); \$head->localBusiness(street: 'S', city: 'C', postalCode: '1', country: 'PT', hours: 'Mo-Su 00:00-24:00');")]);
+        $data = $this->ld($this->get('/a'));
+        $this->assertSame(['0', 'Mo-Su 00:00-24:00'], [$data['Product']['offers']['price'], $data['LocalBusiness']['openingHours']]);
+    }
+
+    public function testOnlyTheKindOfAWrongPictureIsLogged(): void
+    {
+        $this->build(['pages/live.mor' => self::page('Live', "\$head->article(author: 'A', published: '2026-01-01', image: [str_repeat('secret', 10000)]);", 'dynamic;')]);
+        $before = ini_set('error_log', "{$this->root}/log");
+        try {
+            $this->get('/live');
+        } finally {
+            ini_set('error_log', $before);
+        }
+        $log = file_get_contents("{$this->root}/log");
+        $this->assertStringContainsString('array', $log);
+        $this->assertStringNotContainsString('secret', $log);
+    }
+
+    public function testAMissingValueNeverTakesALivePageDown(): void
+    {
+        $this->build(['pages/live.mor' => self::page('Live', "\$head->product(price: null, currency: 'EUR'); \$head->article(author: null, published: '2026-01-01');", 'dynamic;')]);
+        $before = ini_set('error_log', "{$this->root}/log");
+        try {
+            $body = $this->get('/live');
+        } finally {
+            ini_set('error_log', $before);
+        }
+        $this->assertStringContainsString('<p>x</p>', $body);
+        $this->assertSame(['BreadcrumbList'], array_keys($this->ld($body)));
+        $this->assertStringContainsString('price', file_get_contents("{$this->root}/log"));
+    }
 }
