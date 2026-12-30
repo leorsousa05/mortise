@@ -4,6 +4,6 @@
   "license": "MIT",
   "require": { "php": ">=8.3", "ext-tokenizer": "*" },
   "require-dev": { "phpunit/phpunit": "^12" },
-  "autoload": { "psr-4": { "Mortise\\": "src/" } },
+  "autoload": { "psr-4": { "Mortise\\": "src/" }, "files": [ "src/Runtime/functions.php" ] },
   "autoload-dev": { "psr-4": { "Mortise\\Tests\\": "tests/" } }
 }

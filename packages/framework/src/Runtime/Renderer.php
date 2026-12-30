@@ -6,14 +6,15 @@ final class Renderer
 {
     private Head $head;
 
-    /** @param class-string<Component> $page */
-    public function page(string $page, ?string $layout = null, array $props = [], array $errors = [], array $old = []): string
+    /**
+     * @param class-string<Component> $page
+     * @param ?\Closure(Component): void $afterLoad where a form is submitted: after load(), before head()
+     */
+    public function page(string $page, ?string $layout = null, array $props = [], ?\Closure $afterLoad = null): string
     {
         $this->head = new Head();
         $instance = new $page($props);
-        $instance->__errors = $errors;
-        $instance->__old = $old;
-        $html = $this->run($instance, [], Head::PAGE);
+        $html = $this->run($instance, [], Head::PAGE, $afterLoad);
 
         if ($layout !== null) {
             $layoutProps = method_exists($instance, 'layoutProps') ? $instance->layoutProps() : [];
@@ -40,11 +41,14 @@ final class Renderer
         return $this->run(new $class($props), $slots, Head::COMPONENT);
     }
 
-    private function run(Component $component, array $slots, int $rank): string
+    private function run(Component $component, array $slots, int $rank, ?\Closure $afterLoad = null): string
     {
         $component->__attach($this, $slots);
         if (method_exists($component, 'load')) {
             $component->load();
+        }
+        if ($afterLoad !== null) {
+            $afterLoad($component);
         }
         if (method_exists($component, 'head')) {
             $this->head->rank = $rank;

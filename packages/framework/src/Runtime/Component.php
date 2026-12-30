@@ -1,7 +1,7 @@
 <?php
 namespace Mortise\Runtime;
 
-/** Base of every compiled .mortise class. Its own members start with "__" so user code cannot clash. */
+/** Base of every compiled .mor class. Its own members start with "__" so user code cannot clash. */
 abstract class Component
 {
     public const LAYOUT = 'main';

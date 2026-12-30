@@ -12,7 +12,7 @@ final class ReviewRegressionTest extends TestCase
 {
     public function testByteOrderMarkDoesNotPublishTheServerBlock(): void
     {
-        $blocks = BlockSplitter::split("\xEF\xBB\xBF<server>\nprop string \$a;\n</server>", 'a.mortise');
+        $blocks = BlockSplitter::split("\xEF\xBB\xBF<server>\nprop string \$a;\n</server>", 'a.mor');
         $this->assertNotNull($blocks->server);
         $this->assertStringNotContainsString('prop', $blocks->markup);
     }
@@ -37,7 +37,7 @@ final class ReviewRegressionTest extends TestCase
     #[DataProvider('markup')]
     public function testRejectsMarkup(string $markup, string $code, int $line): void
     {
-        $this->assertFails(fn () => MarkupParser::parse($markup, 'a.mortise'), $code, $line);
+        $this->assertFails(fn () => MarkupParser::parse($markup, 'a.mor'), $code, $line);
     }
 
     public static function server(): array
@@ -58,21 +58,21 @@ final class ReviewRegressionTest extends TestCase
     #[DataProvider('server')]
     public function testRejectsServer(string $src, string $code): void
     {
-        $this->assertFails(fn () => ServerBlock::parse($src, 1, 'a.mortise'), $code, 1);
+        $this->assertFails(fn () => ServerBlock::parse($src, 1, 'a.mor'), $code, 1);
     }
 
     public function testBareLessThanCannotStartATagWithWhatFollows(): void
     {
-        $nodes = MarkupParser::parse('<<!-- -->{$x}>', 'a.mortise');
+        $nodes = MarkupParser::parse('<<!-- -->{$x}>', 'a.mor');
         $this->assertSame('&lt;', $nodes[0]->text);
     }
 
     public function testAcceptsWhatIsValid(): void
     {
-        $this->assertSame('blog-post', ServerBlock::parse('layout blog-post;', 1, 'a.mortise')->layout);
-        $this->assertNotEmpty(MarkupParser::parse('{#if $a}{:else if($b)}{/if}', 'a.mortise'));
-        $this->assertNotEmpty(MarkupParser::parse(str_repeat('< ', 200000), 'a.mortise'));
-        ServerBlock::parse('function a() { return "\400"; }', 1, 'a.mortise');
+        $this->assertSame('blog-post', ServerBlock::parse('layout blog-post;', 1, 'a.mor')->layout);
+        $this->assertNotEmpty(MarkupParser::parse('{#if $a}{:else if($b)}{/if}', 'a.mor'));
+        $this->assertNotEmpty(MarkupParser::parse(str_repeat('< ', 200000), 'a.mor'));
+        ServerBlock::parse('function a() { return "\400"; }', 1, 'a.mor');
     }
 
     private function assertFails(callable $run, string $code, int $line): void

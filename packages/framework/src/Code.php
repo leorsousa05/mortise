@@ -31,7 +31,7 @@ enum Code: string
             self::ForbiddenExpression => 'Keep this value static, or move the behaviour to <client> or <style>.',
             self::UnsafeUrl => 'Use http, https, mailto, tel or a relative URL.',
             self::BadAttribute => 'Use each plain attribute name once.',
-            self::UnknownComponent => 'Create components/<Name>.mortise, or use a lower-case HTML tag.',
+            self::UnknownComponent => 'Create components/<Name>.mor, or use a lower-case HTML tag.',
             self::BadProp => 'Pass exactly the props the component declares; use {} for values that are not text.',
             self::UnknownVariable => 'Declare it as a prop or state in <server>, or fix the spelling.',
         };

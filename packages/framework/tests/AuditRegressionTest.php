@@ -9,7 +9,7 @@ final class AuditRegressionTest extends TestCase
 {
     private static function compile(string $markup): string
     {
-        return Emitter::emit(MarkupParser::parse($markup, 'a.mortise'), 'a.mortise');
+        return Emitter::emit(MarkupParser::parse($markup, 'a.mor'), 'a.mor');
     }
 
     private static function lineOf(string $markup, string $needle): int

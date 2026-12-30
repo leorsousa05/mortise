@@ -1,0 +1,10 @@
+<?php
+namespace Mortise\Runtime;
+
+use Mortise\Http\Request;
+
+/** What request() returns. Null while a static page renders, so it cannot read a visitor's data. */
+final class Context
+{
+    public static ?Request $request = null;
+}

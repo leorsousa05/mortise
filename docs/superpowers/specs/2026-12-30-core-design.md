@@ -45,9 +45,9 @@ The developer chose 2 to have a language of the framework's own. Component model
 ## Project layout
 
 ```
-pages/        index.mortise, contact.mortise, blog/[slug].mortise, 404.mortise
-layouts/      main.mortise
-components/   Hero.mortise, form/Input.mortise
+pages/        index.mor, contact.mor, blog/[slug].mor, 404.mor
+layouts/      main.mor
+components/   Hero.mor, form/Input.mor
 app/          plain PHP classes, autoloaded
 config/       site.php
 public/       index.php, assets (only web root)
@@ -110,9 +110,9 @@ CSS applies only to that component, including its root element. Only CSS of comp
 ## Pages, layouts, routing
 
 - File path is the URL. `[slug]` becomes the prop `$slug`.
-- A page uses `layouts/main.mortise` unless its server block says `layout name;`.
+- A page uses `layouts/main.mor` unless its server block says `layout name;`.
 - One URL form: no trailing slash, other forms get a 301.
-- Unknown route renders `404.mortise` with status 404.
+- Unknown route renders `404.mor` with status 404.
 - A static dynamic route must define `static function paths(): array`.
 
 ## Lifecycle
@@ -157,7 +157,7 @@ export function mount(el, { state, on }) {
 
 ## Compiler
 
-Hand written: split blocks, tokenize markup, build a tree, emit a PHP class per file. PHP's tokenizer finds the end of `{expr}`. Errors keep the line number of the `.mortise` file. Routes and the component map are generated at build, so there is no runtime scanning or reflection.
+Hand written: split blocks, tokenize markup, build a tree, emit a PHP class per file. PHP's tokenizer finds the end of `{expr}`. Errors keep the line number of the `.mor` file. Routes and the component map are generated at build, so there is no runtime scanning or reflection.
 
 ## Images
 
@@ -177,7 +177,7 @@ Hand written: split blocks, tokenize markup, build a tree, emit a PHP class per 
 `mortise dev` (PHP built-in server, recompiles changed files), `mortise build`, `mortise check`, `mortise make:page`, `mortise make:component`, `mortise list` (components and their props). `check` and `list` accept `--json`.
 
 ```
-{"code":"E012","file":"pages/index.mortise","line":4,
+{"code":"E012","file":"pages/index.mor","line":4,
  "message":"Hero requires prop 'title'","fix":"Add title=\"...\" to <Hero>"}
 ```
 

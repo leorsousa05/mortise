@@ -13,7 +13,7 @@ use Mortise\Runtime\Escape;
 
 /**
  * Turns a markup tree into PHP. Template text is only ever emitted inside PHP strings, and
- * statements sit on the same line as their source, so a runtime error points at the .mortise line.
+ * statements sit on the same line as their source, so a runtime error points at the .mor line.
  */
 final class Emitter
 {

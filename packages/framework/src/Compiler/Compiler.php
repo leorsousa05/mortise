@@ -1,11 +1,12 @@
 <?php
 namespace Mortise\Compiler;
 
+use Mortise\Http\Request;
 use Mortise\Runtime\Component;
 use Mortise\Runtime\Head;
 
 /**
- * One .mortise file becomes one PHP class. Methods and markup keep their source line numbers,
+ * One .mor file becomes one PHP class. Methods and markup keep their source line numbers,
  * as long as <server> sits above the markup.
  */
 final class Compiler
@@ -22,10 +23,13 @@ final class Compiler
             $nodes[0] = new Node\Text(ltrim($nodes[0]->text));
         }
 
-        $code = '<?php declare(strict_types=1); use ' . Head::class . '; '
+        $code = '<?php declare(strict_types=1); use ' . Head::class . '; use ' . Request::class . '; '
+            . 'use function Mortise\Runtime\{request, redirect, notFound, invalid}; '
             . "final class $class extends \\" . Component::class . ' { '
             . 'public const LAYOUT = ' . var_export($server->layout ?? 'main', true) . '; '
             . 'public const DYNAMIC = ' . var_export($server->dynamic, true) . '; ';
+
+        $code .= 'public const PROPS = ' . str_replace("\n", ' ', var_export(array_column($server->props, 'type', 'name'), true)) . '; ';
 
         $assign = $declare = '';
         $variables = [];

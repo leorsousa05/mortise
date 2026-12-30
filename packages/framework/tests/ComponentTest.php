@@ -29,7 +29,7 @@ final class ComponentTest extends TestCase
     {
         $map = new ComponentMap('T' . ++self::$run . '_');
         foreach ($components as $name => $source) {
-            $map->add($name, "$name.mortise", $source);
+            $map->add($name, "$name.mor", $source);
         }
         $compiler = new Compiler($map);
         $dir = sys_get_temp_dir() . '/mortise-test-' . getmypid();
@@ -42,7 +42,7 @@ final class ComponentTest extends TestCase
         }
         foreach ($sources as $key => $source) {
             $class = str_starts_with($key, 'T') ? $key : 'T' . self::$run . "_$key";
-            $code = $compiler->compile($source, "$key.mortise", $class, $key === 'Page');
+            $code = $compiler->compile($source, "$key.mor", $class, $key === 'Page');
             file_put_contents("$dir/$class.php", $code);
             require "$dir/$class.php";
             unlink("$dir/$class.php");
@@ -225,8 +225,8 @@ final class ComponentTest extends TestCase
     public function testNamesMustBeUniqueIgnoringCase(): void
     {
         $map = new ComponentMap();
-        $map->add('Hero', 'Hero.mortise', 'x');
+        $map->add('Hero', 'Hero.mor', 'x');
         $this->expectException(CompileError::class);
-        $map->add('HERO', 'form/HERO.mortise', 'x');
+        $map->add('HERO', 'form/HERO.mor', 'x');
     }
 }

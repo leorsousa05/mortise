@@ -10,7 +10,7 @@ final class BlockSplitterTest extends TestCase
     public function testSplitsBlocksAndKeepsMarkupLineNumbers(): void
     {
         $src = "<server>\nprop string \$a;\n</server>\n<h1>{\$a}</h1>\n<style> h1 { x: y } </style>\n<client>\nexport function mount() {}\n</client>\n";
-        $blocks = BlockSplitter::split($src, 'a.mortise');
+        $blocks = BlockSplitter::split($src, 'a.mor');
 
         $this->assertSame("\nprop string \$a;\n", $blocks->server);
         $this->assertSame(1, $blocks->serverLine);
@@ -24,17 +24,17 @@ final class BlockSplitterTest extends TestCase
     public function testClosingTagInsideStringDoesNotEndTheBlock(): void
     {
         $server = "\nfunction a() { return '</server>'; } // it's </server>\n";
-        $blocks = BlockSplitter::split("<server>$server</server>\n<p></p>", 'a.mortise');
+        $blocks = BlockSplitter::split("<server>$server</server>\n<p></p>", 'a.mor');
         $this->assertSame($server, $blocks->server);
 
         $js = "\nconst s = '</client>';\n";
-        $this->assertSame($js, BlockSplitter::split("<client>$js</client>", 'a.mortise')->client);
+        $this->assertSame($js, BlockSplitter::split("<client>$js</client>", 'a.mor')->client);
     }
 
     public function testMarkupOnlyAndIndentedTagsStayMarkup(): void
     {
         $src = "<div>\n  <style>a{}</style>\n</div>";
-        $blocks = BlockSplitter::split($src, 'a.mortise');
+        $blocks = BlockSplitter::split($src, 'a.mor');
         $this->assertNull($blocks->style);
         $this->assertSame($src, $blocks->markup);
     }
@@ -43,7 +43,7 @@ final class BlockSplitterTest extends TestCase
     {
         foreach (["<p></p>\n<server>\n\$x = 'oops</server>" => 'E001', "<style>a</style>\n<style>b</style>" => 'E002'] as $src => $code) {
             try {
-                BlockSplitter::split($src, 'a.mortise');
+                BlockSplitter::split($src, 'a.mor');
                 $this->fail($src);
             } catch (CompileError $e) {
                 $this->assertSame([$code, 2], [$e->diagnostic->code, $e->diagnostic->line]);

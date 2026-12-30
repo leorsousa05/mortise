@@ -11,7 +11,7 @@ final class EmitterTest extends TestCase
 {
     private static function compile(string $markup): string
     {
-        return Emitter::emit(MarkupParser::parse($markup, 'a.mortise'), 'a.mortise');
+        return Emitter::emit(MarkupParser::parse($markup, 'a.mor'), 'a.mor');
     }
 
     private static function render(string $markup, array $vars = []): string

@@ -15,7 +15,7 @@ final class MarkupParserTest extends TestCase
 {
     private static function parse(string $markup): array
     {
-        return MarkupParser::parse($markup, 'a.mortise');
+        return MarkupParser::parse($markup, 'a.mor');
     }
 
     public static function expressions(): array
