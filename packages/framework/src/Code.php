@@ -11,6 +11,9 @@ enum Code: string
     case ReservedName = 'E005';
     case BadExpression = 'E006';
     case BadMarkup = 'E007';
+    case ForbiddenExpression = 'E008';
+    case UnsafeUrl = 'E009';
+    case BadAttribute = 'E010';
 
     public function fix(): string
     {
@@ -22,6 +25,9 @@ enum Code: string
             self::ReservedName => 'Rename it.',
             self::BadExpression => 'Write one PHP expression inside {}, without ";" or comments.',
             self::BadMarkup => 'Close every tag and {#...} block in the order it was opened.',
+            self::ForbiddenExpression => 'Keep this value static, or move the behaviour to <client> or <style>.',
+            self::UnsafeUrl => 'Use http, https, mailto, tel or a relative URL.',
+            self::BadAttribute => 'Use each plain attribute name once.',
         };
     }
 }

@@ -34,7 +34,7 @@ final class ExprScanner
             if ($reason = Php::superglobal($token)) {
                 throw CompileError::at(Code::Superglobal, $file, $at, $reason);
             }
-            if ($token->is([T_COMMENT, T_DOC_COMMENT, T_CLOSE_TAG, T_YIELD, T_YIELD_FROM]) || ($token->text === ';' && $depth === 0)) {
+            if ($token->is([T_COMMENT, T_DOC_COMMENT, T_CLOSE_TAG, T_YIELD, T_YIELD_FROM, T_PRINT, T_EXIT]) || ($token->text === ';' && $depth === 0)) {
                 throw CompileError::at(Code::BadExpression, $file, $at, "'{$token->text}' is not allowed in {}");
             }
             $depth += Php::depth($token);

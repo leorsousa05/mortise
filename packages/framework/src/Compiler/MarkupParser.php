@@ -12,7 +12,7 @@ use Mortise\Compiler\Node\Text;
 
 final class MarkupParser
 {
-    private const VOID = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'];
+    public const VOID = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'];
 
     private int $pos = 0;
     private int $closerLine = 0;
@@ -158,7 +158,9 @@ final class MarkupParser
         $line = $this->line($start);
         $this->pos++;
         if ($this->match('~\G#if\b~')) {
-            return $this->ifBlock($line, $this->expression($start, $line));
+            $codeLine = $this->codeLine();
+
+            return $this->ifBlock($codeLine, $this->expression($start, $line));
         }
         if ($this->match('~\G#each\b~')) {
             return $this->eachBlock($line, $this->braceContent($start));
@@ -168,7 +170,15 @@ final class MarkupParser
             $this->fail('Unknown block; there are {#if}, {#each} and {@html}', $line);
         }
 
-        return new Expr($this->expression($start, $line), $raw, $line);
+        $codeLine = $this->codeLine();
+
+        return new Expr($this->expression($start, $line), $raw, $codeLine);
+    }
+
+    /** The line where the code starts, which may be below its "{". */
+    private function codeLine(): int
+    {
+        return $this->line($this->pos + strspn($this->src, " \t\r\n", $this->pos));
     }
 
     private function braceContent(int $start): string
@@ -189,16 +199,18 @@ final class MarkupParser
     private function ifBlock(int $line, string $condition): IfBlock
     {
         $branches = [];
+        $branchLine = $line;
         while (true) {
             [$children, $end] = $this->nodes();
-            $branches[] = [$condition, $children];
+            $branches[] = [$condition, $children, $branchLine];
             if ($end === '{/if}') {
                 return new IfBlock($branches, $line);
             }
             if ($condition !== null && $end === '{:else}') {
                 $condition = null;
             } elseif ($condition !== null && preg_match('~^(\{:else\s+if\b)(.*)\}$~s', (string) $end, $m)) {
-                $condition = ExprScanner::check($m[2], $this->file, $this->closerLine + substr_count($m[1], "\n"));
+                $branchLine = $this->closerLine + substr_count($m[1], "\n");
+                $condition = ExprScanner::check($m[2], $this->file, $branchLine);
             } else {
                 $this->fail($end === null ? '{#if} is never closed' : "Expected {/if}, found $end", $end === null ? $line : null);
             }
@@ -207,7 +219,7 @@ final class MarkupParser
 
     private function eachBlock(int $line, string $content): EachBlock
     {
-        if (!preg_match('~^(.+)\sas\s+(?:(\$\w+)\s*=>\s*)?(\$\w+)\s*$~s', $content, $m)) {
+        if (!preg_match('~^(.+)\sas\s+(?:(\$[A-Za-z_]\w*)\s*=>\s*)?(\$[A-Za-z_]\w*)\s*$~s', $content, $m)) {
             $this->fail('Write {#each $items as $item}', $line);
         }
         $items = ExprScanner::check($m[1], $this->file, $line);
