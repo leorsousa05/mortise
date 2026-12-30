@@ -8,6 +8,7 @@ description: Use when adding a page or URL to a Mortise site, including pages wi
 1. Read `LANGUAGE.md` if you have not.
 2. Run `vendor/bin/mortise make:page <path>`, for example `about`, `blog/index` or `blog/[slug]`. The path is the URL.
 3. Write a real title and description in `head()`. Each page needs its own.
+   Add the helper that fits: a post or news, `article`; something sold, `product`; questions shown on the page, `faq`; an address or contact page, `localBusiness`. Never invent an author, date, price or address: ask.
 4. Use one `<h1>`. Reuse components (`vendor/bin/mortise list`) before writing new markup.
 5. With a `[parameter]`: fill `paths()`, or add `dynamic;` and `sample()`.
 6. With a form: add `submit()`, show `$errors`, keep `$old`, redirect to a `noindex` thank-you page.

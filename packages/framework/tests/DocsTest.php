@@ -52,6 +52,14 @@ final class DocsTest extends SiteTestCase
         $this->assertSame(self::NO_PICTURE, $this->check());
     }
 
+    public function testEveryHeadHelperIsInACheckedExample(): void
+    {
+        preg_match_all('/^```mor \S+\n(.*?)^```$/ms', file_get_contents(self::AI . '/LANGUAGE.md'), $blocks);
+        foreach (['article', 'product', 'faq', 'localBusiness'] as $helper) {
+            $this->assertStringContainsString("\$head->$helper(", implode($blocks[1]), $helper);
+        }
+    }
+
     public function testSyncBringsTheReferenceAndSkills(): void
     {
         $this->assertSame([

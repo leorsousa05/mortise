@@ -84,7 +84,7 @@ final class Checks
                 continue;
             }
             // A copy that names another page as the real one may say the same as it.
-            if ($this->isItsOwn($page['url'], $html)) {
+            if (self::isItsOwn($facts['canonical'], $this->site['url'] . Escape::path($page['url']))) {
                 $titles[$facts['titles'][0] ?? ''][] = $page;
                 $descriptions[$facts['meta']['description'] ?? ''][] = $page;
             }
@@ -95,7 +95,7 @@ final class Checks
         // Without an address the config is broken, and that is already reported.
         if ($this->site['url'] !== '') {
             if ($this->site['name'] === null) {
-                $this->report(Code::NoSiteName, 'config/site.php', 1, "The site has no 'name', so llms.txt and the data about the site are left out");
+                $this->report(Code::NoSiteName, 'config/site.php', 1, "The site has no 'name', so llms.txt, the data about the site and localBusiness() are left out");
             }
             if ($noPicture) {
                 $this->report(Code::NoSharePicture, 'config/site.php', 1, 'There is no picture for shared links');
@@ -117,7 +117,7 @@ final class Checks
         ) ?? $html;
     }
 
-    /** @return array{titles: list<string>, meta: array<string, string>, lang: string, noindex: bool} decoded text; meta by lower-case name or property */
+    /** @return array{titles: list<string>, meta: array<string, string>, lang: string, noindex: bool, canonical: string} decoded text; meta by lower-case name or property */
     public static function facts(string $visible): array
     {
         $head = preg_match('~<head\b[^>]*>(.*?)</head>~si', $visible, $m) ? $m[1] : '';
@@ -136,7 +136,15 @@ final class Checks
             }
         }
 
+        $canonical = '';
+        foreach (self::elements($head, 'link') as [, $found]) {
+            if (strcasecmp($found['rel'] ?? '', 'canonical') === 0) {
+                $canonical = $found['href'] ?? '';
+            }
+        }
+
         return [
+            'canonical' => $canonical,
             'titles' => array_map(fn (string $title) => trim(html_entity_decode($title, ENT_QUOTES | ENT_HTML5)), $titles[1]),
             'meta' => $meta,
             'lang' => self::elements($visible, 'html')[0][1]['lang'] ?? '',
@@ -144,15 +152,11 @@ final class Checks
         ];
     }
 
-    private function isItsOwn(string $url, string $html): bool
+    /** False for a page that names another as the real one. */
+    public static function isItsOwn(string $canonical, string $address): bool
     {
-        foreach (self::elements($html, 'link') as [, $found]) {
-            if (strcasecmp($found['rel'] ?? '', 'canonical') === 0) {
-                return ($found['href'] ?? '') === $this->site['url'] . Escape::path($url);
-            }
-        }
-
-        return true;
+        // One may be written with its letters and the other with them encoded.
+        return $canonical === '' || rawurldecode($canonical) === rawurldecode($address);
     }
 
     /** @param array<string, list<array{url: string, file: string}>> $pages by what they say */

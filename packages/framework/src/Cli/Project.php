@@ -48,11 +48,12 @@ final class Project
         if ($parameters[1]) {
             $server .= "\n  // One entry for each page to build.\n  static function paths(): array\n  {\n      return [];\n  }\n\n";
         }
-        $last = basename($name) === 'index' && dirname($name) !== '.' ? basename(dirname($name)) : basename($name);
+        // blog/index is the page of the folder, so the folder is what it is called.
+        $path = basename($name) === 'index' && dirname($name) !== '.' ? dirname($name) : $name;
         $words = fn (string $part) => ucfirst(trim(str_replace(['-', '_', '[', ']'], [' ', ' ', '', ''], $part)));
-        $title = $words($last);
+        $title = $words(basename($path));
         // Two folders can hold a page of the same name, so the folder is in the title too.
-        $above = dirname($name) === '.' || basename($name) === 'index' ? '' : basename(dirname($name));
+        $above = dirname($path) === '.' ? '' : basename(dirname($path));
         if ($above !== '' && !str_contains($above, '[')) {
             $title .= ' | ' . $words($above);
         }

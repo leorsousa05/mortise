@@ -461,7 +461,7 @@ final class Builder
                 };
             } catch (\Throwable $e) {
                 [$at, $line] = $this->locate($e, $file);
-                $this->problem($at, $line, $e->getMessage(), $e instanceof BadFact ? Code::BadFact : Code::Build);
+                $this->problem($at, $line, self::message($e), $e instanceof BadFact ? Code::BadFact : Code::Build);
                 continue;
             }
             if (str_contains($pattern, '[') && !$server->dynamic) {
@@ -503,7 +503,7 @@ final class Builder
                 is_dir($folder) || mkdir($folder, 0755, true);
                 file_put_contents("$folder/index.html", $response->body);
                 $facts = Checks::facts(Checks::visible($response->body));
-                if (!$facts['noindex']) {
+                if (!$facts['noindex'] && Checks::isItsOwn($facts['canonical'], $manifest['site']['url'] . $encoded)) {
                     $this->indexed[] = ['path' => $encoded, 'title' => $facts['titles'][0] ?? '', 'description' => $facts['meta']['description'] ?? ''];
                 }
             }
@@ -594,7 +594,7 @@ final class Builder
             return;
         }
         [$file, $line] = $this->locate($e, $file);
-        $this->problem($file, $line, "$url: {$e->getMessage()}", $e instanceof BadFact ? Code::BadFact : Code::Build);
+        $this->problem($file, $line, "$url: " . self::message($e), $e instanceof BadFact ? Code::BadFact : Code::Build);
     }
 
     /** A file in public/ with a page's address would be served in its place. */
@@ -652,6 +652,12 @@ final class Builder
         }
 
         return false;
+    }
+
+    /** PHP names the compiled file in some messages; the line reported is already the source's. */
+    private static function message(\Throwable $e): string
+    {
+        return preg_replace('/ passed in .+? on line \d+/', ' passed', $e->getMessage());
     }
 
     private function problem(string $file, int $line, string $message, Code $code = Code::Build): void

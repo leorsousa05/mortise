@@ -22,7 +22,9 @@ Mortise is a PHP frontend framework built to be used together with a coding agen
 - JavaScript islands that load on demand, with no script on pages without one.
 - `<Image>`: WebP copies in several widths, with sizes set and lazy loading.
 - `mortise build`: static pages that Apache serves without starting PHP, with code and config outside the web root.
-- `sitemap.xml` and `robots.txt` written by the build.
+- `sitemap.xml`, `robots.txt` and `llms.txt` written by the build.
+- Canonical links, share tags, breadcrumbs and site data on every indexed page, with no code.
+- `$head->article()`, `product()`, `faq()` and `localBusiness()`: structured data that refuses wrong input.
 - `mortise check`: missing titles and descriptions, images without `alt`, broken internal links and more, each with a fix.
 - `mortise dev`, `make:page`, `make:component` and `list`.
 - Routing from file paths, forms with cross-site protection, and 404 and error pages.

@@ -10,7 +10,7 @@ A site is pages, layouts and components in `.mor` files, rendered by PHP. Pages 
 | `layouts/` | The HTML around pages. `main.mor` is the default. |
 | `components/` | Reusable parts, used by file name: `components/form/Field.mor` is `<Field>`. |
 | `app/` | Plain PHP classes. After adding one, run `composer dump-autoload`. |
-| `config/site.php` | `<?php return ['url' => 'https://example.com'];` |
+| `config/site.php` | `<?php return ['url' => 'https://example.com', 'name' => 'Shop', 'language' => 'en', 'image' => '/share.jpg', 'logo' => '/logo.png'];` Only `url` is required; `image` (for shared links) and `logo` are files in `public/`. |
 | `public/` | Served as is: CSS, pictures, fonts. Hidden files are not published. |
 | `dist/` | Written by `mortise build`. Never edit. |
 
@@ -195,20 +195,88 @@ Add `dynamic;` for a page that depends on the request. A dynamic page with `[nam
 
 ## Head and SEO
 
-Every page needs a title and a description (`check` enforces it; a `noindex` page needs only the title). Never write `<title>` in markup. Set it in `head()`:
+Every page needs a title and a description of its own (`check` enforces it; a `noindex` page needs only the title). Set them in `head()`. Never write `<title>`, a canonical link or `og:` tags in markup: they are added for you, and yours would be a second copy.
+
+Added to every page that is not `noindex`: the canonical link and the share tags, from the title, description, `name` and `image`. The home page describes the site. Pages below it get breadcrumbs, naming the pages above that exist. `<html lang="…">` in the layout must match `language`. A new site reports one warning, W003, until it has a share picture: ask the user for one, never make it up.
+
+Your own call wins over what is added:
 
 ```php
-$head->title('…');
-$head->description('…');
-$head->canonical('https://example.com/about');
-$head->meta('og:image', 'https://example.com/share.jpg');
-$head->link('preload', '/font.woff2');          // stylesheet and preload: same site only
-$head->jsonLd(['@context' => 'https://schema.org', '@type' => 'LocalBusiness', 'name' => '…']);
+$head->canonical('/other-page');                  // for a copy of another page
+$head->meta('og:image', '/photo.jpg');            // a file in public/, or a full https:// address
+$head->meta('robots', 'noindex');                 // no canonical, share tags or sitemap entry
+$head->breadcrumbs(['Home' => '/', 'Blog' => '/blog', 'This post' => '/blog/post']);
+$head->link('preload', '/font.woff2');            // stylesheet and preload: same site only
+$head->jsonLd(['@context' => 'https://schema.org', '@type' => 'Event', 'name' => '…']);   // types without a helper
 ```
 
-A page beats a component, and a component beats the layout. JSON-LD entries add up. The layout must have `<head></head>`: the tags go inside it.
+`canonical()` and `og:image` accept other sites: do not pass them what a visitor sends.
 
-The build writes `sitemap.xml` (static pages, without `noindex` ones; dynamic pages are not listed) and `robots.txt`. A file of the same name in `public/` wins.
+Structured data has helpers. A wrong value is reported (E024); on a live page it is logged and that block left out. Never invent a fact: ask.
+
+| Call | Arguments |
+| --- | --- |
+| `$head->article(...)` | `author`, `published`; `modified`, `image` |
+| `$head->product(...)` | `price`, `currency`; `name` (else the title), `availability`, `brand`, `image` |
+| `$head->faq(...)` | `['question' => 'answer']`; the page must show each question |
+| `$head->localBusiness(...)` | `street`, `city`, `postalCode`, `country`; `phone`, `hours`, `type` |
+
+Arguments after the semicolon are optional. Dates are `'2026-03-01'` or `'2026-03-01T09:30+00:00'` (not a database's `'2026-03-01 09:30:00'`). `price` is a number such as `4.5`; `currency` a code such as `'EUR'`; `availability` one of `InStock OutOfStock PreOrder BackOrder PreSale SoldOut Discontinued InStoreOnly OnlineOnly LimitedAvailability MadeToOrder Reserved`. `hours` is `'Mo-Fr 07:00-16:00'` or a list of those. `type` is a schema.org name such as `'Bakery'`. Text goes in quotes, `postalCode` too. `localBusiness` needs `name` in `config/site.php`.
+
+```mor pages/rye-bread.mor
+<server>
+  state array $questions;
+
+  function load()
+  {
+      $this->questions = ['Is it baked daily?' => 'Yes, every morning.'];
+  }
+
+  function head(Head $head): void
+  {
+      $head->title('Rye bread');
+      $head->description('A dark rye loaf, baked every morning.');
+      $head->product(price: 4.5, currency: 'EUR', availability: 'InStock');
+      $head->faq($this->questions);
+  }
+</server>
+
+<h1>Rye bread</h1>
+{#each $this->questions as $question => $answer}
+  <h2>{$question}</h2>
+  <p>{$answer}</p>
+{/each}
+```
+
+```mor pages/news.mor
+<server>
+  function head(Head $head): void
+  {
+      $head->title('Our new oven');
+      $head->description('What changes now that we have a second oven.');
+      $head->article(author: 'Ana Silva', published: '2026-03-01');
+  }
+</server>
+
+<h1>Our new oven</h1>
+```
+
+```mor pages/visit.mor
+<server>
+  function head(Head $head): void
+  {
+      $head->title('Visit us');
+      $head->description('Where the bakery is and when it is open.');
+      $head->localBusiness(street: 'Example Street 1', city: 'Porto', postalCode: '4000-001', country: 'PT', hours: 'Mo-Sa 07:00-16:00', type: 'Bakery');
+  }
+</server>
+
+<h1>Visit us</h1>
+```
+
+A page beats a component, and a component beats the layout. `faq` and `jsonLd` entries add up; a `jsonLd` entry replaces the added one of the same `@type`, and `localBusiness` replaces the site's `Organization` on its own page only, so call it on the home page too. The layout must have `<head></head>`: the tags go inside it.
+
+The build writes `sitemap.xml` and `robots.txt`, and `llms.txt` when the site has a name (a list of the pages for AI tools: a proposal that major search engines have not committed to). Only static pages without `noindex` are listed. A file of the same name in `public/` wins.
 
 ## Layouts
 

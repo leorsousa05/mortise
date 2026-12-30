@@ -112,6 +112,8 @@ final class ProjectTest extends SiteTestCase
         $project->makePage('about');
         $project->makePage('company/about');
         $project->makePage('blog/[slug]');
+        $project->makePage('news/index');
+        $project->makePage('old/news/index');
         $file = "{$this->root}/pages/blog/[slug].mor";
         file_put_contents($file, str_replace('return [];', "return [['slug' => 'a'], ['slug' => 'b']];", file_get_contents($file)));
 

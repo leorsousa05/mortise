@@ -30,7 +30,7 @@ final class Renderer
             }], Head::LAYOUT);
         }
 
-        $tags = $this->head->render($path, $parents);
+        $tags = $this->head->render($path, $parents, $html);
         if ($tags === '') {
             return $html;
         }

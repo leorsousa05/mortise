@@ -179,10 +179,12 @@ final class Head
      * @param ?string $path the decoded path of the page; null: nothing is added by itself
      * @param list<string> $parents decoded paths of the pages above it, from "/" down
      */
-    public function render(?string $path = null, array $parents = []): string
+    public function render(?string $path = null, array $parents = [], string $markup = ''): string
     {
         if ($path !== null) {
-            $this->automatic($path, $parents);
+            // A layout may hide the page with a tag of its own.
+            preg_match_all('~<meta\b[^>]*?\bname=["\']?robots\b[^>]*?\bcontent=["\']([^"\'>]*)~i', $markup, $written);
+            $this->automatic($path, $parents, implode(',', $written[1]));
         }
         $this->helpers();
 
@@ -209,10 +211,10 @@ final class Head
     }
 
     /** What every indexed page gets, ranked below anything a page, component or layout set. */
-    private function automatic(string $path, array $parents): void
+    private function automatic(string $path, array $parents, string $robots): void
     {
         $url = $this->site['url'] ?? '';
-        if ($url === '' || self::hidden($this->tags['meta:robots'][2] ?? '')) {
+        if ($url === '' || self::hidden(($this->tags['meta:robots'][2] ?? '') . ",$robots")) {
             return;
         }
         $this->rank = -1;

@@ -10,6 +10,8 @@ vendor/bin/mortise check --json
 
 Fix everything it reports; each entry says how. `[]` means the site is clean.
 
+A new site reports one warning, W003: it has no picture for shared links. Ask the user for one; never create or invent it. The same for facts you do not have (author, date, price, address).
+
 - New page: `vendor/bin/mortise make:page about`. New component: `vendor/bin/mortise make:component Card`.
 - Components that already exist: `vendor/bin/mortise list`.
 - Do not edit `dist/`, `vendor/` or `.mortise-cache/`: they are generated.

@@ -364,4 +364,32 @@ final class SeoTest extends SiteTestCase
             $this->assertStringContainsString('/property', $list, $name);
         }
     }
+
+    public function testNoindexWrittenInTheLayoutAddsNothing(): void
+    {
+        $this->build(['layouts/main.mor' => '<!doctype html><html lang="en"><head><meta name="robots" content="noindex"></head><body><slot /></body></html>']);
+        $this->assertDoesNotMatchRegularExpression('/canonical|og:|ld\+json/', $this->get('/'));
+    }
+
+    public function testACopyIsNotListedAndAnUnencodedCanonicalIsStillItsOwn(): void
+    {
+        $this->build([
+            'pages/café.mor' => self::page('Cafe', "\$head->canonical('/café');"),
+            'pages/print.mor' => self::page('Print', "\$head->canonical('/café');"),
+        ]);
+        foreach (['sitemap.xml', 'llms.txt'] as $name) {
+            $list = file_get_contents("{$this->root}/dist/public/$name");
+            $this->assertStringContainsString('/caf%C3%A9', $list, $name);
+            $this->assertStringNotContainsString('/print', $list, $name);
+        }
+    }
+
+    public function testAMissingArgumentDoesNotShowTheBuildFolder(): void
+    {
+        $this->write(['pages/index.mor' => self::page('Home', "\$head->article(author: 'A');")]);
+        $found = (new Builder($this->root))->build();
+        $this->assertSame(['pages/index.mor', 2], [$found[0]->file, $found[0]->line]);
+        $this->assertStringContainsString('article()', $found[0]->message);
+        $this->assertStringNotContainsString('compiled', $found[0]->message);
+    }
 }
