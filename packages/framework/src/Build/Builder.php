@@ -62,13 +62,13 @@ final class Builder
     public function compileTo(string $folder, string $prefix): array
     {
         return $this->guard(function () use ($folder, $prefix): void {
-            $url = $this->siteUrl();
+            $site = $this->site();
             mkdir("$folder/private/compiled", 0755, true);
             mkdir("$folder/public/_mortise", 0755, true);
             [$pages, $layouts, $notFound] = $this->compile($prefix, "$folder/private", "$folder/public");
             if (!$this->problems) {
                 file_put_contents($folder . '/public' . Islands::runtimeUrl(), Islands::runtimeSource());
-                $this->writeManifest("$folder/private", $this->manifest($url, $pages, $layouts, $notFound));
+                $this->writeManifest("$folder/private", $this->manifest($site, $pages, $layouts, $notFound));
             }
         });
     }
@@ -154,7 +154,7 @@ final class Builder
 
     private function inspect(string $work, string $id): void
     {
-        $url = $this->siteUrl();
+        $site = $this->site();
         mkdir("$work/private/compiled", 0755, true);
         mkdir("$work/public/_mortise", 0755, true);
         $this->assets();
@@ -169,22 +169,29 @@ final class Builder
         if ($this->problems) {
             return;
         }
-        $this->render($pages, $this->manifest($url, $pages, $layouts, $notFound), null);
+        $this->render($pages, $this->manifest($site, $pages, $layouts, $notFound), null);
 
         $sources = [...$this->files('layouts'), ...$this->files('components'), ...$this->files('pages')];
-        $checks = new Checks($this->root, $url, $sources, $this->router ?? new Router(), $this->known);
+        $checks = new Checks($this->root, $site['url'], $sources, $this->router ?? new Router(), $this->known);
         array_push($this->problems, ...$checks->run($this->rendered));
     }
 
-    private function manifest(string $url, array $pages, array $layouts, ?string $notFound): array
+    private function manifest(array $site, array $pages, array $layouts, ?string $notFound): array
     {
+        $images = ImageOptimizer::optimize("{$this->root}/public", "{$this->root}/.mortise-cache");
+        foreach (['image', 'logo'] as $key) {
+            if ($site[$key] !== null && !isset($images[$site[$key]])) {
+                $this->problem('config/site.php', 1, "'$key' is not a picture in public/; write it like /share.jpg");
+            }
+        }
+
         return [
-            'url' => $url,
+            'site' => $site,
             'routes' => array_map(fn (array $page) => $page['class'], $pages),
             'layouts' => $layouts,
             'notFound' => $notFound,
             'paths' => [],
-            'images' => ImageOptimizer::optimize("{$this->root}/public", "{$this->root}/.mortise-cache"),
+            'images' => $images,
         ];
     }
 
@@ -195,7 +202,7 @@ final class Builder
 
     private function assemble(string $id): void
     {
-        $url = $this->siteUrl();
+        $site = $this->site();
         $public = "{$this->work}/public";
         $private = "{$this->work}/private";
         mkdir("$private/compiled", 0755, true);
@@ -208,7 +215,7 @@ final class Builder
             return;
         }
 
-        $manifest = $this->manifest($url, $pages, $layouts, $notFound);
+        $manifest = $this->manifest($site, $pages, $layouts, $notFound);
         $images = $manifest['images'];
         $manifest['paths'] = $this->render($pages, $manifest, "$public/_html/$id");
         if ($this->problems) {
@@ -223,7 +230,7 @@ final class Builder
                 Files::copy("{$this->root}/.mortise-cache$variant", $public . $variant);
             }
         }
-        $this->writeSitemap(rtrim($url, '/'), $public);
+        $this->writeSitemap($site['url'], $public);
         file_put_contents($public . Islands::runtimeUrl(), Islands::runtimeSource());
         $resources = __DIR__ . '/../../resources';
         copy("$resources/index.php", "$public/index.php");
@@ -269,23 +276,41 @@ final class Builder
         return $assets;
     }
 
-    private function siteUrl(): string
+    /** @return array{url: string, name: ?string, language: ?string, image: ?string, logo: ?string} url without a trailing slash */
+    private function site(): array
     {
+        $site = ['url' => '', 'name' => null, 'language' => null, 'image' => null, 'logo' => null];
         $file = "{$this->root}/config/site.php";
         try {
-            $url = (is_file($file) ? (require $file)['url'] ?? null : null);
+            $config = is_file($file) ? require $file : null;
         } catch (\Throwable $e) {
             $this->problem('config/site.php', $e->getLine(), $e->getMessage());
 
-            return '';
+            return $site;
         }
+        $url = is_array($config) ? $config['url'] ?? null : null;
         if (!is_string($url) || !preg_match('~^https?://[^/]+/?$~', $url)) {
             $this->problem('config/site.php', 1, "config/site.php must return ['url' => 'https://your-site.example']");
 
-            return '';
+            return $site;
+        }
+        $site['url'] = rtrim($url, '/');
+
+        foreach (['name', 'language', 'image', 'logo'] as $key) {
+            $value = $config[$key] ?? null;
+            if ($value === null || (is_string($value) && trim($value) === '')) {
+                continue;
+            }
+            if (!is_string($value)) {
+                $this->problem('config/site.php', 1, "'$key' in config/site.php must be text");
+            } elseif ($key === 'language' && !preg_match('/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/iD', $value)) {
+                $this->problem('config/site.php', 1, "'language' in config/site.php must look like en or pt-BR");
+            } else {
+                $site[$key] = $value;
+            }
         }
 
-        return $url;
+        return $site;
     }
 
     /**
@@ -413,10 +438,10 @@ final class Builder
         }
         $failure = null;
         // Debug, so that a warning while rendering stops the build too.
-        $kernel = new Kernel($router, $manifest['layouts'], $manifest['url'], $manifest['notFound'], debug: true,
+        $kernel = new Kernel($router, $manifest['layouts'], $manifest['site']['url'], $manifest['notFound'], debug: true,
             log: function (\Throwable $e) use (&$failure) {
                 $failure = $e;
-            }, images: $manifest['images']);
+            }, images: $manifest['images'], site: $manifest['site']);
 
         $known = [];
         foreach ($pages as $pattern => ['class' => $class, 'file' => $file, 'server' => $server]) {

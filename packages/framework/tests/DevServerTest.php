@@ -22,6 +22,23 @@ final class DevServerTest extends SiteTestCase
         $this->assertSame(404, $this->get('/nope')->status);
     }
 
+    public function testAnUpgradedFrameworkCompilesAgain(): void
+    {
+        $cache = fn () => glob("{$this->root}/.mortise-cache/dev/*");
+        $this->get('/');
+        $before = $cache();
+        $file = dirname(__DIR__) . '/src/Code.php';
+        $time = filemtime($file);
+        try {
+            touch($file, $time + 10);
+            clearstatcache();
+            $this->assertSame(200, $this->get('/')->status);
+            $this->assertNotSame($before, $cache());
+        } finally {
+            touch($file, $time);
+        }
+    }
+
     public function testSeesAnEditThatKeepsSizeAndTime(): void
     {
         $this->write(['pages/index.mor' => self::HEAD . '<p>aaa</p>']);

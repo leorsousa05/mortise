@@ -102,6 +102,19 @@ final class BuilderTest extends TestCase
         $this->assertSame("User-agent: *\nAllow: /\n\nSitemap: https://site.test/sitemap.xml\n", file_get_contents("{$this->root}/dist/public/robots.txt"));
     }
 
+    public function testSiteFactsReachTheBuiltSite(): void
+    {
+        $this->write([
+            'config/site.php' => "<?php return ['url' => 'https://site.test/', 'name' => 'Café & Co', 'language' => 'pt-BR', 'image' => '/share.svg', 'logo' => ''];",
+            'public/share.svg' => '<svg/>',
+        ]);
+        $this->assertSame([], $this->build());
+        $this->assertSame(
+            ['url' => 'https://site.test', 'name' => 'Café & Co', 'language' => 'pt-BR', 'image' => '/share.svg', 'logo' => null],
+            (require "{$this->root}/dist/private/manifest.php")['site']
+        );
+    }
+
     public function testYourOwnSitemapAndRobotsWin(): void
     {
         $this->write(['public/robots.txt' => 'mine', 'public/sitemap.xml' => '<mine/>']);
@@ -140,7 +153,14 @@ final class BuilderTest extends TestCase
 
     public static function failures(): array
     {
+        $config = fn (string $more) => ['config/site.php' => "<?php return ['url' => 'https://site.test', $more];"];
+
         return [
+            'config is an object' => [['config/site.php' => '<?php return new stdClass;'], 'config/site.php', 1],
+            'picture without its slash' => [$config("'image' => 'share.svg'") + ['public/share.svg' => '<svg/>'], 'config/site.php', 1],
+            'logo that is not there' => [$config("'logo' => '/gone.png'"), 'config/site.php', 1],
+            'language with an underscore' => [$config("'language' => 'pt_BR'"), 'config/site.php', 1],
+            'name that is not text' => [$config("'name' => ['x']"), 'config/site.php', 1],
             'page name with a dot' => [['pages/my.page.mor' => 'x'], 'pages/my.page.mor', 1],
             'page name with a space' => [['pages/my page.mor' => '<server>dynamic;</server>x'], 'pages/my page.mor', 1],
             'config does not parse' => [['config/site.php' => '<?php return ['], 'config/site.php', 1],

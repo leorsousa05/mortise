@@ -191,7 +191,7 @@ final class Checks
     /** Null when the link is fine, or leads to another site: only our own addresses are checked. */
     private function problemWith(string $link, string $from, bool $posts): ?string
     {
-        $site = rtrim($this->siteUrl, '/');
+        $site = $this->siteUrl;
         if ($site !== '' && ($link === $site || str_starts_with($link, "$site/"))) {
             $link = substr($link, strlen($site)) ?: '/';
         }

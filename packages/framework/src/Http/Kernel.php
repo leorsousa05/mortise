@@ -28,6 +28,7 @@ final class Kernel
         private readonly bool $debug = false,
         ?\Closure $log = null,
         private readonly array $images = [],
+        private readonly array $site = [],
     ) {
         // Not the whole trace: its arguments can hold what a visitor typed, passwords included.
         $this->log = $log ?? static fn (\Throwable $e) => error_log($e::class . ": {$e->getMessage()} in {$e->getFile()}:{$e->getLine()}");

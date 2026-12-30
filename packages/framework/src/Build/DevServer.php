@@ -67,6 +67,10 @@ final class DevServer
     private function compiled(): array
     {
         $state = '';
+        // An upgrade changes what gets compiled, so what the old version left is not reused.
+        foreach (Files::all(dirname(__DIR__)) as $file => $path) {
+            $state .= "$file " . filemtime($path) . "\n";
+        }
         foreach (['components', 'layouts', 'pages', 'config', 'public'] as $name) {
             foreach (Files::all("{$this->root}/$name") as $file => $path) {
                 // Sources by content: a quick edit can keep both size and time. Pictures are too big for that.

@@ -27,11 +27,12 @@ final class App
         return new Kernel(
             $router,
             $manifest['layouts'],
-            $url ?? $manifest['url'],
+            $url ?? $manifest['site']['url'],
             $manifest['notFound'],
             $manifest['paths'],
             $debug,
             images: $manifest['images'],
+            site: $manifest['site'],
         );
     }
 
