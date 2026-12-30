@@ -1,0 +1,8 @@
+{
+  "name": "fw/skeleton",
+  "type": "project",
+  "license": "MIT",
+  "require": { "fw/framework": "@dev" },
+  "repositories": [ { "type": "path", "url": "../framework" } ],
+  "autoload": { "classmap": [ "app/" ] }
+}
