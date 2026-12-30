@@ -319,4 +319,49 @@ final class SeoTest extends SiteTestCase
         $this->assertSame(['BreadcrumbList'], array_keys($this->ld($body)));
         $this->assertStringContainsString('price', file_get_contents("{$this->root}/log"));
     }
+
+    public function testWritesLlmsTxt(): void
+    {
+        $this->build([
+            'pages/b.mor' => self::page('A [new]  start'),
+            'pages/hidden.mor' => self::page('Hidden', "\$head->meta('robots', 'noindex');"),
+            'pages/live.mor' => self::page('Live', '', 'dynamic;'),
+        ]);
+        $file = "{$this->root}/dist/public/llms.txt";
+        $this->assertSame(
+            "# Café & Co\n\n> About Home\n\n## Pages\n\n"
+            . "- [A \\[new\\] start](https://site.test/b): About A \\[new\\] start\n"
+            . "- [Home](https://site.test/): About Home\n",
+            file_get_contents($file)
+        );
+        $this->build(['public/llms.txt' => 'mine']);
+        $this->assertSame('mine', file_get_contents($file));
+        unlink("{$this->root}/public/llms.txt");
+        $this->build(['config/site.php' => "<?php return ['url' => 'https://site.test'];"]);
+        $this->assertFileDoesNotExist($file);
+    }
+
+    public function testALinkToLlmsTxtIsFineOnlyWhenItIsWritten(): void
+    {
+        $this->write(['pages/index.mor' => self::page('Home', '', '', '<a href="/llms.txt">x</a>')]);
+        $this->assertSame([], (new Builder($this->root))->check());
+        $this->write(['config/site.php' => "<?php return ['url' => 'https://site.test'];"]);
+        $this->assertSame('E020', (new Builder($this->root))->check()[0]->code);
+    }
+
+    public function testAnyNoindexInTheMarkupKeepsAPageOutOfTheLists(): void
+    {
+        $this->build([
+            'pages/two.mor' => self::page('Two', '', '', '<meta name="robots" content="noindex"><meta name="robots" content="max-snippet:5">'),
+            'pages/body.mor' => self::page('Body', '', '', '<meta name="robots" content="noindex">'),
+            'pages/property.mor' => self::page('Property', '', '', '<meta property="robots" content="noindex">'),
+        ]);
+        foreach (['sitemap.xml', 'llms.txt'] as $name) {
+            $list = file_get_contents("{$this->root}/dist/public/$name");
+            $this->assertStringNotContainsString('/two', $list, $name);
+            $this->assertStringNotContainsString('/body', $list, $name);
+            // Search engines read "name" only.
+            $this->assertStringContainsString('/property', $list, $name);
+        }
+    }
 }

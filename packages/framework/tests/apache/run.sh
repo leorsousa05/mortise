@@ -12,7 +12,7 @@ mkdir -p "$work/config" "$work/layouts" "$work/components" "$work/pages/blog" "$
 cat > "$work/composer.json" <<'JSON'
 { "require": { "mortise/framework": "@dev" }, "repositories": [ { "type": "path", "url": "/framework" } ] }
 JSON
-echo "<?php return ['url' => 'http://localhost'];" > "$work/config/site.php"
+echo "<?php return ['url' => 'http://localhost', 'name' => 'Shop'];" > "$work/config/site.php"
 echo '<html><head></head><body><slot /></body></html>' > "$work/layouts/main.mor"
 printf '<b>hi</b>\n<client>\nexport function mount() {}\n</client>\n' > "$work/components/Hello.mor"
 echo '<Hello /><p>home</p>' > "$work/pages/index.mor"
@@ -72,6 +72,7 @@ check 'prebuilt folder hidden' '404 Not Found' "http://localhost/$(cd "$work/dis
 check 'asset' 'body{}' http://localhost/app.css
 check 'sitemap' '<loc>http://localhost/about</loc>' http://localhost/sitemap.xml
 check 'robots' 'Sitemap: http://localhost/sitemap.xml' http://localhost/robots.txt
+check 'llms.txt' '# Shop' http://localhost/llms.txt
 check 'hashed assets cached' 'immutable' "http://localhost/$(cd "$work/dist/public" && ls _mortise/runtime-*.js)"
 for url in /../private/manifest.php /%2e%2e/private/manifest.php /private/manifest.php /.htaccess; do
     without "private $url" '<?php' "http://localhost$url"

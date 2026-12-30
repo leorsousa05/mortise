@@ -21,7 +21,7 @@ final class Checks
      */
     public function __construct(
         private readonly string $root,
-        private readonly string $siteUrl,
+        private readonly array $site,
         private readonly array $sources,
         private readonly Router $router,
         private readonly array $known,
@@ -70,18 +70,51 @@ final class Checks
         $this->keyframes();
         $this->states();
         foreach ($pages as $page) {
-            // What is not part of the page: comments, code and templates. Possessive, so a long block
-            // does not run PCRE out of backtracking.
-            $html = preg_replace(
-                '~<!--(?:[^-]++|-(?!->))*+-->|<(script|style|template)\b[^>]*+>(?:[^<]++|<(?!/\1\b))*+</\1\s*>~i',
-                '',
-                $page['html']
-            );
+            $html = self::visible($page['html']);
             $this->head($page['url'], $page['file'], $html);
             $this->tags($page['url'], $page['file'], $html);
         }
 
         return array_values($this->found);
+    }
+
+    /** What is not part of the page is left out: comments, code and templates. */
+    public static function visible(string $html): string
+    {
+        // Possessive, so a long block does not run PCRE out of backtracking.
+        return preg_replace(
+            '~<!--(?:[^-]++|-(?!->))*+-->|<(script|style|template)\b[^>]*+>(?:[^<]++|<(?!/\1\b))*+</\1\s*>~i',
+            '',
+            $html
+            // Null when PCRE gives up on a huge page: then the whole page is looked at.
+        ) ?? $html;
+    }
+
+    /** @return array{titles: list<string>, meta: array<string, string>, lang: string, noindex: bool} decoded text; meta by lower-case name or property */
+    public static function facts(string $visible): array
+    {
+        $head = preg_match('~<head\b[^>]*>(.*?)</head>~si', $visible, $m) ? $m[1] : '';
+        preg_match_all('~<title\b[^>]*>(.*?)</title>~si', $head, $titles);
+        $meta = [];
+        foreach (self::elements($head, 'meta') as [, $found]) {
+            // "property" is for Open Graph names, which have a colon.
+            $property = $found['property'] ?? '';
+            $meta[strtolower($found['name'] ?? (str_contains($property, ':') ? $property : ''))] = trim($found['content'] ?? '');
+        }
+        // Every robots tag counts, also one outside <head>: the strictest one wins.
+        $robots = '';
+        foreach (self::elements($visible, 'meta') as [, $found]) {
+            if (strcasecmp($found['name'] ?? '', 'robots') === 0) {
+                $robots .= ($found['content'] ?? '') . ',';
+            }
+        }
+
+        return [
+            'titles' => array_map(fn (string $title) => trim(html_entity_decode($title, ENT_QUOTES | ENT_HTML5)), $titles[1]),
+            'meta' => $meta,
+            'lang' => self::elements($visible, 'html')[0][1]['lang'] ?? '',
+            'noindex' => Head::hidden($robots),
+        ];
     }
 
     private function keyframes(): void
@@ -122,26 +155,21 @@ final class Checks
 
     private function head(string $url, string $file, string $html): void
     {
-        $head = preg_match('~<head\b[^>]*>(.*?)</head>~si', $html, $m) ? $m[1] : '';
-        preg_match_all('~<title\b[^>]*>(.*?)</title>~si', $head, $titles);
-        if (count($titles[1]) > 1) {
+        ['titles' => $titles, 'meta' => $meta, 'noindex' => $noindex] = self::facts($html);
+        if (count($titles) > 1) {
             $this->report(Code::PageHead, $file, 1, "$url has two <title> elements");
-        } elseif (trim($titles[1][0] ?? '') === '') {
+        } elseif (($titles[0] ?? '') === '') {
             $this->report(Code::PageHead, $file, 1, "$url has no title");
         }
-        $meta = [];
-        foreach ($this->elements($head, 'meta') as [, $found]) {
-            $meta[strtolower($found['name'] ?? '')] = trim($found['content'] ?? '');
-        }
         // Nobody sees the description of a page that search engines are told to skip.
-        $hidden = $file === 'pages/404.mor' || Head::hidden($meta['robots'] ?? '');
+        $hidden = $file === 'pages/404.mor' || $noindex;
         if (!$hidden && ($meta['description'] ?? '') === '') {
             $this->report(Code::PageHead, $file, 1, "$url has no description");
         }
     }
 
     /** @return list<array{string, array<string, string>}> tag name and attributes, lower-cased */
-    private function elements(string $html, string $names): array
+    private static function elements(string $html, string $names): array
     {
         $value = '(?:"[^"]*"|\'[^\']*\'|[^\s"\'>]+)';
         preg_match_all("~<($names)\\b((?:[\\s/]+[^\\s\"'>/=]+(?:\\s*=\\s*$value)?)*+)[\\s/]*>~i", $html, $tags, PREG_SET_ORDER);
@@ -161,10 +189,10 @@ final class Checks
     private function tags(string $url, string $file, string $html): void
     {
         // <base href> moves where relative links start.
-        $base = $this->elements($html, 'base')[0][1]['href'] ?? '';
+        $base = self::elements($html, 'base')[0][1]['href'] ?? '';
         $from = str_starts_with($base, '/') ? $base : $url;
         $links = ['a' => ['href'], 'link' => ['href'], 'img' => ['src'], 'video' => ['src', 'poster'], 'audio' => ['src'], 'source' => ['src'], 'form' => ['action']];
-        foreach ($this->elements($html, implode('|', array_keys($links))) as [$tag, $found]) {
+        foreach (self::elements($html, implode('|', array_keys($links))) as [$tag, $found]) {
             if ($tag === 'img' && !isset($found['alt'])) {
                 [$at, $line] = $this->imageWithoutAlt($found['src'] ?? '', $file);
                 $this->report(Code::MissingAlt, $at, $line, 'An <img> has no alt: ' . ($found['src'] ?? ''));
@@ -193,7 +221,7 @@ final class Checks
     /** Null when the link is fine, or leads to another site: only our own addresses are checked. */
     private function problemWith(string $link, string $from, bool $posts): ?string
     {
-        $site = $this->siteUrl;
+        $site = $this->site['url'];
         if ($site !== '' && ($link === $site || str_starts_with($link, "$site/"))) {
             $link = substr($link, strlen($site)) ?: '/';
         }
@@ -220,9 +248,10 @@ final class Checks
         }
         $path = '/' . implode('/', $segments);
         $file = "{$this->root}/public$path";
-        // The build writes the first three; hidden files are never published.
+        // The build writes some of these; hidden files are never published.
         $published = !preg_match('~(^|/)\.(?!well-known/)~', $path) && (is_file($file) || is_file("$file/index.html"));
-        if (!$posts && ($published || in_array($path, ['/sitemap.xml', '/robots.txt'], true) || str_starts_with($path, '/_mortise/'))) {
+        $written = in_array($path, ['/sitemap.xml', '/robots.txt'], true) || ($path === '/llms.txt' && $this->site['name'] !== null);
+        if (!$posts && ($published || $written || str_starts_with($path, '/_mortise/'))) {
             return null;
         }
 

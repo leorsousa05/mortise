@@ -1,7 +1,6 @@
 <?php
 namespace Mortise\Build;
 
-use Mortise\Runtime\Head;
 use Mortise\Runtime\Escape;
 use Mortise\Runtime\BadFact;
 use Mortise\Code;
@@ -27,7 +26,7 @@ final class Builder
     /** @var list<Diagnostic> */
     private array $problems = [];
     private string $work;
-    /** @var list<string> encoded paths of the pages a search engine should find */
+    /** @var list<array{path: string, title: string, description: string}> the pages a search engine should find; path encoded */
     private array $indexed = [];
     /** @var array<string, string> source file by compiled class */
     private array $sources = [];
@@ -175,7 +174,7 @@ final class Builder
         $this->render($pages, $this->manifest($site, $pages, $layouts, $notFound), null);
 
         $sources = [...$this->files('layouts'), ...$this->files('components'), ...$this->files('pages')];
-        $checks = new Checks($this->root, $site['url'], $sources, $this->router ?? new Router(), $this->known);
+        $checks = new Checks($this->root, $site, $sources, $this->router ?? new Router(), $this->known);
         array_push($this->problems, ...$checks->run($this->rendered));
     }
 
@@ -234,6 +233,7 @@ final class Builder
             }
         }
         $this->writeSitemap($site['url'], $public);
+        $this->writeLlms($site, $public);
         file_put_contents($public . Islands::runtimeUrl(), Islands::runtimeSource());
         $resources = __DIR__ . '/../../resources';
         copy("$resources/index.php", "$public/index.php");
@@ -502,9 +502,9 @@ final class Builder
                 $folder = $out . rtrim($url, '/');
                 is_dir($folder) || mkdir($folder, 0755, true);
                 file_put_contents("$folder/index.html", $response->body);
-                // Printed by Head, so the attribute order is known.
-                if (!preg_match('/<meta name="robots" content="([^"]*)"/i', $response->body, $m) || !Head::hidden($m[1])) {
-                    $this->indexed[] = $encoded;
+                $facts = Checks::facts(Checks::visible($response->body));
+                if (!$facts['noindex']) {
+                    $this->indexed[] = ['path' => $encoded, 'title' => $facts['titles'][0] ?? '', 'description' => $facts['meta']['description'] ?? ''];
                 }
             }
         }
@@ -530,7 +530,7 @@ final class Builder
     {
         if (!file_exists("$public/sitemap.xml")) {
             $urls = '';
-            foreach ($this->indexed as $path) {
+            foreach ($this->indexed as ['path' => $path]) {
                 $urls .= '<url><loc>' . htmlspecialchars($site . $path, ENT_XML1) . "</loc></url>\n";
             }
             file_put_contents("$public/sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
@@ -539,6 +539,27 @@ final class Builder
         if (!file_exists("$public/robots.txt")) {
             file_put_contents("$public/robots.txt", "User-agent: *\nAllow: /\n\nSitemap: $site/sitemap.xml\n");
         }
+    }
+
+    /** llms.txt: the pages of the site as a list, for AI tools. A proposal that not every one of them reads. */
+    private function writeLlms(array $site, string $public): void
+    {
+        if ($site['name'] === null || file_exists("$public/llms.txt")) {
+            return;
+        }
+        // One line each, and no bracket that would end a link's text early.
+        $line = fn (string $text) => trim(preg_replace('/\s+/', ' ', $text));
+        $text = fn (string $value) => addcslashes($line($value), '\\[]');
+        $links = '';
+        $summary = '';
+        foreach ($this->indexed as ['path' => $path, 'title' => $title, 'description' => $description]) {
+            $url = $site['url'] . $path;
+            $links .= '- [' . ($title === '' ? $url : $text($title)) . "]($url)" . ($description === '' ? '' : ': ' . $text($description)) . "\n";
+            if ($path === '/' && $description !== '') {
+                $summary = '> ' . $line($description) . "\n\n";
+            }
+        }
+        file_put_contents("$public/llms.txt", '# ' . $line($site['name']) . "\n\n$summary## Pages\n\n$links");
     }
 
     /** @return list<string> */
