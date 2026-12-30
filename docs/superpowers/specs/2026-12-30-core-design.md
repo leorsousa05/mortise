@@ -146,6 +146,7 @@ export function mount(el, { state, on }) {
 - A page declares `dynamic;` to render per request.
 - `request()` throws during a static render, so a per-visitor page cannot be cached by mistake.
 - Content changes need a rebuild. No time-based refresh in v1.
+- The build writes `sitemap.xml` (static pages, except those marked `noindex`) and `robots.txt` (everyone allowed, with the sitemap's address). A file of the same name in `public/` replaces the generated one.
 
 ## Forms
 

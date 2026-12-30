@@ -1,0 +1,44 @@
+# Written by `mortise build`.
+Options -Indexes -MultiViews
+AddDefaultCharset utf-8
+DirectorySlash Off
+RewriteEngine On
+
+# The prebuilt pages are reached only through the rules below.
+RewriteCond %{ENV:REDIRECT_STATUS} ^$
+RewriteRule ^_html(/|$) index.php [L]
+
+# Hidden files (.env, .git) and PHP's own log, however they got here.
+RewriteRule (^|/)\.(?!well-known(/|$)) - [F]
+RewriteRule (^|/)error_log$ - [F]
+
+# Files are served as they are.
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^ - [L]
+
+# A prebuilt page, without starting PHP.
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{DOCUMENT_ROOT}/_html/{build}/index.html -f
+RewriteRule ^$ _html/{build}/index.html [L]
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{DOCUMENT_ROOT}/_html/{build}%{REQUEST_URI}/index.html -f
+RewriteRule ^(.*[^/])$ _html/{build}/$1/index.html [L]
+
+# An index.html of your own in public/.
+RewriteCond %{DOCUMENT_ROOT}/$1/index.html -f
+RewriteRule ^(.+)/$ $1/index.html [L]
+RewriteCond %{REQUEST_FILENAME}/index.html -f
+RewriteRule ^(.*[^/])$ /$1/ [R=301,L]
+
+# Everything else: dynamic pages, forms, redirects and 404.
+RewriteRule ^ index.php [L]
+
+<IfModule mod_headers.c>
+    # Named after their content.
+    <If "%{REQUEST_URI} =~ m#^/_mortise/#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+    <If "%{REQUEST_URI} =~ m#^/_html/#">
+        Header set Cache-Control "no-cache"
+    </If>
+</IfModule>

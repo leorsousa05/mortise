@@ -1,6 +1,9 @@
 vendor/
 dist/
+dist.*/
+.mortise-cache/
 .phpunit.cache/
 .phpunit.result.cache
 .claude/worktrees/
 node_modules/
+packages/framework/tests/apache/.work*/

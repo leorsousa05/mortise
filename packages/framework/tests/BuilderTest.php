@@ -1,0 +1,273 @@
+<?php
+namespace Mortise\Tests;
+
+use Mortise\Build\Builder;
+use Mortise\Http\App;
+use Mortise\Http\Request;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class BuilderTest extends TestCase
+{
+    private const SITE = [
+        'config/site.php' => "<?php return ['url' => 'https://site.test'];",
+        'layouts/main.mor' => '<html><head></head><body><slot /></body></html>',
+        'components/Hello.mor' => "<server>prop string \$to;</server>\n<b>{\$to}</b>\n<client>\nexport function mount() {}\n</client>\n",
+        'pages/index.mor' => '<Hello to={Greeting::word()} />',
+        'pages/blog/index.mor' => '<p>list</p>',
+        'pages/blog/[slug].mor' => "<server>prop string \$slug; static function paths(): array { return [['slug' => 'first'], ['slug' => 'café']]; }</server>\n<h1>{\$slug}</h1>",
+        'pages/search.mor' => "<server>dynamic;</server>\n<p>{request()->param('q')}</p>",
+        'pages/404.mor' => '<h1>Lost</h1>',
+        'app/Greeting.php' => "<?php final class Greeting { public static function word(): string { return 'hi'; } }",
+        'public/app.css' => 'body{}',
+    ];
+
+    private string $root;
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir() . '/mortise-build-' . getmypid() . '-' . bin2hex(random_bytes(4));
+        $autoload = var_export(dirname(__DIR__) . '/vendor/autoload.php', true);
+        $this->write(self::SITE + [
+            'vendor/autoload.php' => "<?php require $autoload; spl_autoload_register(function (\$c) { \$f = dirname(__DIR__) . \"/app/\$c.php\"; if (is_file(\$f)) require \$f; });",
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        exec('rm -rf ' . escapeshellarg($this->root));
+    }
+
+    private function write(array $files): void
+    {
+        foreach ($files as $name => $content) {
+            @mkdir(dirname("{$this->root}/$name"), 0777, true);
+            file_put_contents("{$this->root}/$name", $content);
+        }
+    }
+
+    private function build(): array
+    {
+        // The site's autoloader, as bin/mortise would load it.
+        require_once "{$this->root}/vendor/autoload.php";
+
+        return (new Builder($this->root))->build();
+    }
+
+    private function html(string $url): string
+    {
+        $found = glob("{$this->root}/dist/public/_html/*{$url}index.html");
+        $this->assertCount(1, $found, $url);
+
+        return file_get_contents($found[0]);
+    }
+
+    public function testBuildsPagesAssetsAndAnApp(): void
+    {
+        $this->assertSame([], $this->build());
+
+        $this->assertStringContainsString('>hi</b>', $this->html('/'));
+        $this->assertStringContainsString('<p>list</p>', $this->html('/blog/'));
+        $this->assertStringContainsString('<h1>café</h1>', $this->html('/blog/café/'));
+        $this->assertSame([], glob("{$this->root}/dist/public/_html/*/search/index.html"));
+        $this->assertFileExists("{$this->root}/dist/public/app.css");
+        $this->assertCount(1, glob("{$this->root}/dist/public/_mortise/runtime-*.js"));
+        $this->assertCount(1, glob("{$this->root}/dist/public/_mortise/hello-*.js"));
+        $this->assertStringContainsString('denied', file_get_contents("{$this->root}/dist/private/.htaccess"));
+
+        $app = new App("{$this->root}/dist/private");
+        $this->assertStringContainsString('<p>&lt;x&gt;</p>', $app->kernel()->handle(new Request('GET', '/search', ['q' => '<x>']))->body);
+        $this->assertSame(404, $app->kernel()->handle(new Request('GET', '/blog/other'))->status);
+        $this->assertStringContainsString('<h1>Lost</h1>', $app->kernel()->handle(new Request('GET', '/nope'))->body);
+    }
+
+    public function testWritesSitemapAndRobots(): void
+    {
+        $this->write([
+            'config/site.php' => "<?php return ['url' => 'https://site.test/'];",
+            'pages/hidden.mor' => "<server>function head(Head \$head): void { \$head->meta('robots', 'noindex, follow'); }</server>\n<p></p>",
+        ]);
+        $this->assertSame([], $this->build());
+
+        $sitemap = simplexml_load_file("{$this->root}/dist/public/sitemap.xml");
+        $urls = [];
+        foreach ($sitemap->url as $url) {
+            $urls[] = (string) $url->loc;
+        }
+        sort($urls);
+        // Not the dynamic, 404 or noindex pages.
+        $this->assertSame([
+            'https://site.test/', 'https://site.test/blog', 'https://site.test/blog/caf%C3%A9', 'https://site.test/blog/first',
+        ], $urls);
+        $this->assertSame("User-agent: *\nAllow: /\n\nSitemap: https://site.test/sitemap.xml\n", file_get_contents("{$this->root}/dist/public/robots.txt"));
+    }
+
+    public function testYourOwnSitemapAndRobotsWin(): void
+    {
+        $this->write(['public/robots.txt' => 'mine', 'public/sitemap.xml' => '<mine/>']);
+        $this->assertSame([], $this->build());
+        $this->assertSame('mine', file_get_contents("{$this->root}/dist/public/robots.txt"));
+        $this->assertSame('<mine/>', file_get_contents("{$this->root}/dist/public/sitemap.xml"));
+    }
+
+    public function testHiddenFilesStayOutOfTheWebRoot(): void
+    {
+        $this->write([
+            'public/.env' => 'SECRET', 'public/.git/config' => 'SECRET', 'public/a/.htaccess' => 'SECRET',
+            'public/.well-known/security.txt' => 'ok',
+        ]);
+        $this->assertSame([], $this->build());
+        $out = "{$this->root}/dist/public";
+        $this->assertFileDoesNotExist("$out/.env");
+        $this->assertFileDoesNotExist("$out/.git");
+        $this->assertFileDoesNotExist("$out/a/.htaccess");
+        $this->assertFileExists("$out/.well-known/security.txt");
+    }
+
+    public static function leaks(): array
+    {
+        return ['out of public' => ['../config/site.php'], 'to a hidden file' => ['.env']];
+    }
+
+    #[DataProvider('leaks')]
+    public function testRefusesALinkThatWouldPublishSomethingElse(string $target): void
+    {
+        $this->write(['public/.env' => 'SECRET']);
+        symlink($target, "{$this->root}/public/notes.txt");
+        $found = $this->build();
+        $this->assertSame('public/notes.txt', $found[0]->file ?? null, json_encode($found));
+    }
+
+    public static function failures(): array
+    {
+        return [
+            'page name with a dot' => [['pages/my.page.mor' => 'x'], 'pages/my.page.mor', 1],
+            'page name with a space' => [['pages/my page.mor' => '<server>dynamic;</server>x'], 'pages/my page.mor', 1],
+            'config does not parse' => [['config/site.php' => '<?php return ['], 'config/site.php', 1],
+            'paths() throws' => [['pages/blog/[slug].mor' => "<server>\nprop string \$slug;\nstatic function paths(): array {\nthrow new \\Exception('no');\n}</server>"], 'pages/blog/[slug].mor', 4],
+            'paths() warns' => [['pages/blog/[slug].mor' => "<server>\nprop string \$slug;\nstatic function paths(): array {\nreturn [['slug' => []['x'] ?? 'a'], ['slug' => [][0]]];\n}</server>"], 'pages/blog/[slug].mor', 4],
+            'a file where a page is' => [['pages/about.mor' => 'x', 'public/about' => 'y'], 'public/about', 1],
+        ];
+    }
+
+    #[DataProvider('failures')]
+    public function testReportsOtherFailures(array $files, string $file, int $line): void
+    {
+        $this->write($files);
+        $found = $this->build();
+        $this->assertSame([$file, $line], [$found[0]->file ?? null, $found[0]->line ?? null], json_encode($found));
+    }
+
+    public function testAnUnreadableFileKeepsTheLastBuild(): void
+    {
+        $this->assertSame([], $this->build());
+        chmod("{$this->root}/public/app.css", 0);
+        if (is_readable("{$this->root}/public/app.css")) {
+            $this->markTestSkipped('Running as root');
+        }
+        $this->assertSame('dist', $this->build()[0]->file ?? null);
+        $this->assertFileExists("{$this->root}/dist/public/app.css");
+        $this->assertSame([], glob("{$this->root}/dist.*"));
+    }
+
+    public function testRefusesADistThatIsALink(): void
+    {
+        symlink('nowhere', "{$this->root}/dist");
+        $this->assertSame('dist', $this->build()[0]->file ?? null);
+        $this->assertTrue(is_link("{$this->root}/dist"));
+    }
+
+    public function testOneBuildAtATime(): void
+    {
+        mkdir("{$this->root}/.mortise-cache");
+        $lock = fopen("{$this->root}/.mortise-cache/lock", 'c');
+        flock($lock, LOCK_EX);
+        $this->assertStringContainsString('running', $this->build()[0]->message ?? '');
+    }
+
+    public function testLinkedFolderInPublicKeepsEveryName(): void
+    {
+        $this->write(['public/real/vendor/jq.js' => 'j', 'public/real/tests/a.txt' => 'a']);
+        symlink('real', "{$this->root}/public/assets");
+        $this->assertSame([], $this->build());
+        $this->assertFileExists("{$this->root}/dist/public/assets/vendor/jq.js");
+        $this->assertFileExists("{$this->root}/dist/public/assets/tests/a.txt");
+    }
+
+    public static function stoppers(): array
+    {
+        return [
+            'exit in load()' => [['pages/index.mor' => '<server>function load() { exit; }</server>']],
+            'fatal error' => [['app/Greeting.php' => '<?php interface I { function a(); } final class Greeting implements I { public static function word(): string { return "x"; } }']],
+        ];
+    }
+
+    #[DataProvider('stoppers')]
+    public function testTheCommandReportsWhatStopsPhp(array $files): void
+    {
+        $this->write($files);
+        [$code, $out] = $this->command();
+        $this->assertSame(1, $code, $out);
+        $this->assertSame('E017', json_decode($out, true)[0]['code'] ?? null, $out);
+        $this->assertSame([], glob("{$this->root}/dist*"));
+    }
+
+    public function testJsonStaysJsonWhenTheSiteEchoes(): void
+    {
+        $this->write(['pages/blog/[slug].mor' => "<server>prop string \$slug; static function paths(): array { echo 'dbg'; return []; }</server>x"]);
+        $this->assertSame([0, "[]\n"], $this->command());
+    }
+
+    /** @return array{int, string} exit code and standard output of `mortise build --json` */
+    private function command(): array
+    {
+        $bin = var_export(dirname(__DIR__) . '/bin/mortise', true);
+        $this->write(['run.php' => "<?php \$_composer_autoload_path = __DIR__ . '/vendor/autoload.php'; require $bin;"]);
+        $null = ['file', '/dev/null', 'w'];
+        $process = proc_open([PHP_BINARY, 'run.php', 'build', '--json'], [1 => ['pipe', 'w'], 2 => $null], $pipes, $this->root);
+        $out = stream_get_contents($pipes[1]);
+
+        return [proc_close($process), preg_replace('/^#!.*\n/', '', $out)];
+    }
+
+    public static function broken(): array
+    {
+        return [
+            'syntax' => [['pages/index.mor' => "\n{\$a"], 'pages/index.mor', 2],
+            'does not compile' => [['pages/index.mor' => "<p></p>\n{\$this = 1}"], 'pages/index.mor', 2],
+            'void submit returns' => [['pages/index.mor' => "<server>\nfunction submit(): void { return 1; }\n</server>"], 'pages/index.mor', 2],
+            'fails while rendering' => [['pages/index.mor' => "<p>\n{intdiv(1, 0)}</p>"], 'pages/index.mor', 2],
+            'warning while rendering' => [['pages/index.mor' => "<p>\n{[]['x']}</p>"], 'pages/index.mor', 2],
+            'request on a static page' => [['pages/index.mor' => '{request()->path}'], 'pages/index.mor', 1],
+            'redirect on a static page' => [['pages/index.mor' => "<server>function load() { redirect('/x'); }</server>"], 'pages/index.mor', 1],
+            'no paths()' => [['pages/blog/[slug].mor' => '<server>prop string $slug;</server>{$slug}'], 'pages/blog/[slug].mor', 1],
+            'bad path value' => [['pages/blog/[slug].mor' => "<server>prop string \$slug; static function paths(): array { return [['slug' => '../x']]; }</server>"], 'pages/blog/[slug].mor', 1],
+            'parameter without prop' => [['pages/u/[id].mor' => '<server>dynamic;</server>x'], 'pages/u/[id].mor', 1],
+            'prop without parameter' => [['pages/index.mor' => '<server>prop string $a;</server>{$a}'], 'pages/index.mor', 1],
+            'unknown layout' => [['pages/index.mor' => '<server>layout other;</server>x'], 'pages/index.mor', 1],
+            'no site url' => [['config/site.php' => '<?php return [];'], 'config/site.php', 1],
+            'own index.php' => [['public/index.php' => ''], 'public/index.php', 1],
+        ];
+    }
+
+    #[DataProvider('broken')]
+    public function testReportsProblemsAndKeepsTheLastBuild(array $files, string $file, int $line): void
+    {
+        $this->assertSame([], $this->build());
+        $before = glob("{$this->root}/dist/public/_html/*");
+        $this->write($files);
+
+        $found = $this->build();
+
+        $this->assertSame([$file, $line], [$found[0]->file ?? null, $found[0]->line ?? null], json_encode($found));
+        $this->assertSame($before, glob("{$this->root}/dist/public/_html/*"));
+        $this->assertSame([], glob("{$this->root}/dist.*"));
+    }
+
+    public function testNeverDeletesAFolderItDidNotMake(): void
+    {
+        $this->write(['dist/mine.txt' => 'keep']);
+        $this->assertSame('dist', $this->build()[0]->file);
+        $this->assertFileExists("{$this->root}/dist/mine.txt");
+    }
+}

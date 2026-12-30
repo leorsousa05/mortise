@@ -1,0 +1,50 @@
+#!/usr/bin/env php
+<?php
+// Composer sets this when it runs the script from a project's vendor/bin.
+require $_composer_autoload_path ?? __DIR__ . '/../vendor/autoload.php';
+
+if (($argv[1] ?? '') !== 'build') {
+    fwrite(STDERR, "Usage: mortise build [--json]\n");
+    exit(2);
+}
+
+$json = in_array('--json', $argv, true);
+ini_set('display_errors', 'stderr');
+
+// Whatever the site's own code prints is kept off stdout, which --json owns.
+$report = static function (array $problems) use ($json): int {
+    while (ob_get_level()) {
+        fwrite(STDERR, ob_get_clean());
+    }
+    if ($json) {
+        echo json_encode($problems, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
+    } else {
+        foreach ($problems as $p) {
+            fwrite(STDERR, "{$p->file}:{$p->line}: {$p->code} {$p->message}\n  fix: {$p->fix}\n");
+        }
+        echo $problems ? count($problems) . " problem(s); dist/ was not changed\n" : "Built dist/\n";
+    }
+    return $problems ? 1 : 0;
+};
+
+// exit or a fatal error in the site's code ends PHP in the middle of the build.
+$done = false;
+register_shutdown_function(static function () use (&$done, $report): void {
+    if (!$done) {
+        $error = error_get_last();
+        $code = $report([new Mortise\Diagnostic(
+            Mortise\Code::Build->value,
+            str_replace(getcwd() . '/', '', $error['file'] ?? 'dist'),
+            $error['line'] ?? 1,
+            $error['message'] ?? 'The build was ended by exit or die in the site\'s code',
+            Mortise\Code::Build->fix()
+        )]);
+        // Queued, so that the build's own cleanup still runs before the exit.
+        register_shutdown_function(static fn () => exit($code));
+    }
+});
+
+ob_start();
+$problems = (new Mortise\Build\Builder(getcwd()))->build();
+$done = true;
+exit($report($problems));

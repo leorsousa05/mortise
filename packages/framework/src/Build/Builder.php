@@ -1,0 +1,496 @@
+<?php
+namespace Mortise\Build;
+
+use Mortise\Code;
+use Mortise\CompileError;
+use Mortise\Compiler\BlockSplitter;
+use Mortise\Compiler\Compiler;
+use Mortise\Compiler\ComponentMap;
+use Mortise\Compiler\ServerBlock;
+use Mortise\Diagnostic;
+use Mortise\Http\Kernel;
+use Mortise\Http\Request;
+use Mortise\Http\Router;
+use Mortise\Runtime\Islands;
+
+/**
+ * Turns a project into dist/public (the web root) and dist/private (beside it).
+ * Everything is made in a new folder, which replaces dist/ only when there is nothing to report.
+ */
+final class Builder
+{
+    private const OWN = ['index.php', '.htaccess', '_html', '_mortise'];
+
+    /** @var list<Diagnostic> */
+    private array $problems = [];
+    private string $work;
+    /** @var list<string> encoded paths of the pages a search engine should find */
+    private array $indexed = [];
+    /** @var array<string, string> source file by compiled class */
+    private array $sources = [];
+
+    public function __construct(private readonly string $root) {}
+
+    /** @return list<Diagnostic> empty when dist/ was written */
+    public function build(): array
+    {
+        $this->problems = $this->sources = $this->indexed = [];
+        // A warning means something was not read or written: the build must not call that done.
+        $reporting = error_reporting(E_ALL);
+        set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
+            // Silenced with @.
+            if (!(error_reporting() & $severity)) {
+                return false;
+            }
+            throw new \ErrorException($message, 0, $severity, $file, $line);
+        }, E_WARNING | E_NOTICE | E_USER_WARNING);
+        try {
+            $this->replaceDist();
+        } catch (CompileError $e) {
+            $this->problems[] = $e->diagnostic;
+        } catch (\Throwable $e) {
+            [$file, $line] = $this->locate($e, 'dist');
+            $this->problem($file, $line, $e->getMessage());
+        } finally {
+            restore_error_handler();
+            error_reporting($reporting);
+        }
+
+        return $this->problems;
+    }
+
+    private function replaceDist(): void
+    {
+        $dist = "{$this->root}/dist";
+        // It is deleted and replaced, so it has to be ours.
+        if (is_link($dist) || (file_exists($dist) && !is_file("$dist/private/manifest.php") && (!is_dir($dist) || count(scandir($dist)) > 2))) {
+            $this->problem('dist', 1, 'dist/ is a link or was not made by mortise; move it away');
+
+            return;
+        }
+
+        // Released when the handle goes out of scope.
+        is_dir("{$this->root}/.mortise-cache") || mkdir("{$this->root}/.mortise-cache");
+        $lock = fopen("{$this->root}/.mortise-cache/lock", 'c');
+        if (!flock($lock, LOCK_EX | LOCK_NB)) {
+            $this->problem('dist', 1, 'Another build of this site is running');
+
+            return;
+        }
+
+        $id = bin2hex(random_bytes(5));
+        $this->work = $work = "{$this->root}/dist.new-$id";
+        // If PHP stops halfway (exit, a fatal error), "finally" does not run.
+        register_shutdown_function(static fn () => Files::delete($work));
+        try {
+            $this->assemble($id);
+            if (!$this->problems) {
+                $old = "{$this->root}/dist.old-$id";
+                file_exists($dist) && rename($dist, $old);
+                try {
+                    rename($work, $dist);
+                } catch (\Throwable $e) {
+                    file_exists($old) && rename($old, $dist);
+                    throw $e;
+                }
+                // The new site is in place; a leftover is not worth failing for.
+                @Files::delete($old);
+            }
+        } finally {
+            Files::delete($work);
+        }
+    }
+
+    private function assemble(string $id): void
+    {
+        $url = $this->siteUrl();
+        $public = "{$this->work}/public";
+        $private = "{$this->work}/private";
+        mkdir("$private/compiled", 0755, true);
+        mkdir("$public/_mortise", 0755, true);
+
+        foreach (self::OWN as $name) {
+            if (file_exists("{$this->root}/public/$name")) {
+                $this->problem("public/$name", 1, "public/$name is written by the build; remove yours");
+            }
+        }
+
+        $assets = $this->assets();
+
+        [$pages, $layouts, $notFound] = $this->compile("M{$id}_", $private, $public);
+        if ($this->problems) {
+            return;
+        }
+
+        $images = ImageOptimizer::optimize("{$this->root}/public", "{$this->root}/.mortise-cache");
+        $manifest = [
+            'url' => $url,
+            'routes' => array_map(fn (array $page) => $page['class'], $pages),
+            'layouts' => $layouts,
+            'notFound' => $notFound,
+            'paths' => [],
+            'images' => $images,
+        ];
+        $manifest['paths'] = $this->render($pages, $manifest, "$public/_html/$id");
+        if ($this->problems) {
+            return;
+        }
+
+        foreach ($assets as $name => $path) {
+            Files::copy($path, "$public/$name");
+        }
+        foreach ($images as $image) {
+            foreach ($image['variants'] as $variant) {
+                Files::copy("{$this->root}/.mortise-cache$variant", $public . $variant);
+            }
+        }
+        $this->writeSitemap(rtrim($url, '/'), $public);
+        file_put_contents($public . Islands::runtimeUrl(), Islands::runtimeSource());
+        $resources = __DIR__ . '/../../resources';
+        copy("$resources/index.php", "$public/index.php");
+        file_put_contents("$public/.htaccess", str_replace('{build}', $id, file_get_contents("$resources/htaccess")));
+
+        foreach (['app', 'config', 'vendor'] as $folder) {
+            // Installed packages can be links to their working folders.
+            Files::copy("{$this->root}/$folder", "$private/$folder", $folder === 'vendor');
+        }
+        // In case the two folders are uploaded into the web root by mistake.
+        file_put_contents("$private/.htaccess", "Require all denied\n");
+        file_put_contents("$private/manifest.php", '<?php return ' . var_export($manifest, true) . ';');
+    }
+
+    /**
+     * What goes from public/ to the web root: no hidden files, except .well-known.
+     * A link that leads anywhere else would publish it, so it is reported.
+     * @return array<string, string> path by name
+     */
+    private function assets(): array
+    {
+        $public = "{$this->root}/public";
+        $hidden = '~(^|/)\.(?!well-known/)~';
+        $assets = [];
+        foreach (Files::all($public) as $name => $path) {
+            if (preg_match($hidden, $name)) {
+                continue;
+            }
+            $real = (string) realpath($path);
+            $base = realpath($public) . '/';
+            if (!str_starts_with($real, $base) || preg_match($hidden, substr($real, strlen($base)))) {
+                $this->problem("public/$name", 1, "public/$name links outside public/ or to a hidden file; copy the file there instead");
+                continue;
+            }
+            $assets[$name] = $path;
+        }
+
+        return $assets;
+    }
+
+    private function siteUrl(): string
+    {
+        $file = "{$this->root}/config/site.php";
+        try {
+            $url = (is_file($file) ? (require $file)['url'] ?? null : null);
+        } catch (\Throwable $e) {
+            $this->problem('config/site.php', $e->getLine(), $e->getMessage());
+
+            return '';
+        }
+        if (!is_string($url) || !preg_match('~^https?://[^/]+/?$~', $url)) {
+            $this->problem('config/site.php', 1, "config/site.php must return ['url' => 'https://your-site.example']");
+
+            return '';
+        }
+
+        return $url;
+    }
+
+    /**
+     * @return array{array<string, array{class: string, file: string, server: ServerBlock}>, array<string, string>, ?string}
+     *     pages by URL pattern, layout classes by name, the 404 page
+     */
+    private function compile(string $prefix, string $private, string $public): array
+    {
+        $map = new ComponentMap($prefix);
+        $components = $this->files('components');
+        foreach ($components as $file => $source) {
+            $this->attempt(fn () => $map->add(basename($file, '.mor'), $file, $source));
+        }
+        $compiler = new Compiler($map);
+
+        $layouts = [];
+        foreach ($this->files('layouts') as $file => $source) {
+            $class = $prefix . 'L_' . count($layouts);
+            $this->emit($compiler, $source, $file, $class, false, $private, $public);
+            $layouts[basename($file, '.mor')] = $class;
+        }
+        foreach ($components as $file => $source) {
+            $this->emit($compiler, $source, $file, $map->className(basename($file, '.mor')), false, $private, $public);
+        }
+
+        $pages = [];
+        $notFound = null;
+        $router = new Router();
+        $count = 0;
+        foreach ($this->files('pages') as $file => $source) {
+            // Not count($pages): the 404 page takes a number without joining them.
+            $class = $prefix . 'P_' . ++$count;
+            if (!preg_match('~^pages/((\[\w+\]|[\p{L}\p{M}\p{N}_-]+)(/|\.mor$))+$~Du', $file)) {
+                $this->problem($file, 1, 'A page file or folder name is letters, numbers, _ and -, or [name]');
+                continue;
+            }
+            if (!$this->emit($compiler, $source, $file, $class, true, $private, $public)) {
+                continue;
+            }
+            $blocks = BlockSplitter::split($source, $file);
+            $server = ServerBlock::parse($blocks->server ?? '', $blocks->serverLine ?: 1, $file);
+            if (!isset($layouts[$server->layout ?? 'main'])) {
+                $this->problem($file, 1, 'There is no layouts/' . ($server->layout ?? 'main') . '.mor');
+            }
+            if ($file === 'pages/404.mor') {
+                $notFound = $class;
+                if ($server->dynamic) {
+                    $this->problem($file, 1, 'The 404 page cannot be dynamic');
+                }
+                continue;
+            }
+
+            $pattern = Router::pattern(substr($file, strlen('pages/')));
+            try {
+                $router->add($pattern, $class);
+            } catch (\InvalidArgumentException $e) {
+                $this->problem($file, 1, $e->getMessage());
+            }
+            $this->checkParameters($file, $pattern, $server);
+            $pages[$pattern] = ['class' => $class, 'file' => $file, 'server' => $server];
+        }
+
+        return [$pages, $layouts, $notFound];
+    }
+
+    private function emit(Compiler $compiler, string $source, string $file, string $class, bool $isPage, string $private, string $public): bool
+    {
+        return $this->attempt(function () use ($compiler, $source, $file, $class, $isPage, $private, $public): void {
+            $path = "$private/compiled/$class.php";
+            file_put_contents($path, $compiler->compile($source, $file, $class, $isPage));
+            $this->sources[$class] = $file;
+            $this->lint($path, $file);
+
+            if ($island = Compiler::island($source, $file)) {
+                file_put_contents($public . $island['url'], $island['code']);
+            }
+        });
+    }
+
+    /** Some code parses but does not compile, such as "$this = 1". PHP itself is the judge. */
+    private function lint(string $path, string $file): void
+    {
+        $process = proc_open([PHP_BINARY, '-d', 'display_errors=1', '-l', $path], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+        if (proc_close($process) !== 0) {
+            preg_match('/(?:Fatal|Parse) error:\s*(.*?) in .* on line (\d+)/', $output, $m);
+            $this->problem($file, (int) ($m[2] ?? 1), $m[1] ?? trim($output));
+            // Never loaded: including it would end the build.
+            throw new SkipFile();
+        }
+    }
+
+    /** Every parameter needs a prop to land in, and every required prop needs a parameter. */
+    private function checkParameters(string $file, string $pattern, ServerBlock $server): void
+    {
+        preg_match_all('/\[(\w+)\]/', $pattern, $m);
+        $declared = array_column($server->props, 'type', 'name');
+        foreach ($m[1] as $name) {
+            if (!in_array($declared[$name] ?? null, ['string', '?string', 'int', '?int'], true)) {
+                $this->problem($file, 1, "[$name] needs `prop string \$$name;` or `prop int \$$name;`");
+            }
+        }
+        foreach ($server->props as $prop) {
+            if ($prop->default === null && !in_array($prop->name, $m[1], true)) {
+                $this->problem($file, $prop->line, "Page prop \${$prop->name} has no default and no [{$prop->name}] in the file name");
+            }
+        }
+    }
+
+    /**
+     * Renders every static page to a file.
+     * @return array<string, list<string>> the URLs that exist, by page class, for pages with a parameter
+     */
+    private function render(array $pages, array $manifest, string $out): array
+    {
+        if ($this->problems) {
+            return [];
+        }
+        foreach ($this->sources as $class => $file) {
+            require "{$this->work}/private/compiled/$class.php";
+        }
+        $router = new Router();
+        foreach ($manifest['routes'] as $pattern => $class) {
+            $router->add($pattern, $class);
+        }
+        $failure = null;
+        // Debug, so that a warning while rendering stops the build too.
+        $kernel = new Kernel($router, $manifest['layouts'], $manifest['url'], $manifest['notFound'], debug: true,
+            log: function (\Throwable $e) use (&$failure) {
+                $failure = $e;
+            }, images: $manifest['images']);
+
+        $known = [];
+        foreach ($pages as $pattern => ['class' => $class, 'file' => $file, 'server' => $server]) {
+            if (!str_contains($pattern, '[')) {
+                $this->checkShadow($pattern);
+            }
+            if ($server->dynamic) {
+                continue;
+            }
+            try {
+                $urls = str_contains($pattern, '[') ? $this->urls($pattern, $class) : [$pattern];
+            } catch (\Throwable $e) {
+                [$at, $line] = $this->locate($e, $file);
+                $this->problem($at, $line, $e->getMessage());
+                continue;
+            }
+            if (str_contains($pattern, '[')) {
+                $known[$class] = $urls;
+            }
+            foreach ($urls as $url) {
+                $failure = null;
+                str_contains($pattern, '[') && $this->checkShadow($url);
+                $encoded = implode('/', array_map(rawurlencode(...), explode('/', $url)));
+                if ($router->match($encoded)?->value !== $class) {
+                    $this->problem($file, 1, "$url from paths() belongs to another page");
+                    continue;
+                }
+                $response = $kernel->handle(new Request('GET', $encoded));
+                if ($response->status !== 200) {
+                    $this->failed($file, $url, $response->status, $failure);
+                    continue;
+                }
+                $folder = $out . rtrim($url, '/');
+                is_dir($folder) || mkdir($folder, 0755, true);
+                file_put_contents("$folder/index.html", $response->body);
+                // Printed by Head, so the attribute order is known.
+                if (!preg_match('/<meta name="robots" content="[^"]*noindex/i', $response->body)) {
+                    $this->indexed[] = $encoded;
+                }
+            }
+        }
+
+        if ($manifest['notFound'] !== null) {
+            $failure = null;
+            if ($kernel->handle(new Request('GET', '/__missing__.'))->status !== 404) {
+                $this->failed('pages/404.mor', '404', 500, $failure);
+            }
+        }
+
+        return $known;
+    }
+
+    /**
+     * Written after public/ is copied: a file of your own there is kept.
+     * shortcut: one file, which search engines read up to 50,000 URLs; split it when a site gets there.
+     */
+    private function writeSitemap(string $site, string $public): void
+    {
+        if (!file_exists("$public/sitemap.xml")) {
+            $urls = '';
+            foreach ($this->indexed as $path) {
+                $urls .= '<url><loc>' . htmlspecialchars($site . $path, ENT_XML1) . "</loc></url>\n";
+            }
+            file_put_contents("$public/sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
+                . "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n$urls</urlset>\n");
+        }
+        if (!file_exists("$public/robots.txt")) {
+            file_put_contents("$public/robots.txt", "User-agent: *\nAllow: /\n\nSitemap: $site/sitemap.xml\n");
+        }
+    }
+
+    /** @return list<string> */
+    private function urls(string $pattern, string $class): array
+    {
+        if (!method_exists($class, 'paths')) {
+            throw new \LogicException('A static page with a [parameter] needs `static function paths(): array`, or `dynamic;`');
+        }
+        preg_match_all('/\[(\w+)\]/', $pattern, $m);
+        $urls = [];
+        foreach ($class::paths() as $values) {
+            $url = $pattern;
+            foreach ($m[1] as $name) {
+                $value = is_array($values) ? $values[$name] ?? null : null;
+                if (!(is_string($value) || is_int($value)) || !preg_match('/^[\p{L}\p{M}\p{N}_-]+$/Du', (string) $value)) {
+                    throw new \LogicException("paths() must return a list of ['$name' => value] with letters, numbers, _ or -");
+                }
+                $url = str_replace("[$name]", (string) $value, $url);
+            }
+            $urls[] = $url;
+        }
+
+        return $urls;
+    }
+
+    private function failed(string $file, string $url, int $status, ?\Throwable $e): void
+    {
+        if ($e === null) {
+            $this->problem($file, 1, "$url answers $status; a static page cannot redirect or be missing");
+
+            return;
+        }
+        [$file, $line] = $this->locate($e, $file);
+        $this->problem($file, $line, "$url: {$e->getMessage()}");
+    }
+
+    /** A file in public/ with a page's address would be served in its place. */
+    private function checkShadow(string $url): void
+    {
+        if (is_file("{$this->root}/public$url")) {
+            $this->problem("public$url", 1, "public$url takes the address of a page; rename one of them");
+        }
+    }
+
+    /**
+     * The place in a .mor file that an exception came through; compiled files keep the line numbers.
+     * @return array{string, int}
+     */
+    private function locate(\Throwable $e, string $otherwise): array
+    {
+        foreach ([['file' => $e->getFile(), 'line' => $e->getLine()], ...$e->getTrace()] as $frame) {
+            $class = basename($frame['file'] ?? '', '.php');
+            if (isset($this->sources[$class])) {
+                return [$this->sources[$class], $frame['line']];
+            }
+        }
+
+        return [$otherwise, 1];
+    }
+
+    /** @return array<string, string> source by path from the root, for every .mor in a folder */
+    private function files(string $folder): array
+    {
+        $found = [];
+        foreach (Files::all("{$this->root}/$folder") as $name => $path) {
+            if (str_ends_with($name, '.mor')) {
+                $found["$folder/$name"] = file_get_contents($path);
+            }
+        }
+
+        return $found;
+    }
+
+    private function attempt(\Closure $work): bool
+    {
+        try {
+            $work();
+
+            return true;
+        } catch (CompileError $e) {
+            $this->problems[] = $e->diagnostic;
+        } catch (SkipFile) {
+        }
+
+        return false;
+    }
+
+    private function problem(string $file, int $line, string $message): void
+    {
+        $this->problems[] = new Diagnostic(Code::Build->value, $file, $line, $message, Code::Build->fix());
+    }
+}
