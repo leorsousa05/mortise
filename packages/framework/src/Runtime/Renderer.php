@@ -4,7 +4,14 @@ namespace Mortise\Runtime;
 /** Runs one request: props, load(), head(), render; the page first, then the layout around it. */
 final class Renderer
 {
+    public readonly Images $images;
     private Head $head;
+
+    /** @param array<string, array{width: ?int, height: ?int, variants: array<int, string>}> $images from the build */
+    public function __construct(array $images = [])
+    {
+        $this->images = new Images($images);
+    }
 
     /**
      * @param class-string<Component> $page

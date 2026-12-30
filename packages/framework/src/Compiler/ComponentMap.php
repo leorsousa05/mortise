@@ -14,7 +14,8 @@ final class ComponentMap
 
     public function add(string $name, string $file, string $source): void
     {
-        if (!preg_match('/^[A-Z]\w*$/', $name) || isset($this->components[strtolower($name)])) {
+        // "Image" is built in.
+        if (!preg_match('/^[A-Z]\w*$/', $name) || strcasecmp($name, 'Image') === 0 || isset($this->components[strtolower($name)])) {
             throw CompileError::at(Code::ReservedName, $file, 1, "Component name '$name' is not PascalCase or is taken");
         }
         $blocks = BlockSplitter::split($source, $file);

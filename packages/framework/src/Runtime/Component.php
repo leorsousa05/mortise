@@ -30,6 +30,11 @@ abstract class Component
         return $this->__renderer->component($class, $props, $slots, $when);
     }
 
+    protected function __image(string $src, string $alt, string $sizes = '100vw', ?string $class = null, string $loading = 'lazy'): string
+    {
+        return $this->__renderer->images->tag($src, $alt, $sizes, $class, $loading);
+    }
+
     /** Attributes of an island's root. Only what clientData() returns reaches the browser. */
     protected function __island(): string
     {

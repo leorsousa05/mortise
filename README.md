@@ -20,6 +20,7 @@ Mortise is a PHP frontend framework built to be used together with a coding agen
 - Components with typed props, slots, `load()` and `head()`, inside a layout.
 - CSS scoped to its component, sent only for components that render.
 - JavaScript islands that load on demand, with no script on pages without one.
+- `<Image>`: WebP copies in several widths, with sizes set and lazy loading.
 - Routing from file paths, forms with cross-site protection, and 404 and error pages.
 - Errors with a code, file, line and suggested fix.
 
@@ -56,7 +57,9 @@ You only need Docker.
 
 ```bash
 cd packages/framework
-docker run --rm -v "$PWD":/app -w /app -u "$(id -u):$(id -g)" composer:2 sh -c 'composer install && vendor/bin/phpunit'
+docker run --rm -v "$PWD":/app -w /app -u "$(id -u):$(id -g)" composer:2 composer install
+docker build -t mortise-test - < docker/Dockerfile   # PHP with GD, for the image tests
+docker run --rm -v "$PWD":/app -w /app -u "$(id -u):$(id -g)" mortise-test vendor/bin/phpunit
 ```
 
 ## Repository layout

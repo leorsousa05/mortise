@@ -87,6 +87,11 @@ final class Emitter
     private function element(Element $element): void
     {
         $tag = $element->tag;
+        if ($tag === 'Image') {
+            $this->image($element);
+
+            return;
+        }
         if (ctype_upper($tag[0])) {
             $this->component($element);
 
@@ -175,6 +180,36 @@ final class Emitter
         $php = $this->value($value);
         $method = $url ? 'url' : 'attr';
         $this->write('echo ' . self::ESCAPE . "::$method(" . var_export($name, true) . ", $php);", $line);
+    }
+
+    /** <Image> is built in: its size and copies are known from the build. */
+    private function image(Element $element): void
+    {
+        if (array_filter($element->children, fn ($node) => !$node instanceof Text || trim($node->text) !== '')) {
+            $this->fail(Code::BadProp, $element->line, '<Image> takes no content');
+        }
+        $passed = [];
+        foreach ($element->attributes as $attribute) {
+            [$name, $value] = [$attribute->name, $attribute->value];
+            if (!in_array($name, ['src', 'alt', 'sizes', 'class', 'loading'], true) || isset($passed[$name]) || $value === null) {
+                $this->fail(Code::BadProp, $attribute->line, "<Image> takes src, alt, sizes, class and loading, each once with a value");
+            }
+            // Quoted, it must be one of the two words; with {} it is checked when the page renders.
+            if ($name === 'loading' && is_array($value) && !in_array($value, [['lazy'], ['eager']], true)) {
+                $this->fail(Code::BadProp, $attribute->line, '<Image> loading is "lazy" or "eager"');
+            }
+            $passed[$name] = $this->value($value);
+        }
+        if (!isset($passed['src'], $passed['alt'])) {
+            $this->fail(Code::BadProp, $element->line, '<Image> requires src and alt (alt="" for decoration)');
+        }
+
+        $mark = $this->mark === null ? '' : " $this->mark";
+        $this->write('echo \'<img' . $mark . '\', $this->__image(', $element->line);
+        foreach ($passed as $name => $php) {
+            $this->write("$name: $php, ");
+        }
+        $this->write("), '>';");
     }
 
     private function component(Element $element): void

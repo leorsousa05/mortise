@@ -27,6 +27,7 @@ final class Kernel
         private readonly array $paths = [],
         private readonly bool $debug = false,
         ?\Closure $log = null,
+        private readonly array $images = [],
     ) {
         // Not the whole trace: its arguments can hold what a visitor typed, passwords included.
         $this->log = $log ?? static fn (\Throwable $e) => error_log($e::class . ": {$e->getMessage()} in {$e->getFile()}:{$e->getLine()}");
@@ -135,7 +136,7 @@ final class Kernel
         $layout = $this->layouts[$page::LAYOUT]
             ?? throw new \LogicException('No layout named ' . $page::LAYOUT);
 
-        return (new Renderer())->page($page, $layout, $params, afterLoad: $afterLoad);
+        return (new Renderer($this->images))->page($page, $layout, $params, afterLoad: $afterLoad);
     }
 
     private function notFound(bool $private = false): Response
