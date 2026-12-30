@@ -9,13 +9,15 @@
 Mortise is a PHP frontend framework built to be used together with a coding agent: server components with a small template language of its own, opt-in JavaScript islands, static pages by default, and errors an agent can act on.
 
 > [!WARNING]
-> Early development. Mortise parses `.mortise` files but **does not render them yet**. Everything under "Design goals" is planned, not working.
+> Early development. Components compile and render from PHP, but there is **no router, build or command line yet**, so you cannot run a site. Most of "Design goals" is still planned.
 
 ## What works today
 
 - Splitting a `.mortise` file into its `server`, markup, `style` and `client` blocks.
 - Parsing `prop`, `state`, `layout`, `dynamic` and methods.
 - Parsing markup: components, slots, `{expression}`, `{#if}`, `{#each}` and `{@html}`.
+- Compiling to PHP with escaping for text, attributes and URLs.
+- Components with typed props, slots, `load()` and `head()`, inside a layout.
 - Errors with a code, file, line and suggested fix.
 
 ## The component format

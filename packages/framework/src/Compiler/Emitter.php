@@ -33,11 +33,28 @@ final class Emitter
     private string $code = '<?php ';
     private int $line = 1;
 
-    private function __construct(private readonly string $file) {}
+    /** @param ?array<string, true> $scope variables the markup may read; null skips the check */
+    private function __construct(
+        private readonly string $file,
+        private readonly ?ComponentMap $map = null,
+        private ?array $scope = null,
+    ) {}
 
+    /** A whole PHP file for a fragment with no component around it. */
     public static function emit(array $nodes, string $file): string
     {
         $emitter = new self($file);
+        $emitter->nodes($nodes);
+
+        return $emitter->code;
+    }
+
+    /** Statements to place inside a method that begins on line $line. */
+    public static function body(array $nodes, string $file, ComponentMap $map, array $scope, int $line): string
+    {
+        $emitter = new self($file, $map, $scope);
+        $emitter->code = '';
+        $emitter->line = $line;
         $emitter->nodes($nodes);
 
         return $emitter->code;
@@ -59,15 +76,22 @@ final class Emitter
     private function output(Expr $expr): void
     {
         $method = $expr->raw ? 'str' : 'text';
-        $this->write('echo ' . self::ESCAPE . "::$method(($expr->code));", $expr->line);
+        $php = $this->expr($expr->code, $expr->line);
+        $this->write('echo ' . self::ESCAPE . "::$method($php);", $expr->line);
     }
 
     private function element(Element $element): void
     {
         $tag = $element->tag;
-        // shortcut: components, slots and templates are compiled once the component runtime exists (task 5).
-        if (ctype_upper($tag[0]) || $tag === 'slot' || $tag === 'template') {
-            $this->fail(Code::BadMarkup, $element->line, "<$tag> is not supported yet");
+        if (ctype_upper($tag[0])) {
+            $this->component($element);
+
+            return;
+        }
+        if ($tag === 'slot') {
+            $this->slot($element);
+
+            return;
         }
         $this->literal("<$tag", $element->line);
         $names = array_map(fn (Attribute $a) => strtolower($a->name), $element->attributes);
@@ -132,16 +156,153 @@ final class Emitter
             || ($tag === 'meta' && in_array('http-equiv', $names, true) && in_array($lower, ['content', 'http-equiv'], true))) {
             $this->fail(Code::ForbiddenExpression, $line, "{} is not allowed in $name on <$tag>");
         }
-        $php = $value instanceof Expr
-            ? "($value->code)"
-            : implode(' . ', array_map(
-                fn ($part) => $part instanceof Expr
-                    ? self::ESCAPE . "::str(($part->code))"
-                    : var_export($this->decode($part), true),
-                $parts
-            ));
+        $php = $this->value($value);
         $method = $url ? 'url' : 'attr';
         $this->write('echo ' . self::ESCAPE . "::$method(" . var_export($name, true) . ", $php);", $line);
+    }
+
+    private function component(Element $element): void
+    {
+        $tag = $element->tag;
+        $component = $this->map?->get($tag)
+            ?? $this->fail(Code::UnknownComponent, $element->line, "Unknown component <$tag>");
+
+        $this->write('echo $this->__child(' . var_export($component['class'], true) . ', [', $element->line);
+        $passed = [];
+        foreach ($element->attributes as $attribute) {
+            $name = $attribute->name;
+            $prop = $component['props'][$name] ?? null;
+            if ($prop === null || isset($passed[$name])) {
+                $this->fail(Code::BadProp, $attribute->line, "<$tag> has no prop '$name', or it is repeated");
+            }
+            $passed[$name] = true;
+
+            $value = $attribute->value;
+            $accepts = match (true) {
+                $value === null => '/\b(bool|true|mixed)\b/i',
+                is_array($value) => '/\b(string|mixed)\b/i',
+                default => null,
+            };
+            if ($accepts && !preg_match($accepts, $prop->type)) {
+                $this->fail(Code::BadProp, $attribute->line, "Prop '$name' of <$tag> is {$prop->type}; pass it with {}");
+            }
+            $this->write(var_export($name, true) . ' => ' . ($value === null ? 'true' : $this->value($value)) . ', ', $attribute->line);
+        }
+        foreach ($component['props'] as $name => $prop) {
+            if ($prop->default === null && !isset($passed[$name])) {
+                $this->fail(Code::BadProp, $element->line, "<$tag> requires prop '$name'");
+            }
+        }
+
+        $this->write('], [');
+        foreach ($this->slotContent($element) as $name => $nodes) {
+            if (!in_array((string) $name, $component['slots'], true)) {
+                $this->fail(Code::BadProp, $element->line, "<$tag> has no '$name' slot");
+            }
+            $variables = array_map(fn ($v) => "\$$v", array_keys($this->scope ?? []));
+            $use = $variables ? ' use (' . implode(', ', $variables) . ')' : '';
+            $this->write(var_export((string) $name, true) . " => function ()$use {");
+            $this->nodes($nodes);
+            $this->write('}, ');
+        }
+        $this->write(']);');
+    }
+
+    /** @return array<string, list<object>> the children of a component, by the slot they fill */
+    private function slotContent(Element $element): array
+    {
+        $slots = [];
+        $rest = [];
+        foreach ($element->children as $child) {
+            $isTemplate = $child instanceof Element && $child->tag === 'template';
+            $name = $isTemplate ? $this->staticAttribute($child, 'slot') : null;
+            if ($name === null) {
+                $this->rejectNestedSlotTemplates($child);
+                $rest[] = $child;
+            } else {
+                $slots[$name] = [...$slots[$name] ?? [], ...$child->children];
+            }
+        }
+        if (array_filter($rest, fn ($node) => !$node instanceof Text || trim($node->text) !== '')) {
+            $slots['default'] = [...$rest, ...$slots['default'] ?? []];
+        }
+
+        return $slots;
+    }
+
+    private function rejectNestedSlotTemplates(object $node): void
+    {
+        $children = match (true) {
+            $node instanceof IfBlock => array_merge(...array_column($node->branches, 1)),
+            $node instanceof EachBlock => $node->children,
+            default => [],
+        };
+        foreach ($children as $child) {
+            if ($child instanceof Element && $child->tag === 'template' && $this->staticAttribute($child, 'slot') !== null) {
+                $this->fail(Code::BadMarkup, $child->line, '<template slot> must sit directly inside the component');
+            }
+            $this->rejectNestedSlotTemplates($child);
+        }
+    }
+
+    private function slot(Element $element): void
+    {
+        foreach ($element->attributes as $attribute) {
+            if ($attribute->name !== 'name') {
+                $this->fail(Code::BadAttribute, $attribute->line, '<slot> only takes name');
+            }
+        }
+        $name = var_export($this->staticAttribute($element, 'name') ?? 'default', true);
+        $this->write("if (!\$this->__slot($name)) {", $element->line);
+        $this->nodes($element->children);
+        $this->write('}');
+    }
+
+    private function staticAttribute(Element $element, string $name): ?string
+    {
+        foreach ($element->attributes as $attribute) {
+            if ($attribute->name !== $name) {
+                continue;
+            }
+            $value = $attribute->value;
+            if (!is_array($value) || array_filter($value, fn ($part) => $part instanceof Expr)) {
+                $this->fail(Code::BadAttribute, $attribute->line, "'$name' must be a fixed name");
+            }
+
+            return $this->decode(implode('', $value));
+        }
+
+        return null;
+    }
+
+    /** PHP for an attribute value that contains code, or for fixed text passed to a component. */
+    private function value(Expr|array $value): string
+    {
+        if ($value instanceof Expr) {
+            return $this->expr($value->code, $value->line);
+        }
+        if (!array_filter($value, fn ($part) => $part instanceof Expr)) {
+            return var_export($this->decode(implode('', $value)), true);
+        }
+
+        return implode(' . ', array_map(
+            fn ($part) => $part instanceof Expr
+                ? self::ESCAPE . '::str(' . $this->expr($part->code, $part->line) . ')'
+                : var_export($this->decode($part), true),
+            $value
+        ));
+    }
+
+    /** Parenthesized, after checking that it reads only variables that exist. */
+    private function expr(string $code, int $line): string
+    {
+        if ($this->scope !== null) {
+            foreach (Php::unknownVariables($code, $this->scope) as $variable) {
+                $this->fail(Code::UnknownVariable, $line, "Unknown variable \$$variable");
+            }
+        }
+
+        return "($code)";
     }
 
     /** Entities are decoded so the value is checked and escaped as the browser will read it. */
@@ -154,9 +315,9 @@ final class Emitter
     {
         foreach ($block->branches as $i => [$condition, $children, $line]) {
             $head = match (true) {
-                $i === 0 => "if (($condition)) {",
+                $i === 0 => 'if ' . $this->expr($condition, $line) . ' {',
                 $condition === null => '} else {',
-                default => "} elseif (($condition)) {",
+                default => "} elseif " . $this->expr($condition, $line) . ' {',
             };
             $this->write($head, $condition === null ? 0 : $line);
             $this->nodes($children);
@@ -167,8 +328,20 @@ final class Emitter
     private function each(EachBlock $block): void
     {
         $as = ($block->key ? "$block->key => " : '') . $block->value;
-        $this->write("foreach (($block->items) as $as) {", $block->line);
+        $items = $this->expr($block->items, $block->line);
+        $this->write("foreach ($items as $as) {", $block->line);
+        $outer = $this->scope;
+        if ($outer !== null) {
+            foreach (array_filter([$block->key, $block->value]) as $variable) {
+                $name = substr($variable, 1);
+                if (isset($this->scope[$name])) {
+                    $this->fail(Code::ReservedName, $block->line, "$variable is already a variable here");
+                }
+                $this->scope[$name] = true;
+            }
+        }
         $this->nodes($block->children);
+        $this->scope = $outer;
         $this->write('}');
     }
 

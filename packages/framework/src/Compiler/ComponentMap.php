@@ -1,0 +1,45 @@
+<?php
+namespace Mortise\Compiler;
+
+use Mortise\Code;
+use Mortise\CompileError;
+
+/** Every component by tag name, with the props it declares. Built before anything is compiled. */
+final class ComponentMap
+{
+    /** @var array<string, array{class: string, name: string, file: string, props: array<string, Declaration>, slots: list<string>}> by lower-cased name */
+    private array $components = [];
+
+    public function __construct(private readonly string $prefix = 'Mortise_') {}
+
+    public function add(string $name, string $file, string $source): void
+    {
+        if (!preg_match('/^[A-Z]\w*$/', $name) || isset($this->components[strtolower($name)])) {
+            throw CompileError::at(Code::ReservedName, $file, 1, "Component name '$name' is not PascalCase or is taken");
+        }
+        $blocks = BlockSplitter::split($source, $file);
+        $server = ServerBlock::parse($blocks->server ?? '', $blocks->serverLine ?: 1, $file);
+        $props = [];
+        foreach ($server->props as $prop) {
+            $props[$prop->name] = $prop;
+        }
+        preg_match_all('~<slot(?:\s+name\s*=\s*["\']([^"\']*)["\'])?\s*/?>~', $blocks->markup, $found);
+        $slots = array_map(fn ($slot) => $slot === '' ? 'default' : $slot, $found[1]);
+        $this->components[strtolower($name)] = [
+            'class' => $this->className($name), 'name' => $name, 'file' => $file, 'props' => $props, 'slots' => $slots,
+        ];
+    }
+
+    public function className(string $name): string
+    {
+        return "{$this->prefix}C_$name";
+    }
+
+    /** @return ?array{class: string, name: string, file: string, props: array<string, Declaration>, slots: list<string>} */
+    public function get(string $name): ?array
+    {
+        $component = $this->components[strtolower($name)] ?? null;
+
+        return $component && $component['name'] === $name ? $component : null;
+    }
+}

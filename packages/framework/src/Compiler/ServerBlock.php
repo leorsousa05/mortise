@@ -109,6 +109,13 @@ final class ServerBlock
         if (!preg_match("/^\\??$name(?:[|&]$name)*$/", $type)) {
             $this->fail(Code::ServerSyntax, $keyword, "{$keyword->text} {$token->text} needs a type");
         }
+        $parts = preg_split('/[|&]/', strtolower(ltrim($type, '?')));
+        if (array_intersect($parts, ['callable', 'void', 'never', 'static'])
+            || count($parts) !== count(array_unique($parts))
+            || ($type[0] === '?' && (count($parts) > 1 || in_array($parts[0], ['mixed', 'null'], true)))
+            || (count($parts) > 1 && in_array('mixed', $parts, true))) {
+            $this->fail(Code::ServerSyntax, $keyword, "PHP does not allow a property of type $type");
+        }
         $name = substr($token->text, 1);
         $next = $this->next();
         $default = null;

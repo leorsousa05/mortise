@@ -1,0 +1,64 @@
+<?php
+namespace Mortise\Runtime;
+
+/** Runs one request: props, load(), head(), render; the page first, then the layout around it. */
+final class Renderer
+{
+    private Head $head;
+
+    /** @param class-string<Component> $page */
+    public function page(string $page, ?string $layout = null, array $props = [], array $errors = [], array $old = []): string
+    {
+        $this->head = new Head();
+        $instance = new $page($props);
+        $instance->__errors = $errors;
+        $instance->__old = $old;
+        $html = $this->run($instance, [], Head::PAGE);
+
+        if ($layout !== null) {
+            $layoutProps = method_exists($instance, 'layoutProps') ? $instance->layoutProps() : [];
+            $html = $this->run(new $layout($layoutProps), ['default' => function () use ($html) {
+                echo $html;
+            }], Head::LAYOUT);
+        }
+
+        $tags = $this->head->render();
+        if ($tags === '') {
+            return $html;
+        }
+        // Printed values are escaped, so the first </head> is the template's own.
+        $at = stripos($html, '</head>');
+        if ($at === false) {
+            throw new \LogicException('The layout has no </head> to put the head tags before');
+        }
+
+        return substr_replace($html, $tags, $at, 0);
+    }
+
+    public function component(string $class, array $props, array $slots): string
+    {
+        return $this->run(new $class($props), $slots, Head::COMPONENT);
+    }
+
+    private function run(Component $component, array $slots, int $rank): string
+    {
+        $component->__attach($this, $slots);
+        if (method_exists($component, 'load')) {
+            $component->load();
+        }
+        if (method_exists($component, 'head')) {
+            $this->head->rank = $rank;
+            $component->head($this->head);
+        }
+
+        ob_start();
+        try {
+            $component->__render();
+        } catch (\Throwable $e) {
+            ob_end_clean();
+            throw $e;
+        }
+
+        return ob_get_clean();
+    }
+}
