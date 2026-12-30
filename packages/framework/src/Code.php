@@ -21,6 +21,13 @@ enum Code: string
     case BadClient = 'E015';
     case BadImage = 'E016';
     case Build = 'E017';
+    case PageHead = 'E018';
+    case MissingAlt = 'E019';
+    case BrokenLink = 'E020';
+    case DuplicateKeyframes = 'E021';
+    case UnsetState = 'E022';
+    /** A code starting with W is a warning. */
+    case NoSample = 'W001';
 
     public function fix(): string
     {
@@ -37,6 +44,12 @@ enum Code: string
             self::BadAttribute => 'Use each plain attribute name once.',
             self::UnknownComponent => 'Create components/<Name>.mor, or use a lower-case HTML tag.',
             self::BadProp => 'Pass exactly the props the component declares; use {} for values that are not text.',
+            self::PageHead => 'Set $head->title() and $head->description() in the page\'s head(), and write no <title> in the layout.',
+            self::MissingAlt => 'Add alt="..." saying what the picture shows, or alt="" if it is decoration.',
+            self::BrokenLink => 'Point it at a page or at a file in public/.',
+            self::DuplicateKeyframes => 'Rename one: @keyframes names are shared by the whole site.',
+            self::UnsetState => 'Set it in load(), or give it a default.',
+            self::NoSample => 'Add static function sample(): array with one value per [parameter], so check can render the page.',
             self::Build => 'Fix the file named here and build again.',
             self::BadImage => 'Put a valid JPEG, PNG, WebP, GIF or SVG in public/, at most 60 megapixels.',
             self::BadClient => 'Export mount() from <client>, give the markup one HTML element, and use client="load|idle|visible".',

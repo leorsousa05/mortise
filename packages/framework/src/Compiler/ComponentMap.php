@@ -31,6 +31,12 @@ final class ComponentMap
         ];
     }
 
+    /** @return list<array{class: string, name: string, file: string, props: array<string, Declaration>, slots: list<string>, island: bool}> */
+    public function all(): array
+    {
+        return array_values($this->components);
+    }
+
     public function className(string $name): string
     {
         return "{$this->prefix}C_$name";

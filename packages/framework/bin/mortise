@@ -1,33 +1,104 @@
 #!/usr/bin/env php
 <?php
 // Composer sets this when it runs the script from a project's vendor/bin.
-require $_composer_autoload_path ?? __DIR__ . '/../vendor/autoload.php';
+$autoload = $_composer_autoload_path ?? __DIR__ . '/../vendor/autoload.php';
+require $autoload;
 
-if (($argv[1] ?? '') !== 'build') {
-    fwrite(STDERR, "Usage: mortise build [--json]\n");
-    exit(2);
+$usage = <<<'USAGE'
+Usage: mortise <command>
+  dev [--port=8000]       serve the site locally, recompiling on change
+  check [--json]          compile and render every page, and report problems
+  build [--json]          write dist/
+  list [--json]           components and their props
+  make:page <path>        for example about, blog/index or blog/[slug]
+  make:component <Name>   for example Card or form/Input
+  sync                    update LANGUAGE.md and the skills from the framework
+
+USAGE;
+
+$command = $argv[1] ?? '';
+$json = in_array('--json', $argv, true);
+$arguments = array_values(array_filter(array_slice($argv, 2), static fn (string $a) => !str_starts_with($a, '--')));
+ini_set('display_errors', 'stderr');
+$root = getcwd();
+$project = new Mortise\Cli\Project($root);
+$print = static fn (mixed $data) => print(json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+
+if ($command === 'dev') {
+    $port = 8000;
+    foreach ($argv as $argument) {
+        if (preg_match('/^--port=(\d{1,5})$/', $argument, $m)) {
+            $port = (int) $m[1];
+        }
+    }
+    putenv("MORTISE_AUTOLOAD=$autoload");
+    putenv("MORTISE_ROOT=$root");
+    putenv("MORTISE_URL=http://127.0.0.1:$port");
+    // Only this machine can reach it: it shows errors and paths.
+    passthru(escapeshellarg(PHP_BINARY) . " -S 127.0.0.1:$port " . escapeshellarg(__DIR__ . '/../resources/dev.php'), $code);
+    exit($code);
 }
 
-$json = in_array('--json', $argv, true);
-ini_set('display_errors', 'stderr');
+try {
+    switch ($command) {
+        case 'check':
+        case 'build':
+            break;
+        case 'make:page':
+        case 'make:component':
+            echo 'Wrote ', $command === 'make:page' ? $project->makePage($arguments[0] ?? '') : $project->makeComponent($arguments[0] ?? ''), "\n";
+            exit(0);
+        case 'list':
+            $components = $project->components();
+            if ($json) {
+                $print($components);
+                exit(0);
+            }
+            foreach ($components as $c) {
+                $props = array_map(static fn (array $p) => "{$p['type']} \${$p['name']}" . ($p['required'] ? '' : " = {$p['default']}"), $c['props']);
+                echo "<{$c['name']}>  ({$c['file']})", $c['island'] ? '  island' : '', "\n";
+                echo $props ? '  props: ' . implode(', ', $props) . "\n" : '';
+                echo $c['slots'] ? '  slots: ' . implode(', ', $c['slots']) . "\n" : '';
+            }
+            exit(0);
+        case 'sync':
+            $copied = $project->sync(__DIR__ . '/../ai');
+            echo $copied ? 'Updated: ' . implode(', ', $copied) . "\n" : "This version of the framework has nothing to sync\n";
+            exit(0);
+        default:
+            fwrite(STDERR, $usage);
+            exit(2);
+    }
+} catch (InvalidArgumentException | Mortise\CompileError $e) {
+    fwrite(STDERR, $e->getMessage() . "\n");
+    exit(1);
+}
 
 // Whatever the site's own code prints is kept off stdout, which --json owns.
-$report = static function (array $problems) use ($json): int {
+$report = static function (array $problems) use ($command, $json): int {
     while (ob_get_level()) {
         fwrite(STDERR, ob_get_clean());
     }
+    $errors = count(array_filter($problems, static fn ($p) => !str_starts_with($p->code, 'W')));
     if ($json) {
-        echo json_encode($problems, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), "\n";
+        echo json_encode($problems, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
     } else {
         foreach ($problems as $p) {
             fwrite(STDERR, "{$p->file}:{$p->line}: {$p->code} {$p->message}\n  fix: {$p->fix}\n");
         }
-        echo $problems ? count($problems) . " problem(s); dist/ was not changed\n" : "Built dist/\n";
+        $warnings = count($problems) - $errors;
+        echo match (true) {
+            $errors > 0 && $command === 'build' => "$errors problem(s); dist/ was not changed\n",
+            $errors > 0 => "$errors problem(s)\n",
+            $command === 'build' => "Built dist/\n",
+            default => 'No problems' . ($warnings ? ", $warnings warning(s)" : '') . "\n",
+        };
     }
-    return $problems ? 1 : 0;
+
+    return $errors > 0 ? 1 : 0;
 };
 
-// exit or a fatal error in the site's code ends PHP in the middle of the build.
+// exit or a fatal error in the site's code ends PHP in the middle of the work.
 $done = false;
 register_shutdown_function(static function () use (&$done, $report): void {
     if (!$done) {
@@ -36,15 +107,16 @@ register_shutdown_function(static function () use (&$done, $report): void {
             Mortise\Code::Build->value,
             str_replace(getcwd() . '/', '', $error['file'] ?? 'dist'),
             $error['line'] ?? 1,
-            $error['message'] ?? 'The build was ended by exit or die in the site\'s code',
+            $error['message'] ?? 'Stopped by exit or die in the site\'s code',
             Mortise\Code::Build->fix()
         )]);
-        // Queued, so that the build's own cleanup still runs before the exit.
+        // Queued, so that the builder's own cleanup still runs before the exit.
         register_shutdown_function(static fn () => exit($code));
     }
 });
 
 ob_start();
-$problems = (new Mortise\Build\Builder(getcwd()))->build();
+$builder = new Mortise\Build\Builder($root);
+$problems = $command === 'build' ? $builder->build() : $builder->check();
 $done = true;
 exit($report($problems));

@@ -9,7 +9,7 @@
 Mortise is a PHP frontend framework built to be used together with a coding agent: server components with a small template language of its own, opt-in JavaScript islands, static pages by default, and errors an agent can act on.
 
 > [!WARNING]
-> Early development. `mortise build` works, but there is **no dev server, check command or starter site yet**. Parts of "Design goals" are still planned.
+> Early development. The command line works, but there is **no starter site, language reference or agent skills yet**.
 
 ## What works today
 
@@ -23,6 +23,8 @@ Mortise is a PHP frontend framework built to be used together with a coding agen
 - `<Image>`: WebP copies in several widths, with sizes set and lazy loading.
 - `mortise build`: static pages that Apache serves without starting PHP, with code and config outside the web root.
 - `sitemap.xml` and `robots.txt` written by the build.
+- `mortise check`: missing titles and descriptions, images without `alt`, broken internal links and more, each with a fix.
+- `mortise dev`, `make:page`, `make:component` and `list`.
 - Routing from file paths, forms with cross-site protection, and 404 and error pages.
 - Errors with a code, file, line and suggested fix.
 
@@ -53,13 +55,21 @@ Mortise is a PHP frontend framework built to be used together with a coding agen
 - **Fast:** static HTML without starting PHP, and no JavaScript on pages without islands.
 - **Plain hosting:** PHP 8.3 or newer on Apache, with no Node, database or third-party runtime dependencies.
 
-## Building a site
+## Command line
 
 ```bash
-vendor/bin/mortise build      # add --json for machine-readable errors
+vendor/bin/mortise dev                    # http://127.0.0.1:8000, recompiles on change
+vendor/bin/mortise check                  # renders every page and reports problems; --json
+vendor/bin/mortise build                  # writes dist/; --json
+vendor/bin/mortise make:page blog/about
+vendor/bin/mortise make:component Card
+vendor/bin/mortise list                   # components and their props; --json
+vendor/bin/mortise sync                   # updates the framework's docs in your project
 ```
 
 Hidden files in `public/` (except `.well-known/`) are not published, and links that lead out of it are refused.
+
+`check` runs your site's code. `build` does not repeat the `check` tests for titles, `alt` and links, so run `check` first.
 
 Upload the content of `dist/public/` to the web root and `dist/private/` beside it, not inside it. The build needs `config/site.php` returning `['url' => 'https://your-site.example']`. Apache 2.4 with `mod_rewrite` and `.htaccess` allowed is required.
 

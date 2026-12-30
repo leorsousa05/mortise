@@ -1,0 +1,89 @@
+<?php
+namespace Mortise\Tests;
+
+use Mortise\Build\DevServer;
+use Mortise\Http\Request;
+use Mortise\Http\Response;
+
+final class DevServerTest extends SiteTestCase
+{
+    private function get(string $path, array $query = []): Response
+    {
+        return (new DevServer($this->root, 'http://127.0.0.1:8000'))->handle(new Request('GET', $path, $query, headers: ['host' => '127.0.0.1:8000']));
+    }
+
+    public function testServesPagesAndPicksUpChanges(): void
+    {
+        $this->assertStringContainsString('<p>home</p>', $this->get('/')->body);
+        $this->write(['pages/index.mor' => self::HEAD . '<p>changed!</p>']);
+        clearstatcache();
+        $this->assertStringContainsString('<p>changed!</p>', $this->get('/')->body);
+        $this->assertCount(1, glob("{$this->root}/.mortise-cache/dev/*"));
+        $this->assertSame(404, $this->get('/nope')->status);
+    }
+
+    public function testSeesAnEditThatKeepsSizeAndTime(): void
+    {
+        $this->write(['pages/index.mor' => self::HEAD . '<p>aaa</p>']);
+        $this->assertStringContainsString('aaa', $this->get('/')->body);
+        $time = filemtime("{$this->root}/pages/index.mor");
+        $this->write(['pages/index.mor' => self::HEAD . '<p>bbb</p>']);
+        touch("{$this->root}/pages/index.mor", $time);
+        clearstatcache();
+        $this->assertStringContainsString('bbb', $this->get('/')->body);
+    }
+
+    public function testShowsProblemsAndRecovers(): void
+    {
+        $this->write(['pages/index.mor' => "\n<Nope />"]);
+        $response = $this->get('/');
+        $this->assertSame(500, $response->status);
+        $this->assertStringContainsString('pages/index.mor:2', $response->body);
+        $this->assertStringContainsString('&lt;Nope&gt;', $response->body);
+
+        $this->write(['pages/index.mor' => self::HEAD . '<p>fixed</p>']);
+        $this->assertStringContainsString('<p>fixed</p>', $this->get('/')->body);
+    }
+
+    public function testDynamicPagesAndFormPosts(): void
+    {
+        $this->write(['pages/s.mor' => "<server>dynamic; function submit() { redirect('/'); }</server>\n<p>{request()->param('q')}</p>"]);
+        $this->assertStringContainsString('<p>x</p>', $this->get('/s', ['q' => 'x'])->body);
+        $post = new Request('POST', '/s', headers: ['host' => 'localhost:8000', 'origin' => 'http://localhost:8000']);
+        $this->assertSame(303, (new DevServer($this->root, 'http://127.0.0.1:8000'))->handle($post)->status);
+    }
+
+    public function testAnswersOnlyToItsOwnAddress(): void
+    {
+        $this->write(['public/app.css' => 'body{}']);
+        foreach (['evil.test:8000', '127.0.0.1:9', 'evil.test', ''] as $host) {
+            foreach (['/', '/app.css'] as $path) {
+                $request = new Request('GET', $path, headers: ['host' => $host, 'sec-fetch-site' => 'same-origin']);
+                $this->assertSame(403, (new DevServer($this->root, 'http://127.0.0.1:8000'))->handle($request)->status, "$host $path");
+            }
+        }
+    }
+
+    public function testServesPublicFilesAndScriptsButNothingElse(): void
+    {
+        $this->write([
+            'public/app.css' => 'body{}', 'public/.env' => 'SECRET', 'public/docs/index.html' => 'manual', 'secret.txt' => 'SECRET',
+            'components/I.mor' => "<i></i>\n<client>\nexport function mount() {}\n</client>\n",
+            'pages/index.mor' => self::HEAD . '<I client="load" />',
+        ]);
+        symlink('../secret.txt', "{$this->root}/public/link.txt");
+        symlink('.env', "{$this->root}/public/alias.txt");
+
+        $css = $this->get('/app.css');
+        $this->assertSame(['body{}', 'text/css; charset=utf-8'], [$css->body, $css->headers['Content-Type']]);
+        $this->assertSame('manual', $this->get('/docs/')->body);
+        preg_match_all('~/_mortise/[\w.-]+\.js~', $this->get('/')->body, $scripts);
+        $this->assertCount(2, array_unique($scripts[0]));
+        foreach ($scripts[0] as $url) {
+            $this->assertSame([200, 'text/javascript; charset=utf-8'], [$this->get($url)->status, $this->get($url)->headers['Content-Type']]);
+        }
+        foreach (['/.env', '/alias.txt', '/link.txt', '/../secret.txt', '/%2e%2e/secret.txt', '/_mortise/../../secret.txt'] as $path) {
+            $this->assertStringNotContainsString('SECRET', $this->get($path)->body, $path);
+        }
+    }
+}

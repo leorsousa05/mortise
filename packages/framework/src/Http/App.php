@@ -9,7 +9,8 @@ final class App
     {
     }
 
-    public function kernel(bool $debug = false): Kernel
+    /** @param ?string $url the site's address, where it is not the one built in */
+    public function kernel(bool $debug = false, ?string $url = null): Kernel
     {
         $manifest = require "{$this->private}/manifest.php";
         spl_autoload_register(function (string $class): void {
@@ -26,7 +27,7 @@ final class App
         return new Kernel(
             $router,
             $manifest['layouts'],
-            $manifest['url'],
+            $url ?? $manifest['url'],
             $manifest['notFound'],
             $manifest['paths'],
             $debug,

@@ -1,0 +1,86 @@
+<?php
+namespace Mortise\Tests;
+
+use Mortise\Build\Builder;
+use Mortise\Cli\Project;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+final class ProjectTest extends SiteTestCase
+{
+    public function testListsComponentsWithTheirProps(): void
+    {
+        $this->write(['components/form/Input.mor' => "<server>\nprop string \$name;\nprop int \$max = 10;\n</server>\n<label><slot /><slot name=\"hint\" /></label>\n<client>\nexport function mount() {}\n</client>\n"]);
+        $this->assertSame([[
+            'name' => 'Input', 'file' => 'components/form/Input.mor',
+            'props' => [
+                ['name' => 'name', 'type' => 'string', 'required' => true, 'default' => null],
+                ['name' => 'max', 'type' => 'int', 'required' => false, 'default' => '10'],
+            ],
+            'slots' => ['default', 'hint'], 'island' => true,
+        ]], (new Project($this->root))->components());
+    }
+
+    public function testNewPagesAndComponentsPassCheck(): void
+    {
+        $project = new Project($this->root);
+        $this->assertSame('pages/about-us.mor', $project->makePage('about-us'));
+        $this->assertSame('pages/blog/index.mor', $project->makePage('blog/index.mor'));
+        $this->assertSame('pages/blog/[slug].mor', $project->makePage('blog/[slug]'));
+        $this->assertSame('components/form/Field.mor', $project->makeComponent('form/Field'));
+        $this->write(['pages/uses.mor' => self::HEAD . '<Field title="x" />']);
+
+        $this->assertSame([], (new Builder($this->root))->check());
+    }
+
+    public static function refused(): array
+    {
+        return [
+            ['makePage', '../x'], ['makePage', '/etc/x'], ['makePage', 'a b'], ['makePage', 'index'], ['makePage', ''],
+            ['makePage', 'a/[x]/[x]'], ['makePage', '[this]'], ['makePage', 'p/[slot]'], ['makePage', 'blog'], ['makePage', 'b/[id]'],
+            ['makeComponent', '../X'], ['makeComponent', 'card'], ['makeComponent', 'Image'], ['makeComponent', 'form/taken'], ['makeComponent', 'other/Taken'],
+        ];
+    }
+
+    #[DataProvider('refused')]
+    public function testRefusesBadOrTakenNames(string $method, string $name): void
+    {
+        $this->write(['components/Taken.mor' => '<i></i>', 'pages/blog/index.mor' => 'x', 'pages/b/[slug].mor' => 'x']);
+        $this->expectException(\InvalidArgumentException::class);
+        (new Project($this->root))->$method($name);
+    }
+
+    public function testSyncCopiesTheFrameworkDocsOverOldOnes(): void
+    {
+        $this->write(['from/LANGUAGE.md' => 'new', 'from/.claude/skills/a/SKILL.md' => 's', 'LANGUAGE.md' => 'old']);
+        $this->assertSame(['.claude/skills/a/SKILL.md', 'LANGUAGE.md'], (new Project($this->root))->sync("{$this->root}/from"));
+        $this->assertSame('new', file_get_contents("{$this->root}/LANGUAGE.md"));
+        $this->assertSame([], (new Project($this->root))->sync("{$this->root}/none"));
+    }
+
+    public function testSyncDoesNotWriteThroughALinkedFolder(): void
+    {
+        $this->write(['from/.claude/skills/a/SKILL.md' => 'new', 'work/x' => '']);
+        $outside = sys_get_temp_dir() . '/mortise-outside-' . bin2hex(random_bytes(4));
+        mkdir("$outside/a", 0777, true);
+        file_put_contents("$outside/a/SKILL.md", 'keep');
+        mkdir("{$this->root}/.claude");
+        symlink($outside, "{$this->root}/.claude/skills");
+        try {
+            (new Project($this->root))->sync("{$this->root}/from");
+            $this->fail('wrote outside the project');
+        } catch (\InvalidArgumentException) {
+            $this->assertSame('keep', file_get_contents("$outside/a/SKILL.md"));
+        } finally {
+            exec('rm -rf ' . escapeshellarg($outside));
+        }
+    }
+
+    public function testSyncDoesNotWriteThroughALink(): void
+    {
+        $this->write(['from/LANGUAGE.md' => 'new', 'elsewhere' => 'keep']);
+        symlink('elsewhere', "{$this->root}/LANGUAGE.md");
+        (new Project($this->root))->sync("{$this->root}/from");
+        $this->assertSame('keep', file_get_contents("{$this->root}/elsewhere"));
+        $this->assertSame('new', file_get_contents("{$this->root}/LANGUAGE.md"));
+    }
+}
