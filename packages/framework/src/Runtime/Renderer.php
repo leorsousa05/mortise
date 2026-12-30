@@ -44,6 +44,8 @@ final class Renderer
     private function run(Component $component, array $slots, int $rank, ?\Closure $afterLoad = null): string
     {
         $component->__attach($this, $slots);
+        // Only what renders sends its CSS.
+        $this->head->__style($component::class, $component::CSS, $rank);
         if (method_exists($component, 'load')) {
             $component->load();
         }

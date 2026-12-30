@@ -31,6 +31,11 @@ final class Compiler
 
         $code .= 'public const PROPS = ' . str_replace("\n", ' ', var_export(array_column($server->props, 'type', 'name'), true)) . '; ';
 
+        $mark = $blocks->style === null ? null : 'data-s-' . hash('crc32b', $file);
+        $css = $mark === null ? '' : CssScoper::scope($blocks->style, $mark, $file, $blocks->styleLine);
+        // One line, so that the CSS does not move the methods that follow off their source lines.
+        $code .= 'public const CSS = ' . var_export(str_replace(["\r", "\n"], ' ', $css), true) . '; ';
+
         $assign = $declare = '';
         $variables = [];
         foreach ([...$server->props, ...$server->state] as $property) {
@@ -49,7 +54,7 @@ final class Compiler
         }
 
         $code .= "public function __render(): void { $assign";
-        $code .= Emitter::body($nodes, $file, $this->map, $variables, substr_count($code, "\n") + 1);
+        $code .= Emitter::body($nodes, $file, $this->map, $variables, substr_count($code, "\n") + 1, $mark);
 
         return $code . '} ' . $this->constructor($server) . '}';
     }

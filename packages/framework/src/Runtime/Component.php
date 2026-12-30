@@ -6,6 +6,7 @@ abstract class Component
 {
     public const LAYOUT = 'main';
     public const DYNAMIC = false;
+    public const CSS = '';
 
     public array $__errors = [];
     public array $__old = [];

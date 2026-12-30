@@ -15,6 +15,8 @@ final class Head
     private array $tags = [];
     /** @var list<string> */
     private array $data = [];
+    /** @var array<string, array{int, string}> rank and CSS, by component class */
+    private array $styles = [];
 
     public function title(string $title): void
     {
@@ -60,9 +62,24 @@ final class Head
             . '</script>';
     }
 
+    /** For the renderer. CSS that the compiler has checked, once per component. */
+    public function __style(string $component, string $css, int $rank): void
+    {
+        if ($css !== '') {
+            $this->styles[$component] ??= [$rank, $css];
+        }
+    }
+
     public function render(): string
     {
-        return implode('', array_column($this->tags, 1)) . implode('', $this->data);
+        // Layout, then components, then page: between equal selectors the more specific place wins.
+        $styles = $this->styles;
+        uasort($styles, fn (array $a, array $b) => $a[0] <=> $b[0]);
+        $css = implode('', array_column($styles, 1));
+
+        return implode('', array_column($this->tags, 1))
+            . ($css === '' ? '' : "<style>$css</style>")
+            . implode('', $this->data);
     }
 
     private function set(string $key, string $tag): void

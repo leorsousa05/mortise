@@ -30,6 +30,8 @@ final class Emitter
         'animatemotion' => ['values', 'to', 'from', 'by'],
     ];
 
+    private const UNSTYLED = ['head', 'meta', 'title', 'link', 'script', 'base'];
+
     private string $code = '<?php ';
     private int $line = 1;
 
@@ -38,6 +40,7 @@ final class Emitter
         private readonly string $file,
         private readonly ?ComponentMap $map = null,
         private ?array $scope = null,
+        private readonly ?string $mark = null,
     ) {}
 
     /** A whole PHP file for a fragment with no component around it. */
@@ -50,9 +53,9 @@ final class Emitter
     }
 
     /** Statements to place inside a method that begins on line $line. */
-    public static function body(array $nodes, string $file, ComponentMap $map, array $scope, int $line): string
+    public static function body(array $nodes, string $file, ComponentMap $map, array $scope, int $line, ?string $mark = null): string
     {
-        $emitter = new self($file, $map, $scope);
+        $emitter = new self($file, $map, $scope, $mark);
         $emitter->code = '';
         $emitter->line = $line;
         $emitter->nodes($nodes);
@@ -94,6 +97,10 @@ final class Emitter
             return;
         }
         $this->literal("<$tag", $element->line);
+        // The attribute that this component's CSS selects on.
+        if ($this->mark !== null && !in_array(strtolower($tag), self::UNSTYLED, true)) {
+            $this->literal(" $this->mark");
+        }
         $names = array_map(fn (Attribute $a) => strtolower($a->name), $element->attributes);
         $loads = strtolower($tag) === 'link' && $this->loadsCode($element);
         foreach ($element->attributes as $attribute) {

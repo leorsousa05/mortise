@@ -212,6 +212,23 @@ final class ComponentTest extends TestCase
         $this->assertStringContainsString('ld+json', $out);
     }
 
+    public function testOnlyUsedCssIsSentAndItStaysInItsComponent(): void
+    {
+        $out = self::render(
+            "<style> h1 { a: page } </style>\n<h1>t</h1><Box><em>slotted</em></Box><Box />",
+            ['Box' => '<style> div, em { b: box } </style><div><slot /></div>', 'Unused' => '<style> p { c: no } </style><p></p>'],
+            layout: "<style> body { d: layout } </style>\n<html><head></head><body><slot /></body></html>",
+        );
+
+        preg_match('~<style>(.*)</style></head>~s', $out, $style);
+        preg_match_all('~\[(data-s-\w+)\]~', $style[1], $marks);
+        [$layout, $box, , $page] = $marks[1];
+        // Layout first, then components, then the page, so the later one wins a tie.
+        $this->assertSame("body[$layout]{d: layout}div[$box],em[$box]{b: box}h1[$page]{a: page}", $style[1]);
+        $this->assertStringContainsString("<body $layout><h1 $page>t</h1><div $box><em $page>slotted</em></div><div $box></div></body>", $out);
+        $this->assertStringNotContainsString('head data-s', $out);
+    }
+
     public function testRuntimeErrorsPointAtTheSourceLine(): void
     {
         try {
