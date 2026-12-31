@@ -80,7 +80,7 @@ Save it as `components/Hello.mor` and use it as `<Hello name="Ana" />`. CSS stay
 | **SEO** | `sitemap.xml`, `robots.txt`, `llms.txt`, canonical and share tags, breadcrumbs, `article()`, `product()`, `faq()`, `localBusiness()` |
 | **Browser** | Islands that load on demand, shared files in `client/`, a small shared `store`; runtime under 3 KB gzip |
 | **Speed** | Static pages served without starting PHP, `<Image>` with WebP copies and lazy loading |
-| **Agents** | One language reference, three skills, `check --json` with a fix for each problem |
+| **Agents** | One language reference, a [website-building skill](skills/mortise-website/SKILL.md) for any agent, `check --json` with a fix for each problem |
 
 ## Commands
 

@@ -319,10 +319,11 @@ final class Project
      * Copies the framework's language reference and skills over the project's.
      * @return list<string> the files written
      */
-    public function sync(string $from): array
+    public function sync(string $from, string $into = ''): array
     {
         $copied = [];
         foreach (Files::all($from) as $name => $path) {
+            $name = $into . $name;
             $to = $this->target($name);
             // A link would send the write somewhere else.
             if (is_link($to)) {

@@ -117,11 +117,12 @@ try {
         case 'init':
             [$written, $kept] = $project->init(__DIR__ . '/../../skeleton');
             $project->sync(__DIR__ . '/../ai');
+            $project->sync(__DIR__ . '/../../../skills', 'skills/');
             echo 'Wrote ', count($written), " files\n", $kept ? 'Kept yours: ' . implode(', ', $kept) . "\n" : '',
                 "Next: set your address in config/site.php, then run vendor/bin/mortise dev\n";
             exit(0);
         case 'sync':
-            $copied = $project->sync(__DIR__ . '/../ai');
+            $copied = [...$project->sync(__DIR__ . '/../ai'), ...$project->sync(__DIR__ . '/../../../skills', 'skills/')];
             echo $copied ? 'Updated: ' . implode(', ', $copied) . "\n" : "This version of the framework has nothing to sync\n";
             exit(0);
         default:

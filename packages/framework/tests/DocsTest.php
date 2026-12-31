@@ -62,10 +62,12 @@ final class DocsTest extends SiteTestCase
 
     public function testSyncBringsTheReferenceAndSkills(): void
     {
-        $this->assertSame([
-            '.claude/skills/mortise-add-island/SKILL.md', '.claude/skills/mortise-create-component/SKILL.md',
-            '.claude/skills/mortise-create-page/SKILL.md', 'LANGUAGE.md',
-        ], (new Project($this->root))->sync(self::AI));
+        $project = new Project($this->root);
+        $this->assertSame(['LANGUAGE.md'], $project->sync(self::AI));
+        $this->assertSame(['skills/mortise-website/SKILL.md'], $project->sync(__DIR__ . '/../../../skills', 'skills/'));
+        foreach (['/AGENTS.md' => __DIR__ . '/../../skeleton', '/LANGUAGE.md' => self::AI] as $file => $folder) {
+            $this->assertStringContainsString('skills/mortise-website/SKILL.md', file_get_contents($folder . $file), $file);
+        }
         $this->assertLessThanOrEqual(400, count(file(self::AI . '/LANGUAGE.md')));
     }
 
