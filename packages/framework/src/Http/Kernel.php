@@ -29,6 +29,7 @@ final class Kernel
         ?\Closure $log = null,
         private readonly array $images = [],
         private readonly array $site = [],
+        private readonly array $modules = [],
     ) {
         // Not the whole trace: its arguments can hold what a visitor typed, passwords included.
         $this->log = $log ?? static fn (\Throwable $e) => error_log($e::class . ": {$e->getMessage()} in {$e->getFile()}:{$e->getLine()}");
@@ -134,7 +135,7 @@ final class Kernel
         $layout = $this->layouts[$page::LAYOUT]
             ?? throw new \LogicException('No layout named ' . $page::LAYOUT);
 
-        return (new Renderer($this->images, $this->site, $this->debug ? null : $this->log))
+        return (new Renderer($this->images, $this->site, $this->debug ? null : $this->log, $this->modules))
             ->page($page, $layout, $params, afterLoad: $afterLoad, path: $path, parents: $path === null ? [] : $this->parents($path));
     }
 

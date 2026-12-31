@@ -53,7 +53,7 @@ final class App
             $manifest['paths'],
             $debug,
             images: $manifest['images'],
-            site: $manifest['site'],
+            site: $manifest['site'], modules: $manifest['client'],
         );
     }
 

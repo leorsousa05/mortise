@@ -2,6 +2,69 @@
 export function run(window, load = (url) => import(url)) {
   const { document, location } = window;
   const mounted = new Map();
+  const stores = new Map();
+
+  // One object per name, for every island of the page. A saved copy is read again, never trusted:
+  // storage can be off, full or hold anything.
+  function createStore(name, initial) {
+    // Without a prototype, a saved "__proto__" is only a key.
+    const target = Object.assign(Object.create(null), initial);
+    const callbacks = new Set();
+    const key = `mortise:${name}`;
+    const tell = () => callbacks.forEach((callback) => callback());
+    const changed = () => {
+      if (store.persist) {
+        try {
+          window.localStorage.setItem(key, JSON.stringify(target));
+        } catch {}
+      }
+      tell();
+    };
+    const store = {
+      key,
+      callbacks,
+      persist: false,
+      proxy: new Proxy(target, {
+        set(_, property, value) {
+          // Nothing changed, so a callback that sets what it was told does not call itself forever.
+          // An object is told again: it may have been changed in place.
+          if (property in target && Object(value) !== value && Object.is(target[property], value)) return true;
+          target[property] = value;
+          changed();
+          return true;
+        },
+        deleteProperty(_, property) {
+          if (!(property in target)) return true;
+          delete target[property];
+          changed();
+          return true;
+        },
+      }),
+      // "removed": another tab took the copy away, so nothing saved means empty.
+      load(removed) {
+        let saved;
+        try {
+          saved = JSON.parse(window.localStorage.getItem(key) ?? (removed ? '{}' : 'null'));
+        } catch {
+          return;
+        }
+        if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
+        // Replaced, not merged: a deleted key must stay deleted.
+        Object.keys(target).forEach((property) => delete target[property]);
+        Object.assign(target, saved);
+        tell();
+      },
+    };
+    return store;
+  }
+
+  // Another tab wrote, or the Back button brought this page back as it was.
+  const reload = (e) => stores.forEach((store) => {
+    // The key is null when a tab cleared all of the storage.
+    if (store.persist && (e.persisted || e.key === store.key || e.key === null)) store.load(e.type === 'storage');
+  });
+  window.addEventListener('storage', reload);
+  window.addEventListener('pageshow', reload);
 
   // {@html} can put any attribute on a page, so only names that the build writes are imported:
   // no query (a second copy of a module), no "%2f" (a path out of the folder on some servers).
@@ -12,15 +75,15 @@ export function run(window, load = (url) => import(url)) {
     return written ? url.href : null;
   }
 
-  function detach(el, listeners) {
-    listeners.splice(0).forEach(([event, listener]) => el.removeEventListener(event, listener, true));
+  function detach(listeners) {
+    listeners.splice(0).forEach((remove) => remove());
   }
 
   function destroy(el) {
     const entry = mounted.get(el);
     const { module, listeners } = entry;
     entry.gone = true;
-    detach(el, listeners);
+    detach(listeners);
     // While mount() still runs, start() calls this again once there is something to destroy.
     if (entry.mounting) return;
     mounted.delete(el);
@@ -60,11 +123,34 @@ export function run(window, load = (url) => import(url)) {
           if (match && match.closest('[data-island]') === el) handler(e, match);
         };
         el.addEventListener(event, listener, true);
-        listeners.push([event, listener]);
+        listeners.push(() => el.removeEventListener(event, listener, true));
+      };
+      const store = (storeName, initial, onChange, { persist } = {}) => {
+        let shared = stores.get(storeName);
+        if (!shared) stores.set(storeName, shared = createStore(storeName, initial));
+        // Whichever island asks first: which one starts first depends on the scroll.
+        if (persist && !shared.persist) {
+          shared.persist = true;
+          shared.load();
+        }
+        if (onChange && !entry.gone) {
+          const callback = () => {
+            try {
+              onChange(shared.proxy);
+            } catch (error) {
+              window.console.error(error);
+            }
+          };
+          // Subscribed first, so that a change made by the first call reaches it too.
+          shared.callbacks.add(callback);
+          listeners.push(() => shared.callbacks.delete(callback));
+          callback();
+        }
+        return shared.proxy;
       };
 
       try {
-        await module.mount(el, { data: JSON.parse(el.dataset.props), state, on });
+        await module.mount(el, { data: JSON.parse(el.dataset.props), state, on, store });
       } finally {
         entry.mounting = false;
       }

@@ -9,11 +9,18 @@ final class Islands
         return file_get_contents(__DIR__ . '/../../resources/runtime.js');
     }
 
-    /** Named after its content, so a browser can keep it forever. */
+    /** Where a script is served. Named after its content, so a browser can keep it forever. */
+    public static function url(string $file, string $code): string
+    {
+        $name = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower(pathinfo($file, PATHINFO_FILENAME))), '-');
+
+        return "/_mortise/$name-" . substr(hash('sha256', $code), 0, 10) . '.js';
+    }
+
     public static function runtimeUrl(): string
     {
         static $url;
 
-        return $url ??= '/_mortise/runtime-' . substr(hash('sha256', self::runtimeSource()), 0, 10) . '.js';
+        return $url ??= self::url('runtime.js', self::runtimeSource());
     }
 }

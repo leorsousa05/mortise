@@ -69,7 +69,7 @@ Measured by `packages/framework/bench/run.sh` on the starter site (PHP 8.3, OPca
 | --- | --- | --- |
 | Static page, median server time | 1.1 ms | under 10 ms |
 | Dynamic page, median server time | 1.7 ms | under 30 ms |
-| Island runtime | 1.6 KB gzip | under 3 KB |
+| Island runtime | 2.6 KB gzip | under 3 KB |
 | JavaScript on a page without islands | 0 | 0 |
 | Lighthouse mobile performance | 100 | 95 or more |
 

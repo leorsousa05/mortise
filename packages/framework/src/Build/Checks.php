@@ -19,6 +19,7 @@ final class Checks
     /**
      * @param array<string, string> $sources by file
      * @param array<class-string, list<string>> $known URLs of static pages with a [parameter]
+     * @param array<string, string> $shared the scripts in client/, by file
      */
     public function __construct(
         private readonly string $root,
@@ -26,6 +27,7 @@ final class Checks
         private readonly array $sources,
         private readonly Router $router,
         private readonly array $known,
+        private readonly array $shared = [],
     ) {}
 
     /**
@@ -70,6 +72,7 @@ final class Checks
     {
         $this->keyframes();
         $this->states();
+        $this->imports();
         $titles = $descriptions = [];
         $noPicture = false;
         foreach ($pages as $page) {
@@ -238,6 +241,32 @@ final class Checks
                 if ($first[$name] !== $file) {
                     $line = $blocks->styleLine + substr_count($css, "\n", 0, $at);
                     $this->report(Code::DuplicateKeyframes, $file, $line, "@keyframes $name is also in {$first[$name]}");
+                }
+            }
+        }
+    }
+
+    /** An import of a shared file that is not there fails only in the browser, so it is looked for here. */
+    private function imports(): void
+    {
+        $scripts = [];
+        foreach ($this->sources as $file => $source) {
+            $blocks = BlockSplitter::split($source, $file);
+            if ($blocks->client !== null) {
+                $scripts[] = [$file, $blocks->clientLine, $blocks->client];
+            }
+        }
+        foreach ($this->shared as $file => $code) {
+            $scripts[] = [$file, 1, $code];
+        }
+        // Comments and strings are matched and skipped, so that what they quote is not taken for an import.
+        $import = '~(?:\bfrom|\bimport\s*\(?)\s*(["\'])((?:client/|\./)[^"\'\n]*)\1(?!\s*\+)'
+            . '|(?://[^\n]*|/\*.*?\*/|"(?:[^"\\\\\n]|\\\\.)*+"|\'(?:[^\'\\\\\n]|\\\\.)*+\'|`(?:[^`\\\\]|\\\\.)*+`)(*SKIP)(*F)~s';
+        foreach ($scripts as [$file, $first, $code]) {
+            preg_match_all($import, $code, $found, PREG_OFFSET_CAPTURE);
+            foreach ($found[2] as [$name, $at]) {
+                if (!isset($this->shared[$name])) {
+                    $this->report(Code::MissingModule, $file, $first + substr_count($code, "\n", 0, $at), "There is no file for the import '$name'");
                 }
             }
         }

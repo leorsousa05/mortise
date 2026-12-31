@@ -73,7 +73,7 @@ final class DevServer
         foreach (Files::all(dirname(__DIR__)) as $file => $path) {
             $state .= "$file " . filemtime($path) . "\n";
         }
-        foreach (['components', 'layouts', 'pages', 'config', 'public'] as $name) {
+        foreach (['client', 'components', 'layouts', 'pages', 'config', 'public'] as $name) {
             foreach (Files::all("{$this->root}/$name") as $file => $path) {
                 // Sources by content: a quick edit can keep both size and time. Pictures are too big for that.
                 $version = $name === 'public' ? filemtime($path) . ' ' . filesize($path) : hash_file('xxh128', $path);

@@ -31,6 +31,8 @@ final class Builder
     private array $indexed = [];
     /** @var array<string, string> source file by compiled class */
     private array $sources = [];
+    /** @var ?array<string, string> the scripts in client/, read once */
+    private ?array $shared = null;
     /** True for "check": dynamic pages are rendered too, and nothing is kept. */
     private bool $checking = false;
     /** @var list<array{url: string, file: string, html: string}> */
@@ -73,7 +75,7 @@ final class Builder
             mkdir("$folder/public/_mortise", 0755, true);
             [$pages, $layouts, $notFound] = $this->compile($prefix, "$folder/private", "$folder/public");
             if (!$this->problems) {
-                file_put_contents($folder . '/public' . Islands::runtimeUrl(), Islands::runtimeSource());
+                $this->writeScripts("$folder/public");
                 $this->writeManifest("$folder/private", $this->manifest($site, $pages, $layouts, $notFound));
             }
         });
@@ -83,6 +85,7 @@ final class Builder
     private function guard(\Closure $work): array
     {
         $this->problems = $this->sources = $this->indexed = $this->rendered = $this->known = [];
+        $this->shared = null;
         // A warning means something was not read or written: the build must not call that done.
         $reporting = error_reporting(E_ALL);
         set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
@@ -178,7 +181,7 @@ final class Builder
         $this->render($pages, $this->manifest($site, $pages, $layouts, $notFound), null);
 
         $sources = [...$this->files('layouts'), ...$this->files('components'), ...$this->files('pages')];
-        $checks = new Checks($this->root, $site, $sources, $this->router ?? new Router(), $this->known);
+        $checks = new Checks($this->root, $site, $sources, $this->router ?? new Router(), $this->known, $this->shared());
         array_push($this->problems, ...$checks->run($this->rendered));
     }
 
@@ -192,6 +195,7 @@ final class Builder
         }
 
         return [
+            'client' => $this->sharedUrls(),
             'site' => $site,
             'routes' => array_map(fn (array $page) => $page['class'], $pages),
             'layouts' => $layouts,
@@ -199,6 +203,26 @@ final class Builder
             'paths' => [],
             'images' => $images,
         ];
+    }
+
+    /** @return array<string, string> address by the name an island imports, such as client/money.js */
+    private function sharedUrls(): array
+    {
+        $urls = [];
+        foreach ($this->shared() as $file => $code) {
+            $urls[$file] = Islands::url($file, $code);
+        }
+
+        return $urls;
+    }
+
+    /** The runtime, and the shared files as they are written. */
+    private function writeScripts(string $public): void
+    {
+        file_put_contents($public . Islands::runtimeUrl(), Islands::runtimeSource());
+        foreach ($this->shared() as $file => $code) {
+            file_put_contents($public . Islands::url($file, $code), $code);
+        }
     }
 
     private function writeManifest(string $private, array $manifest): void
@@ -238,7 +262,7 @@ final class Builder
         }
         $this->writeSitemap($site['url'], $public);
         $this->writeLlms($site, $public);
-        file_put_contents($public . Islands::runtimeUrl(), Islands::runtimeSource());
+        $this->writeScripts($public);
         $resources = __DIR__ . '/../../resources';
         copy("$resources/index.php", "$public/index.php");
         file_put_contents("$public/.htaccess", str_replace('{build}', $id, file_get_contents("$resources/htaccess")));
@@ -252,35 +276,57 @@ final class Builder
         $this->writeManifest($private, $manifest);
     }
 
-    /**
-     * What goes from public/ to the web root: no hidden files, except .well-known.
-     * A link that leads anywhere else would publish it, so it is reported.
-     * @return array<string, string> path by name
-     */
+    /** @return array<string, string> what goes from public/ to the web root, path by name */
     private function assets(): array
     {
-        $public = "{$this->root}/public";
-        $hidden = '~(^|/)\.(?!well-known/)~';
-        $assets = [];
         foreach (self::OWN as $name) {
-            if (file_exists("$public/$name")) {
+            if (file_exists("{$this->root}/public/$name")) {
                 $this->problem("public/$name", 1, "public/$name is written by the build; remove yours");
             }
         }
-        foreach (Files::all($public) as $name => $path) {
+
+        return $this->publishable('public');
+    }
+
+    /** @return array<string, string> the scripts in client/, code by file */
+    private function shared(): array
+    {
+        if ($this->shared === null) {
+            $this->shared = [];
+            foreach ($this->publishable('client') as $name => $path) {
+                if (str_ends_with($name, '.js')) {
+                    $this->shared["client/$name"] = file_get_contents($path);
+                }
+            }
+        }
+
+        return $this->shared;
+    }
+
+    /**
+     * The files of a folder that visitors may see: no hidden ones, except .well-known.
+     * A link that leads anywhere else would publish it, so it is reported.
+     * @return array<string, string> path by name
+     */
+    private function publishable(string $folder): array
+    {
+        $root = "{$this->root}/$folder";
+        $hidden = '~(^|/)\.(?!well-known/)~';
+        $found = [];
+        foreach (Files::all($root) as $name => $path) {
             if (preg_match($hidden, $name)) {
                 continue;
             }
             $real = (string) realpath($path);
-            $base = realpath($public) . '/';
+            $base = realpath($root) . '/';
             if (!str_starts_with($real, $base) || preg_match($hidden, substr($real, strlen($base)))) {
-                $this->problem("public/$name", 1, "public/$name links outside public/ or to a hidden file; copy the file there instead");
+                $this->problem("$folder/$name", 1, "$folder/$name links outside $folder/ or to a hidden file; copy the file there instead");
                 continue;
             }
-            $assets[$name] = $path;
+            $found[$name] = $path;
         }
 
-        return $assets;
+        return $found;
     }
 
     /** @return array{url: string, name: ?string, language: ?string, image: ?string, logo: ?string} url without a trailing slash */
@@ -479,7 +525,7 @@ final class Builder
         $kernel = new Kernel($router, $manifest['layouts'], $manifest['site']['url'], $manifest['notFound'], $known, debug: true,
             log: function (\Throwable $e) use (&$failure) {
                 $failure = $e;
-            }, images: $manifest['images'], site: $manifest['site']);
+            }, images: $manifest['images'], site: $manifest['site'], modules: $manifest['client']);
 
         foreach ($found as [$pattern, $class, $file, $server, $urls]) {
             foreach ($urls as $url) {
@@ -631,12 +677,12 @@ final class Builder
         return $found[0] ?? [$otherwise, 1];
     }
 
-    /** @return array<string, string> source by path from the root, for every .mor in a folder */
-    private function files(string $folder): array
+    /** @return array<string, string> source by path from the root, for every such file in a folder */
+    private function files(string $folder, string $extension = '.mor'): array
     {
         $found = [];
         foreach (Files::all("{$this->root}/$folder") as $name => $path) {
-            if (str_ends_with($name, '.mor')) {
+            if (str_ends_with($name, $extension)) {
                 $found["$folder/$name"] = file_get_contents($path);
             }
         }

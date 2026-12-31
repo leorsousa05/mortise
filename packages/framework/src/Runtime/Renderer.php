@@ -6,9 +6,13 @@ final class Renderer
 {
     public readonly Images $images;
     private Head $head;
+    private bool $island = false;
 
-    /** @param array<string, array{width: ?int, height: ?int, variants: array<int, string>}> $images from the build */
-    public function __construct(array $images = [], private readonly array $site = [], private readonly ?\Closure $log = null)
+    /**
+     * @param array<string, array{width: ?int, height: ?int, variants: array<int, string>}> $images from the build
+     * @param array<string, string> $modules address of each shared script, by the name it is imported as
+     */
+    public function __construct(array $images = [], private readonly array $site = [], private readonly ?\Closure $log = null, private readonly array $modules = [])
     {
         $this->images = new Images($images);
     }
@@ -40,7 +44,19 @@ final class Renderer
             throw new \LogicException('The layout has no </head> to put the head tags before');
         }
 
-        return substr_replace($html, $tags, $at, 0);
+        return $this->importMap(substr_replace($html, $tags, $at, 0));
+    }
+
+    /** A browser ignores a map that comes after a module started loading, so it goes before the first script. */
+    private function importMap(string $html): string
+    {
+        if (!$this->island || !$this->modules
+            || !preg_match('~(?:<!--.*?-->|<(style|template)\b.*?</\1\s*>)(*SKIP)(*F)|<(?:script\b|link\b[^>]*\bmodulepreload\b|/head>)~is', $html, $m, PREG_OFFSET_CAPTURE)) {
+            return $html;
+        }
+        $map = json_encode(['imports' => $this->modules], JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        return substr_replace($html, "<script type=\"importmap\">$map</script>", $m[0][1], 0);
     }
 
     public function component(string $class, array $props, array $slots, string $when = 'visible'): string
@@ -58,6 +74,7 @@ final class Renderer
         $this->head->__style($component::class, $component::CSS, $rank);
         if ($component::ISLAND !== '') {
             $this->head->__script(Islands::runtimeUrl());
+            $this->island = true;
         }
         if (method_exists($component, 'load')) {
             $component->load();

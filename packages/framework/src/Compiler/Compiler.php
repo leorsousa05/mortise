@@ -1,6 +1,7 @@
 <?php
 namespace Mortise\Compiler;
 
+use Mortise\Runtime\Islands;
 use Mortise\Code;
 use Mortise\CompileError;
 use Mortise\Http\Request;
@@ -25,11 +26,9 @@ final class Compiler
         if (!self::exportsMount($blocks->client)) {
             throw CompileError::at(Code::BadClient, $file, $blocks->clientLine, '<client> must export mount()');
         }
-        $name = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower(basename($file, '.mor'))), '-');
         $code = trim($blocks->client) . "\n";
 
-        // Named after its content, so a browser can keep it forever.
-        return ['url' => "/_mortise/$name-" . substr(hash('sha256', $code), 0, 10) . '.js', 'code' => $code];
+        return ['url' => Islands::url($file, $code), 'code' => $code];
     }
 
     /** Good enough to catch a forgotten or misnamed export before a browser does. */

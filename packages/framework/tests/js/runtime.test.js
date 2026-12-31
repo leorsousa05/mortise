@@ -129,3 +129,114 @@ test('elements named like document members cannot stop islands', async () => {
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.deepEqual(log, ['mount a']);
 });
+
+// Islands that hand their store() to the test.
+function sharing(log, mounts) {
+  const overrides = {};
+  for (const [name, mount] of Object.entries(mounts)) {
+    overrides[`https://site.test/_mortise/${name}.js`] = { mount };
+  }
+  return modules(log, overrides);
+}
+const show = (log, name) => (values) => log.push(`${name} ${JSON.stringify(values)}`);
+
+test('a store is shared, calls back at once and after set and delete', async () => {
+  const { window, log } = page(island('a', 'load') + island('b', 'load'));
+  let first;
+  run(window, sharing(log, {
+    a: (el, { store }) => { first = store('basket', { rye: 1 }, show(log, 'a')); },
+    b: (el, { store }) => { store('basket', { rye: 9 }, show(log, 'b')); },
+  }));
+  await tick();
+  first.spelt = 2;
+  delete first.rye;
+  assert.deepEqual(log, [
+    'a {"rye":1}', 'b {"rye":1}',
+    'a {"rye":1,"spelt":2}', 'b {"rye":1,"spelt":2}',
+    'a {"spelt":2}', 'b {"spelt":2}',
+  ]);
+});
+
+test('a destroyed island is not told, and one failing callback does not stop the others', async () => {
+  const { window, doc, log, errors } = page(island('a', 'load') + island('b', 'load') + island('c', 'load'));
+  let basket;
+  run(window, sharing(log, {
+    a: (el, { store }) => { store('basket', {}, () => { throw new Error('boom'); }); },
+    b: (el, { store }) => { basket = store('basket', {}, show(log, 'b')); },
+    c: (el, { store }) => { store('basket', {}, show(log, 'c')); },
+  }));
+  await tick();
+  doc.getElementById('c').remove();
+  await tick();
+  log.length = 0;
+  basket.rye = 1;
+  assert.deepEqual(log, ['b {"rye":1}']);
+  assert.equal(errors.length, 2);
+});
+
+test('persist saves, loads and follows other tabs and the Back button', async () => {
+  const { window, log } = page(island('a', 'load') + island('b', 'load'));
+  window.localStorage.setItem('mortise:basket', '{"rye":3}');
+  let basket;
+  run(window, sharing(log, {
+    a: (el, { store }) => { store('basket', {}, show(log, 'a')); },
+    b: (el, { store }) => { basket = store('basket', {}, undefined, { persist: true }); },
+  }));
+  await tick();
+  assert.deepEqual(log, ['a {}', 'a {"rye":3}']);
+  basket.spelt = 1;
+  assert.equal(window.localStorage.getItem('mortise:basket'), '{"rye":3,"spelt":1}');
+  delete basket.rye;
+  window.localStorage.setItem('mortise:basket', '{"focaccia":1}');
+  window.dispatchEvent(new window.StorageEvent('storage', { key: 'mortise:basket' }));
+  assert.equal(log.at(-1), 'a {"focaccia":1}');
+  window.localStorage.setItem('mortise:basket', '{}');
+  window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
+  assert.equal(log.at(-1), 'a {}');
+});
+
+test('bad, blocked or full storage leaves the store working in memory', async () => {
+  for (const broken of ['{', 'null', '[1]', '3', 'blocked', 'full']) {
+    const { window, log, errors } = page(island('a', 'load'));
+    const storage = { getItem: () => broken, setItem: () => { if (broken === 'full') throw new Error('full'); } };
+    Object.defineProperty(window, 'localStorage', {
+      get: () => { if (broken === 'blocked') throw new Error('blocked'); return storage; },
+    });
+    let basket;
+    run(window, sharing(log, {
+      a: (el, { store }) => { basket = store('basket', { rye: 1 }, show(log, 'a'), { persist: true }); },
+    }));
+    await tick();
+    basket.rye = 2;
+    assert.deepEqual(log, ['a {"rye":1}', 'a {"rye":2}'], broken);
+    assert.deepEqual(errors, [], broken);
+  }
+});
+
+test('a callback may change the store, and the same value again tells nobody', async () => {
+  const { window, log, errors } = page(island('a', 'load'));
+  run(window, sharing(log, {
+    a: (el, { store }) => {
+      store('count', { n: 0 }, (c) => {
+        log.push(c.n);
+        c.n = 1;
+        delete c.nothing;
+      });
+    },
+  }));
+  await tick();
+  assert.deepEqual(log, [0, 1]);
+  assert.deepEqual(errors, []);
+});
+
+test('a saved copy cannot reach the prototype, and another tab clearing storage empties the store', async () => {
+  const { window, log } = page(island('a', 'load'));
+  window.localStorage.setItem('mortise:basket', '{"__proto__":{"admin":true},"rye":1}');
+  let basket;
+  run(window, sharing(log, { a: (el, { store }) => { basket = store('basket', {}, undefined, { persist: true }); } }));
+  await tick();
+  assert.equal(basket.admin, undefined);
+  window.localStorage.clear();
+  window.dispatchEvent(new window.StorageEvent('storage', { key: null }));
+  assert.equal(basket.rye, undefined);
+});
