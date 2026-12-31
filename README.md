@@ -30,6 +30,14 @@ Mortise is a PHP frontend framework built to be used together with a coding agen
 - Routing from file paths, forms with cross-site protection, and 404 and error pages.
 - Errors with a code, file, line and suggested fix.
 
+## Start a site
+
+```bash
+composer create-project mortise/skeleton my-site
+cd my-site
+vendor/bin/mortise dev
+```
+
 ## The component format
 
 ```
@@ -104,10 +112,22 @@ framework/tests/apache/run.sh   # builds a site and serves it with Apache
 framework/bench/run.sh          # speed targets; LIGHTHOUSE=1 adds Lighthouse
 ```
 
+## Releasing
+
+Packagist reads one package per repository, so `bin/release.sh v0.1.0` copies `packages/framework` and `packages/skeleton` to `mortise-framework` and `mortise-skeleton` and tags both.
+
+To try a change on a site before releasing, in that site:
+
+```bash
+composer config repositories.local path /path/to/mortise/packages/framework
+composer require mortise/framework:@dev
+```
+
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
 | `packages/framework` | The compiler, command line, docs for agents and tests |
 | `packages/skeleton` | Starting point for a new site  |
+| `bin` | The release script |
 | `docs/superpowers` | Design and implementation plan |

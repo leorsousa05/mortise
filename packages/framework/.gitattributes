@@ -1,0 +1,7 @@
+# Left out of what Composer downloads.
+/.gitattributes export-ignore
+/bench export-ignore
+/composer.lock export-ignore
+/docker export-ignore
+/phpunit.xml export-ignore
+/tests export-ignore

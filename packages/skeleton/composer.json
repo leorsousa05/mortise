@@ -1,9 +1,10 @@
 {
   "name": "mortise/skeleton",
+  "description": "A new Mortise site",
   "type": "project",
   "license": "MIT",
-  "require": { "mortise/framework": "@dev" },
-  "repositories": [ { "type": "path", "url": "../framework" } ],
+  "homepage": "https://github.com/leorsousa05/mortise",
+  "require": { "php": ">=8.3", "mortise/framework": "^0.1" },
   "scripts": {
     "post-install-cmd": "@php vendor/bin/mortise sync",
     "post-update-cmd": "@php vendor/bin/mortise sync"

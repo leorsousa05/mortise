@@ -1,7 +1,11 @@
 {
   "name": "mortise/framework",
   "description": "Mortise: a PHP frontend framework your coding agent can check",
+  "type": "library",
   "license": "MIT",
+  "keywords": ["framework", "php", "templates", "seo", "static-site", "ai-agents"],
+  "homepage": "https://github.com/leorsousa05/mortise",
+  "support": { "issues": "https://github.com/leorsousa05/mortise/issues", "source": "https://github.com/leorsousa05/mortise" },
   "require": { "php": ">=8.3", "ext-tokenizer": "*" },
   "suggest": { "ext-gd": "For <Image>: the build makes WebP copies" },
   "bin": [ "bin/mortise" ],

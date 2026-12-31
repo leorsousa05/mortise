@@ -1,0 +1,3 @@
+# A new site gets no licence file of ours: it is the site owner's project.
+/.gitattributes export-ignore
+/LICENSE export-ignore
