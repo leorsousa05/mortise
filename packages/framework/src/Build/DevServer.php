@@ -20,7 +20,8 @@ final class DevServer
         'woff2' => 'font/woff2', 'woff' => 'font/woff', 'pdf' => 'application/pdf',
     ];
 
-    private const HIDDEN = '~(^|/)\.(?!well-known/)~';
+    /** Names that are never published: dot files and folders, except .well-known. */
+    public const HIDDEN = '~(^|/)\.(?!well-known/)~';
 
     public function __construct(private readonly string $root, private readonly string $url) {}
 
@@ -34,7 +35,7 @@ final class DevServer
         }
 
         $path = rawurldecode($request->path);
-        if (!str_starts_with($path, '/_mortise/') && ($file = $this->file("{$this->root}/public", $path))) {
+        if (!str_starts_with($path, '/_mortise/') && ($file = self::file("{$this->root}/public", $path))) {
             return $this->send($file);
         }
 
@@ -45,7 +46,7 @@ final class DevServer
 
         if (str_starts_with($path, '/_mortise/')) {
             // Scripts come from this compile, pictures from the cache the build shares.
-            $file = $this->file("$folder/public", $path) ?? $this->file("{$this->root}/.mortise-cache", $path);
+            $file = self::file("$folder/public", $path) ?? self::file("{$this->root}/.mortise-cache", $path);
             if ($file) {
                 return $this->send($file);
             }
@@ -120,7 +121,7 @@ final class DevServer
     }
 
     /** A file inside the folder that may be shown: nothing hidden, and no link out. */
-    private function file(string $folder, string $path): ?string
+    public static function file(string $folder, string $path): ?string
     {
         if (preg_match(self::HIDDEN, $path) || str_contains($path, "\0")) {
             return null;

@@ -59,7 +59,7 @@ final class BasePath
         }, $tag));
     }
 
-    private static function css(string $css, string $base): string
+    public static function css(string $css, string $base): string
     {
         // Strings and comments are skipped. A url() is matched whole, so its closing quote opens nothing.
         $pattern = '~(\burl\(\s*(?:["\']|&quot;|&apos;)?)(/(?![/\\\\])[^"\')]*+["\']?)'

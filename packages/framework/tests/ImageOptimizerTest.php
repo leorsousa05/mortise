@@ -184,7 +184,7 @@ final class ImageOptimizerTest extends TestCase
             $this->optimize();
             $this->fail('accepted');
         } catch (CompileError $e) {
-            $this->assertSame(['E016', 'img/bad.png'], [$e->diagnostic->code, $e->diagnostic->file]);
+            $this->assertSame(['E016', 'public/img/bad.png'], [$e->diagnostic->code, $e->diagnostic->file]);
         }
     }
 

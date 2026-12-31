@@ -29,7 +29,7 @@ final class ImageOptimizer
         foreach (self::files($public) as $url => $path) {
             $type = strtolower(pathinfo($path, PATHINFO_EXTENSION));
             if (in_array($type, self::RASTER, true)) {
-                $images[$url] = self::raster($path, ltrim($url, '/'), $out);
+                $images[$url] = self::raster($path, "public$url", $out);
             } elseif ($type === 'svg' || $type === 'gif') {
                 [$width, $height] = $type === 'svg' ? self::svgSize($path) : (@getimagesize($path) ?: [null, null]);
                 $images[$url] = ['width' => $width, 'height' => $height, 'variants' => []];
@@ -53,7 +53,8 @@ final class ImageOptimizer
         foreach ($all as $file) {
             $url = str_replace('\\', '/', substr($file->getPathname(), strlen(rtrim($public, '/'))));
             // Our own output is not input.
-            if ($file->isFile() && !str_starts_with($url, '/_mortise/')) {
+            // Hidden files are not published, pictures and the copies made of them included.
+            if ($file->isFile() && !str_starts_with($url, '/_mortise/') && !preg_match(DevServer::HIDDEN, ltrim($url, '/'))) {
                 $files[$url] = $file->getPathname();
             }
         }

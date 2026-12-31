@@ -44,6 +44,9 @@ final class Builder
     /** The folder a static site is served from, '' at the root of a domain. */
     private string $base = '';
 
+    /** Tenths of a second to wait for another run of this site to finish. */
+    public int $patience = 600;
+
     /** @param bool $static plain files for a host that runs no PHP */
     public function __construct(private readonly string $root, private readonly bool $static = false)
     {
@@ -84,6 +87,18 @@ final class Builder
      */
     public function answer(string $address, ?array $post = null): array
     {
+        // As the server does: a file in public/ is answered before any page.
+        $name = rawurldecode(explode('?', $address, 2)[0]);
+        if ($post === null && ($file = DevServer::file("{$this->root}/public", $name))) {
+            $body = file_get_contents($file);
+
+            return ['status' => 200, 'location' => null, 'body' => preg_match('//u', $body) ? $body : '(' . strlen($body) . ' bytes, not text)', 'problems' => []];
+        }
+        if (in_array($name, ['/sitemap.xml', '/robots.txt', '/llms.txt'], true)) {
+            $written = new Diagnostic(Code::Build->value, 'dist', 1, ltrim($name, '/') . ' is written by "mortise build", not served before that', 'Run "mortise build" and open the file in dist/public/.');
+
+            return ['status' => null, 'location' => null, 'body' => '', 'problems' => [$written]];
+        }
         $response = $error = null;
         $problems = $this->guard(function () use ($address, $post, &$response, &$error): void {
             $this->inWorkFolder(function (string $work, string $id) use ($address, $post, &$response, &$error): void {
@@ -226,10 +241,14 @@ final class Builder
         // Released when the handle goes out of scope.
         is_dir("{$this->root}/.mortise-cache") || mkdir("{$this->root}/.mortise-cache");
         $lock = fopen("{$this->root}/.mortise-cache/lock", 'c');
-        if (!flock($lock, LOCK_EX | LOCK_NB)) {
-            $this->problem('dist', 1, 'Another build of this site is running');
+        // Agents run commands side by side, so this one waits its turn.
+        for ($waited = 0; !flock($lock, LOCK_EX | LOCK_NB); $waited++) {
+            if ($waited >= $this->patience) {
+                $this->problem('dist', 1, 'Another check, build or render of this site has not finished; stop it and run this again');
 
-            return;
+                return;
+            }
+            usleep(100_000);
         }
 
         $id = bin2hex(random_bytes(5));
@@ -347,6 +366,12 @@ final class Builder
                 return;
             }
             Files::copy($path, "$public/$name");
+            // url(/bg.svg) must find the folder the site is served from, as the addresses in the HTML do.
+            if ($this->base !== '' && str_ends_with(strtolower($name), '.css')) {
+                // One already written with the folder, by hand, is not given it twice.
+                $css = BasePath::css(file_get_contents($path), $this->base);
+                file_put_contents("$public/$name", str_replace("{$this->base}{$this->base}/", "{$this->base}/", $css));
+            }
         }
         foreach ($images as $image) {
             foreach ($image['variants'] as $variant) {
@@ -367,6 +392,10 @@ final class Builder
         copy("$resources/index.php", "$public/index.php");
         file_put_contents("$public/.htaccess", str_replace('{build}', $id, file_get_contents("$resources/htaccess")));
 
+        // data/ is what app/ reads: left behind, a page that works here fails on the host.
+        foreach ($this->publishable('data') as $name => $path) {
+            Files::copy($path, "$private/data/$name");
+        }
         foreach (['app', 'config', 'vendor'] as $folder) {
             // Installed packages can be links to their working folders.
             Files::copy("{$this->root}/$folder", "$private/$folder", $folder === 'vendor');
@@ -422,7 +451,7 @@ final class Builder
     private function publishable(string $folder): array
     {
         $root = "{$this->root}/$folder";
-        $hidden = '~(^|/)\.(?!well-known/)~';
+        $hidden = DevServer::HIDDEN;
         $found = [];
         foreach (Files::all($root) as $name => $path) {
             if (preg_match($hidden, $name)) {

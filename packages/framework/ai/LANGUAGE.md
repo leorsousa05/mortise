@@ -13,6 +13,7 @@ A site is pages, layouts and components in `.mor` files, rendered by PHP. Pages 
 | `client/` | JavaScript that islands share. Plain ES modules, served as written. |
 | `config/site.php` | `<?php return ['url' => 'https://example.com', 'name' => 'Shop', 'language' => 'en', 'image' => '/share.jpg', 'logo' => '/logo.png'];` Only `url` is required; `image` (for shared links) and `logo` are files in `public/`. |
 | `public/` | Served as is: CSS, pictures, fonts. Hidden files are not published. |
+| `data/` | Files `app/` reads; each upload replaces them. Write visitors' data to `storage/`, after `mkdir()`. |
 | `dist/` | Written by `mortise build`. Never edit. |
 
 ## Commands

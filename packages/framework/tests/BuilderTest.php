@@ -202,7 +202,9 @@ final class BuilderTest extends TestCase
         mkdir("{$this->root}/.mortise-cache");
         $lock = fopen("{$this->root}/.mortise-cache/lock", 'c');
         flock($lock, LOCK_EX);
-        $this->assertStringContainsString('running', $this->build()[0]->message ?? '');
+        $builder = new \Mortise\Build\Builder($this->root);
+        $builder->patience = 2;
+        $this->assertStringContainsString('has not finished', $builder->build()[0]->message ?? '');
     }
 
     public function testLinkedFolderInPublicKeepsEveryName(): void

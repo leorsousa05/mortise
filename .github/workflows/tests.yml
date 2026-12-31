@@ -1,0 +1,36 @@
+# The tests, on every change: a tag goes straight to Packagist.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.5']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: gd, pcntl
+      - run: composer install --no-interaction
+        working-directory: packages/framework
+      - run: vendor/bin/phpunit
+        working-directory: packages/framework
+      # The JavaScript tests need Node 22 or later.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund && node --test
+        working-directory: packages/framework/tests/js

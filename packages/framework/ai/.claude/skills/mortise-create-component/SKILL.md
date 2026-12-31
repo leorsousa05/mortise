@@ -5,6 +5,8 @@ description: Use when a piece of markup is repeated on a Mortise site, or a new 
 
 # Create a component
 
+First run `vendor/bin/mortise context`: it shows what the site already has.
+
 1. Read `LANGUAGE.md` if you have not.
 2. Run `vendor/bin/mortise list`. Extend an existing component if one fits.
 3. Run `vendor/bin/mortise make:component Name` (PascalCase; `form/Field` for a folder). The tag is the file name.

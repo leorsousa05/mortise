@@ -5,6 +5,8 @@ description: Use when adding a page or URL to a Mortise site, including pages wi
 
 # Create a page
 
+First run `vendor/bin/mortise context`: it shows what the site already has.
+
 1. Read `LANGUAGE.md` if you have not.
 2. Run `vendor/bin/mortise make:page <path>`, for example `about`, `blog/index` or `blog/[slug]`. The path is the URL.
 3. Write a real title and description in `head()`. Each page needs its own.
