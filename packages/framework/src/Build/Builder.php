@@ -529,7 +529,11 @@ final class Builder
         foreach ($this->files('layouts') as $file => $source) {
             $class = $prefix . 'L_' . count($layouts);
             $this->emit($compiler, $source, $file, $class, false, $private, $public);
-            $layouts[basename($file, '.mor')] = $class;
+            $name = basename($file, '.mor');
+            if (isset($layouts[$name])) {
+                $this->problem($file, 1, "Layout name '$name' is taken", Code::ReservedName);
+            }
+            $layouts[$name] ??= $class;
         }
         foreach ($components as $file => $source) {
             $this->emit($compiler, $source, $file, $map->className(basename($file, '.mor')), false, $private, $public);

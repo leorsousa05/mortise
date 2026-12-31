@@ -105,4 +105,21 @@ final class CleanMeansWorksTest extends SiteTestCase
         $this->write(['components/Bad.mor' => "<div></div>\n<client>\nexport function mount(el { nonsense ((\n</client>\n"]);
         $this->assertSame([['E015', 'components/Bad.mor', 3]], $this->problems());
     }
+
+    public function testASlotInACommentIsNotASlot(): void
+    {
+        $this->write([
+            'components/Box.mor' => '<div><!-- <slot /> --><!--
+                <slot name="head" />
+            --></div>',
+            'pages/p.mor' => self::HEAD . '<Box>lost</Box>',
+        ]);
+        $this->assertSame([['E012', 'pages/p.mor', 4]], $this->problems());
+    }
+
+    public function testTwoLayoutsCannotShareAName(): void
+    {
+        $this->write(['layouts/old/main.mor' => '<!doctype html><html lang="en"><head></head><body><slot /></body></html>']);
+        $this->assertSame([['E005', 'layouts/old/main.mor', 1]], $this->problems());
+    }
 }
