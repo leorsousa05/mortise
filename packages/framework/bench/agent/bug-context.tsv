@@ -1,0 +1,16 @@
+# Planted-bug tasks with mortise context, 3 rounds, 2026-12-31.
+round1	bug-menu	pass	turns=10 tokens=134319 usd=0.11 s=20 check_errors=0 failed_tools=3 stop=success
+round1	bug-shop	pass	turns=13 tokens=190084 usd=0.13 s=27 check_errors=0 failed_tools=3 stop=success
+round1	bug-layout	pass	turns=5 tokens=93416 usd=0.09 s=15 check_errors=0 failed_tools=2 stop=success
+round1	bug-blog	pass	turns=12 tokens=134172 usd=0.12 s=23 check_errors=0 failed_tools=3 stop=success
+round1	bug-style	pass	turns=18 tokens=139228 usd=0.13 s=26 check_errors=0 failed_tools=3 stop=success
+round2	bug-menu	pass	turns=10 tokens=158939 usd=0.12 s=22 check_errors=0 failed_tools=3 stop=success
+round2	bug-shop	pass	turns=24 tokens=179892 usd=0.15 s=29 check_errors=0 failed_tools=1 stop=success
+round2	bug-layout	pass	turns=13 tokens=192947 usd=0.13 s=26 check_errors=0 failed_tools=1 stop=success
+round2	bug-blog	pass	turns=11 tokens=122565 usd=0.12 s=23 check_errors=0 failed_tools=2 stop=success
+round2	bug-style	pass	turns=13 tokens=121775 usd=0.12 s=26 check_errors=0 failed_tools=2 stop=success
+round3	bug-menu	pass	turns=9 tokens=117846 usd=0.11 s=19 check_errors=0 failed_tools=1 stop=success
+round3	bug-shop	pass	turns=13 tokens=172128 usd=0.13 s=27 check_errors=0 failed_tools=2 stop=success
+round3	bug-layout	pass	turns=11 tokens=189242 usd=0.12 s=25 check_errors=0 failed_tools=2 stop=success
+round3	bug-blog	pass	turns=11 tokens=142593 usd=0.12 s=21 check_errors=0 failed_tools=1 stop=success
+round3	bug-style	pass	turns=9 tokens=119257 usd=0.11 s=23 check_errors=0 failed_tools=2 stop=success

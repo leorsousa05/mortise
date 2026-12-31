@@ -57,12 +57,15 @@ const tests = {
     for (const [, href] of page.body.matchAll(/<link[^>]+href="(\/[^"]+\.css)"/g)) css += '\n' + (await get(href)).body;
     css = css.replace(/\/\*[\s\S]*?\*\//g, '');
     ok(!/(^|[;{}])\s*\/\//.test(css), 'a // comment is still in the CSS');
-    // "body", or body with a class the page's <body> really has.
+    // Any selector that means the page's <body>: "body", "body.a", or a class it really has.
     const tag = page.body.match(/<body[^>]*>/)?.[0] ?? '';
-    const rules = [...css.matchAll(/(?:^|[}\s,;])body((?:\.[\w-]+|\[data-s-\w+\])*)\s*\{([^}]*)\}/g)];
-    ok(rules.some(([, extra, rule]) => /#102030/i.test(rule)
-      && [...extra.matchAll(/\.([\w-]+)/g)].every(([, name]) => new RegExp(`class="[^"]*\\b${name}\\b`).test(tag))
-      && [...extra.matchAll(/data-s-\w+/g)].every(([mark]) => tag.includes(mark))), 'no background on body');
+    const onBody = (selector) => {
+      const m = selector.trim().match(/^(body|html)?((?:\.[\w-]+|\[data-s-\w+\])*)$/);
+      return Boolean(m && (m[1] || m[2].includes('.')))
+        && [...m[2].matchAll(/\.([\w-]+)/g)].every(([, name]) => new RegExp(`class="[^"]*\\b${name}\\b`).test(tag))
+        && [...m[2].matchAll(/data-s-\w+/g)].every(([mark]) => (m[1] === 'html' ? page.body : tag).includes(mark));
+    };
+    ok([...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(([, selectors, rule]) => /#102030/i.test(rule) && selectors.split(/[,;]/).some(onBody)), 'no background on body');
     ok(/h1[^{}]*\{[^}]*#c0392b/i.test(css), 'the heading is not red');
     ok(/\.note[^{}]*\{[^}]*#2980b9/i.test(css), 'the note is not blue');
   },

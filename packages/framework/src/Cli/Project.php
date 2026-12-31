@@ -2,9 +2,12 @@
 namespace Mortise\Cli;
 
 use Mortise\Build\Files;
+use Mortise\Code;
 use Mortise\CompileError;
+use Mortise\Compiler\BlockSplitter;
 use Mortise\Compiler\ComponentMap;
 use Mortise\Compiler\ServerBlock;
+use Mortise\Diagnostic;
 use Mortise\Http\Router;
 
 /** The commands that read or add files in a project. */
@@ -31,6 +34,204 @@ final class Project
             'slots' => array_values(array_unique($component['slots'])),
             'island' => $component['island'],
         ], $map->all());
+    }
+
+    /**
+     * What the site has, so that an agent need not open every file. Only config/site.php is run,
+     * so it works on a site that does not compile; what cannot be read is listed in "problems".
+     * @return array{site: array, pages: list<array>, layouts: list<array>, components: list<array>, app: list<array>, client: list<array>, public: list<string>, problems: list<\Mortise\Diagnostic>}
+     */
+    public function context(): array
+    {
+        $context = ['site' => [], 'pages' => [], 'layouts' => [], 'components' => [], 'app' => [], 'client' => [], 'public' => [], 'problems' => []];
+        $problem = static function (string $file, int $line, string $message, Code $code = Code::Build) use (&$context): void {
+            $context['problems'][] = new Diagnostic($code->value, $file, $line, $message, $code->fix());
+        };
+        $contents = function (string $file) use ($problem): ?string {
+            $source = @file_get_contents("{$this->root}/$file");
+            if ($source === false) {
+                $problem($file, 1, "$file cannot be read");
+
+                return null;
+            }
+
+            return $source;
+        };
+        $read = function (string $file, \Closure $use) use (&$context, $contents): void {
+            if (($source = $contents($file)) === null) {
+                return;
+            }
+            try {
+                $use($source);
+            } catch (CompileError $e) {
+                array_push($context['problems'], ...$e->diagnostics);
+            }
+        };
+        $props = static fn (array $declarations) => array_values(array_map(
+            static fn ($p) => "{$p->type} \${$p->name}" . ($p->default === null ? '' : " = {$p->default}"),
+            $declarations,
+        ));
+
+        // What the config prints is not part of the answer.
+        $level = ob_get_level();
+        ob_start();
+        try {
+            $config = is_file("{$this->root}/config/site.php") ? require "{$this->root}/config/site.php" : [];
+            // Only what the framework reads: a project may keep other things there.
+            $context['site'] = array_intersect_key(is_array($config) ? $config : [], array_flip(['url', 'name', 'language', 'image', 'logo']));
+        } catch (\Throwable $e) {
+            $problem('config/site.php', $e->getLine(), $e->getMessage());
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+        }
+
+        $router = new Router();
+        foreach ($this->sources('pages', '.mor') as $file) {
+            $read($file, function (string $source) use ($file, &$context, $props, $router, $problem): void {
+                $blocks = BlockSplitter::split($source, $file);
+                $server = ServerBlock::parse($blocks->server ?? '', $blocks->serverLine ?: 1, $file);
+                if ($file !== 'pages/404.mor') {
+                    try {
+                        $router->add(Router::pattern(substr($file, strlen('pages/'))), $file);
+                    } catch (\InvalidArgumentException $e) {
+                        $problem($file, 1, $e->getMessage());
+                    }
+                }
+                $context['pages'][] = [
+                    'url' => $file === 'pages/404.mor' ? null : Router::pattern(substr($file, strlen('pages/'))),
+                    'file' => $file,
+                    'layout' => $server->layout ?? 'main',
+                    'props' => $props($server->props),
+                ] + array_filter([
+                    'dynamic' => $server->dynamic,
+                    'form' => (bool) array_filter($server->methods, static fn ($m) => strtolower($m->name) === 'submit'),
+                ]);
+            });
+        }
+        foreach (['layouts', 'components'] as $folder) {
+            // One map for the folder, so that a name taken twice is noticed.
+            $map = new ComponentMap();
+            foreach ($this->sources($folder, '.mor') as $file) {
+                $read($file, function (string $source) use ($folder, $file, &$context, $props, $map): void {
+                    // A layout is not a tag, so its name has no rules to keep.
+                    $names = $folder === 'layouts' ? new ComponentMap() : $map;
+                    $names->add($folder === 'layouts' ? 'Layout' : basename($file, '.mor'), $file, $source);
+                    $all = $names->all();
+                    $found = end($all);
+                    $context[$folder][] = [
+                        'name' => basename($file, '.mor'),
+                        'file' => $file,
+                        'props' => $props($found['props']),
+                        'slots' => array_values(array_unique($found['slots'])),
+                    ] + array_filter(['island' => $found['island']]);
+                });
+            }
+        }
+        foreach ($this->sources('app', '.php') as $file) {
+            if (($code = $contents($file)) === null) {
+                continue;
+            }
+            // Without valid PHP there is no telling a signature from a body.
+            try {
+                \PhpToken::tokenize($code, TOKEN_PARSE);
+            } catch (\ParseError $e) {
+                $problem($file, $e->getLine(), $e->getMessage());
+                continue;
+            }
+            $context['app'][] = ['file' => $file, 'declares' => self::declared($code)];
+        }
+        foreach ($this->sources('client', '.js') as $file) {
+            if (($code = $contents($file)) !== null) {
+                $context['client'][] = ['file' => $file, 'exports' => self::exported($code)];
+            }
+        }
+        $public = array_values(array_filter(
+            array_keys(Files::all("{$this->root}/public")),
+            static fn (string $name) => !preg_match('~(^|/)\.(?!well-known/)~', $name),
+        ));
+        // A folder of photographs would be most of the answer.
+        $context['public'] = count($public) > 200 ? [...array_slice($public, 0, 200), 'and ' . (count($public) - 200) . ' more'] : $public;
+
+        return $context;
+    }
+
+    /** @return list<string> paths from the root */
+    private function sources(string $folder, string $extension): array
+    {
+        $names = array_filter(array_keys(Files::all("{$this->root}/$folder")), static fn (string $name) => str_ends_with($name, $extension));
+
+        return array_values(array_map(static fn (string $name) => "$folder/$name", $names));
+    }
+
+    /** @return list<string> the namespace, classes and callable functions of a PHP file, as written, without bodies */
+    private static function declared(string $code): array
+    {
+        $all = \PhpToken::tokenize($code);
+        // Significant tokens, each at its place among all of them.
+        $tokens = array_filter($all, static fn (\PhpToken $t) => !$t->isIgnorable());
+        $at = array_keys($tokens);
+        $tokens = array_values($tokens);
+        $modifiers = [T_FINAL, T_ABSTRACT, T_READONLY, T_PUBLIC, T_PROTECTED, T_PRIVATE, T_STATIC];
+        $found = [];
+        for ($i = 0, $count = count($tokens); $i < $count; $i++) {
+            $token = $tokens[$i];
+            $previous = $tokens[$i - 1] ?? null;
+            // What an anonymous class holds cannot be called by anyone else.
+            if ($token->is(T_CLASS) && $previous?->is([T_NEW, T_READONLY]) && ($previous->is(T_NEW) || $tokens[$i - 2]->is(T_NEW))) {
+                for ($depth = 0; ++$i < $count;) {
+                    $depth += $tokens[$i]->text === '{' || $tokens[$i]->is([T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES]) ? 1 : ($tokens[$i]->text === '}' ? -1 : 0);
+                    if ($depth === 0 && $tokens[$i]->text === '}') {
+                        break;
+                    }
+                }
+                continue;
+            }
+            $name = $tokens[$i + 1] ?? null;
+            $name = $name?->text === '&' ? $tokens[$i + 2] ?? null : $name;
+            // "::class", "use function" and closures declare nothing. A method may be named like a keyword.
+            if (!$token->is([T_NAMESPACE, T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM, T_FUNCTION])
+                || $previous?->is([T_USE, T_DOUBLE_COLON]) || !preg_match('/^[A-Za-z_\x80-\xff][\w\x80-\xff\\\\]*$/', $name?->text ?? '')) {
+                continue;
+            }
+            for ($from = $i; $from > 0 && $tokens[$from - 1]->is($modifiers); $from--) {
+            }
+            if (array_filter(array_slice($tokens, $from, $i - $from), static fn (\PhpToken $t) => $t->is([T_PROTECTED, T_PRIVATE]))) {
+                continue;
+            }
+            for ($to = $i, $depth = 0; $to < $count - 1; $to++) {
+                $depth += ['(' => 1, ')' => -1][$tokens[$to]->text] ?? 0;
+                if ($depth === 0 && in_array($tokens[$to]->text, ['{', ';'], true)) {
+                    break;
+                }
+            }
+            $text = '';
+            for ($j = $at[$from]; $j < $at[$to]; $j++) {
+                $text .= $all[$j]->is([T_COMMENT, T_DOC_COMMENT]) ? '' : $all[$j]->text;
+            }
+            $found[] = trim(preg_replace('/\s+/', ' ', $text));
+        }
+
+        return $found;
+    }
+
+    /** @return list<string> the names a module exports, "default" included */
+    private static function exported(string $code): array
+    {
+        // shortcut: comments by pattern, not by parsing; "/*" inside a string would hide what follows.
+        $code = preg_replace('~/\*.*?\*/|^\s*//[^\n]*~ms', '', $code) ?? $code;
+        preg_match_all('/^\s*export\s+(?:(default)\b|(?:async\s+)?(?:function\b\s*\*?|const\b|let\b|var\b|class\b)\s*([\w$]+)|\{([^}]*)\})/m', $code, $matches, PREG_SET_ORDER);
+        $names = [];
+        foreach ($matches as $m) {
+            foreach (isset($m[3]) ? explode(',', $m[3]) : [$m[2] ?? $m[1]] as $name) {
+                // "a as b" is known outside as b.
+                $words = preg_split('/\s+/', trim($name));
+                $names[] = end($words);
+            }
+        }
+
+        return array_values(array_unique(array_filter($names)));
     }
 
     /** @return string the file written */

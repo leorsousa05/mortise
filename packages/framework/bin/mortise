@@ -11,6 +11,7 @@ Usage: mortise <command>
   check [--json] [--static]  compile and render every page, and report problems
   build [--json] [--static]  write dist/; --static: plain files, no PHP on the host
   render /path [--post name=value]... [--json]  what that address answers; --post sends the form
+  context                 pages, components, app/ classes and files, as one line of JSON
   list [--json]           components and their props
   make:page <path>        for example about, blog/index or blog/[slug]
   make:component <Name>   for example Card or form/Input
@@ -78,6 +79,27 @@ try {
         case 'make:page':
         case 'make:component':
             echo 'Wrote ', $command === 'make:page' ? $project->makePage($arguments[0] ?? '') : $project->makeComponent($arguments[0] ?? ''), "\n";
+            exit(0);
+        case 'context':
+            // exit or a fatal error in config/site.php: still one line of JSON, and nothing it printed.
+            $answered = false;
+            ob_start(static fn () => '');
+            register_shutdown_function(static function () use (&$answered): void {
+                if ($answered) {
+                    return;
+                }
+                while (ob_get_level()) {
+                    ob_end_clean();
+                }
+                $code = Mortise\Code::Build;
+                echo json_encode(['problems' => [new Mortise\Diagnostic($code->value, 'config/site.php', error_get_last()['line'] ?? 1,
+                    error_get_last()['message'] ?? 'Stopped by exit or die', $code->fix())]], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
+                exit(1);
+            });
+            $context = $project->context();
+            $answered = true;
+            ob_end_clean();
+            echo json_encode($context, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR), "\n";
             exit(0);
         case 'list':
             $components = $project->components();
