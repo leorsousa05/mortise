@@ -1,0 +1,1 @@
+This site is broken. /shop lists the breads with prices and their total, and takes an order: an empty name shows a message saying to enter it; a good order is saved and leads to /thanks. Find and fix every mistake, keeping what the pages do. `vendor/bin/mortise check` must report no errors.

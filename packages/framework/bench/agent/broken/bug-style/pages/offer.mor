@@ -1,0 +1,11 @@
+<server>
+  function head(Head $head): void { $head->title('Offer'); $head->description('What is on offer this week.'); }
+</server>
+<h1>This week</h1>
+<p class="note">Two loaves for one.</p>
+<style scoped>
+body { background: #102030; }
+h1 { color: #c0392b; }
+// the note under the title
+.note { color: #2980b9; }
+</style>

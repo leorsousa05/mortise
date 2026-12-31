@@ -1,0 +1,5 @@
+<server>
+  function layoutProps(): array { return ['secton' => 'Visit']; }
+  function head(Head $head): void { $head->title('Hours'); $head->description('When the shop is open.'); }
+</server>
+<p>Open 7 to 18.</p>

@@ -1,0 +1,12 @@
+<server>
+  state string $title = 'Our menu';
+  state int $count = 3;
+  state array $items = [['name' => 'Sourdough', 'price' => 6], ['name' => 'Rye', 'price' => 5], ['name' => 'Focaccia', 'price' => 4]];
+  function head(Head $head): void { $head->title('Menu'); $head->description('The breads we bake and what they cost.'); }
+</server>
+<h1>{$titel}</h1>
+{#each $items as $item}
+  <Crad name={$itme['name']} price={$item['price']} />
+{/each}
+<Card title="Gift box" price={20} />
+<p>{$cont} breads</p>

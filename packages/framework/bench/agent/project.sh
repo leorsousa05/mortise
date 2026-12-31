@@ -1,7 +1,8 @@
 #!/bin/sh
 # A fresh starter site in $1, with the framework installed the way Composer would lay it out.
 set -e
-framework=$(cd "$(dirname "$0")/../.." && pwd)
+# FRAMEWORK: another copy of packages/framework to build on, with skeleton/ beside it, such as an older tag.
+framework=${FRAMEWORK:-$(cd "$(dirname "$0")/../.." && pwd)}
 mkdir -p "$1/vendor/bin" "$1/vendor/mortise/framework/vendor" "$1/storage"
 cp -r "$framework/../skeleton/." "$1"
 cp -r "$framework/src" "$framework/bin" "$framework/resources" "$framework/ai" "$1/vendor/mortise/framework/"
@@ -17,4 +18,7 @@ PHP
 echo '<?php require __DIR__ . "/../../../autoload.php";' > "$1/vendor/mortise/framework/vendor/autoload.php"
 printf '#!/bin/sh\nexec php "$(dirname "$0")/../mortise/framework/bin/mortise" "$@"\n' > "$1/vendor/bin/mortise"
 chmod +x "$1/vendor/bin/mortise"
+# A task that starts from a broken site.
+broken=$(cd "$(dirname "$0")" && pwd)/broken/${2:-none}
+[ ! -d "$broken" ] || cp -r "$broken/." "$1"
 cd "$1" && vendor/bin/mortise sync >/dev/null

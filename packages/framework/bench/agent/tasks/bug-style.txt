@@ -1,0 +1,1 @@
+This site is broken. /offer must have a dark blue page background (#102030), a red heading (#c0392b) and a blue note (#2980b9). Find and fix every mistake, keeping what the pages do. `vendor/bin/mortise check` must report no errors.

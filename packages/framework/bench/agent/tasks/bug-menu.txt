@@ -1,0 +1,1 @@
+This site is broken. /menu has the heading Our menu, one card each for Sourdough, Rye and Focaccia and one for a Gift box (20 EUR), with prices, and says 3 breads. /about says open since 1998 and shows the picture of the oven. Find and fix every mistake, keeping what the pages do. `vendor/bin/mortise check` must report no errors.

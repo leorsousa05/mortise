@@ -1,0 +1,1 @@
+This site is broken. The header of /hours says Visit and the header of /team says People. /contact shows the phone number. Find and fix every mistake, keeping what the pages do. `vendor/bin/mortise check` must report no errors.

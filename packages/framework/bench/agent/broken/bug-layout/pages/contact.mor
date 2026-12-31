@@ -1,0 +1,8 @@
+<server>
+  state string $phone = '';
+
+  function laod(): void { $this->phone = '555-0101'; }
+
+  function head(Head $head): void { $head->title('Contact'); $head->description('How to reach the shop.'); }
+</server>
+<p>Call {$phone}</p>

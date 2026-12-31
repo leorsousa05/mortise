@@ -1,0 +1,17 @@
+<server>
+  dynamic;
+  prop string $slug;
+  state array $post = [];
+
+  static function sample(): array { return ['slug' => 'new-oven']; }
+
+  function load(): void { $this->post = \Posts::find($this->slug); }
+
+  function head(Head $head): void
+  {
+      $head->title($this->post['title']);
+      $head->description("{$this->post['title']}, a post by {$this->post['author']}.");
+      $head->article(author: $this->post['author'], published: $this->post['date']);
+  }
+</server>
+<h1>{$post['title']}</h1>

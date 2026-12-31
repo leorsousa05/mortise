@@ -18,6 +18,54 @@ const items = (html) => [...html.matchAll(/<li(?:\s[^>]*)?>([\s\S]*?)<\/li>/g)].
 const mortise = (...args) => execFileSync('vendor/bin/mortise', args, { cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 const tests = {
+  async 'bug-menu'() {
+    const menu = await get('/menu');
+    ok(menu.status === 200, `/menu is ${menu.status}`);
+    for (const text of ['Our menu', 'Sourdough', 'Rye', 'Focaccia', 'Gift box', '6 EUR', '20 EUR', '3 breads']) ok(menu.body.includes(text), `no ${text}`);
+    const about = await get('/about');
+    ok(about.body.includes('Open since 1998'), 'no year');
+    ok(/<img[^>]+oven[^>]+alt=|<img[^>]+alt=[^>]+oven/.test(about.body), 'no picture with alt');
+  },
+  async 'bug-shop'() {
+    const page = await get('/shop');
+    for (const text of ['Rye: 5 EUR', 'Baguette: 3 EUR', 'Total 8 EUR']) ok(page.body.includes(text), `no ${text}`);
+    ok((await (await post('/shop', { name: '' })).text()).includes('Enter your name.'), 'no message for an empty name');
+    const good = await post('/shop', { name: 'Good Person' });
+    ok([302, 303].includes(good.status) && good.headers.get('location').endsWith('/thanks'), `an order answers ${good.status}`);
+    ok(readFileSync(join(project, 'storage/orders.txt'), 'utf8').includes('Good Person'), 'the order was not saved');
+  },
+  async 'bug-layout'() {
+    for (const [path, text] of [['/hours', 'Visit'], ['/team', 'People'], ['/contact', '555-0101']]) {
+      const page = await get(path);
+      ok(page.status === 200 && page.body.includes(text), `${path}: ${page.status}, no ${text}`);
+    }
+  },
+  async 'bug-blog'() {
+    const list = await get('/blog');
+    for (const [slug, title] of [['new-oven', 'New oven'], ['holiday-hours', 'Holiday hours']]) {
+      ok(list.body.includes(`href="/blog/${slug}"`) && list.body.includes(title), `/blog does not list ${slug}`);
+      const page = await get(`/blog/${slug}`);
+      ok(page.status === 200 && /"@type":\s*"(Article|BlogPosting)"/.test(page.body), `${slug}: ${page.status} or no article data`);
+    }
+    ok((await get('/blog/holiday-hours')).body.includes('2026-03-15'), 'no date');
+    ok((await get('/blog/nope')).status === 404, 'an unknown slug is found');
+  },
+  async 'bug-style'() {
+    const page = await get('/offer');
+    ok(page.status === 200, `/offer is ${page.status}`);
+    let css = [...page.body.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n');
+    for (const [, href] of page.body.matchAll(/<link[^>]+href="(\/[^"]+\.css)"/g)) css += '\n' + (await get(href)).body;
+    css = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    ok(!/(^|[;{}])\s*\/\//.test(css), 'a // comment is still in the CSS');
+    // "body", or body with a class the page's <body> really has.
+    const tag = page.body.match(/<body[^>]*>/)?.[0] ?? '';
+    const rules = [...css.matchAll(/(?:^|[}\s,;])body((?:\.[\w-]+|\[data-s-\w+\])*)\s*\{([^}]*)\}/g)];
+    ok(rules.some(([, extra, rule]) => /#102030/i.test(rule)
+      && [...extra.matchAll(/\.([\w-]+)/g)].every(([, name]) => new RegExp(`class="[^"]*\\b${name}\\b`).test(tag))
+      && [...extra.matchAll(/data-s-\w+/g)].every(([mark]) => tag.includes(mark))), 'no background on body');
+    ok(/h1[^{}]*\{[^}]*#c0392b/i.test(css), 'the heading is not red');
+    ok(/\.note[^{}]*\{[^}]*#2980b9/i.test(css), 'the note is not blue');
+  },
   async team() {
     const page = await get('/team');
     ok(page.status === 200, `/team is ${page.status}`);

@@ -12,7 +12,7 @@ mkdir -p "$out"; out=$(cd "$out" && pwd)
 # Task folders are written over, so never inside the repository.
 case "$out/" in "$(cd "$here/../../../.." && pwd)"/*) echo "Use a folder outside the repository" >&2; exit 2 ;; esac
 for task in "$@"; do
-    "$here/project.sh" "$out/$task"
+    "$here/project.sh" "$out/$task" "$task"
     # Project settings only: nothing of the person running this reaches the agent.
     (cd "$out/$task" && timeout 900 claude -p "$(cat "$here/tasks/$task.txt")" --model "${MODEL:-sonnet}" \
         --setting-sources project --strict-mcp-config --no-session-persistence --max-budget-usd 1 \

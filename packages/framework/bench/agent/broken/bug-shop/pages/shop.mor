@@ -1,0 +1,33 @@
+<server>
+  dynamic;
+  state array $items = [];
+  state int $total = 0;
+
+  function load(): void
+  {
+      $this->items = \Prices::al();
+      $this->total = \Prices::total();
+  }
+
+  function submit(Request $request): void
+  {
+      $name = trim($request->input('name'));
+      if ($name === '') {
+          invalid(['name' => 'Enter your name.']);
+      }
+      \Orders::save($name);
+  }
+
+  function head(Head $head): void { $head->title('Shop'); $head->description('Order our bread and collect it in the shop.'); }
+</server>
+<ul>
+{#each $items as $item}
+  <li>{$item['name']}: {$item['price']} EUR</li>
+{/each}
+</ul>
+<p>Total {$total} EUR</p>
+<form method="post">
+  <input name="name" aria-label="Your name" value={$old['name'] ?? ''}>
+  {#if isset($errors['nam'])}<p role="alert">{$errors['nam']}</p>{/if}
+  <button>Order</button>
+</form>

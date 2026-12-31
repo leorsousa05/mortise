@@ -1,0 +1,1 @@
+This site is broken. /blog lists the posts with links, /blog/<slug> shows one and carries article structured data (holiday-hours is dated 2026-03-15), and an unknown slug is not found. Find and fix every mistake, keeping what the pages do. `vendor/bin/mortise check` must report no errors.

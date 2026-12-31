@@ -1,0 +1,16 @@
+# Planted-bug tasks, v0.3.0, same model, 3 rounds, 2026-12-31.
+round1	bug-menu	pass	turns=11 tokens=164691 usd=0.12 s=22 check_errors=0 failed_tools=3 stop=success
+round1	bug-shop	pass	turns=16 tokens=222142 usd=0.14 s=31 check_errors=0 failed_tools=4 stop=success
+round1	bug-layout	pass	turns=16 tokens=179001 usd=0.13 s=26 check_errors=0 failed_tools=4 stop=success
+round1	bug-blog	pass	turns=12 tokens=147178 usd=0.12 s=23 check_errors=0 failed_tools=2 stop=success
+round1	bug-style	pass	turns=8 tokens=119378 usd=0.11 s=22 check_errors=0 failed_tools=2 stop=success
+round2	bug-menu	pass	turns=19 tokens=139256 usd=0.12 s=24 check_errors=0 failed_tools=3 stop=success
+round2	bug-shop	pass	turns=14 tokens=189546 usd=0.14 s=29 check_errors=0 failed_tools=3 stop=success
+round2	bug-layout	pass	turns=11 tokens=176807 usd=0.11 s=22 check_errors=0 failed_tools=3 stop=success
+round2	bug-blog	pass	turns=11 tokens=122646 usd=0.12 s=23 check_errors=0 failed_tools=2 stop=success
+round2	bug-style	pass	turns=18 tokens=245164 usd=0.17 s=38 check_errors=0 failed_tools=4 stop=success
+round3	bug-menu	pass	turns=10 tokens=132846 usd=0.11 s=20 check_errors=0 failed_tools=2 stop=success
+round3	bug-shop	pass	turns=15 tokens=149619 usd=0.13 s=26 check_errors=0 failed_tools=1 stop=success
+round3	bug-layout	pass	turns=7 tokens=106645 usd=0.10 s=16 check_errors=0 failed_tools=2 stop=success
+round3	bug-blog	pass	turns=10 tokens=144429 usd=0.12 s=21 check_errors=0 failed_tools=2 stop=success
+round3	bug-style	pass	turns=12 tokens=123469 usd=0.13 s=28 check_errors=0 failed_tools=2 stop=success
