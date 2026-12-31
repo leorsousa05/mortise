@@ -70,6 +70,16 @@ final class DevServerTest extends SiteTestCase
         $this->assertSame(303, (new DevServer($this->root, 'http://127.0.0.1:8000'))->handle($post)->status);
     }
 
+    public function testAnAddressPathsDoesNotListIsNotFound(): void
+    {
+        $this->write([
+            'app/Posts.php' => '<?php final class DevPosts {}',
+            'pages/blog/[slug].mor' => "<server>\nprop string \$slug;\nstatic function paths(): array { return [['slug' => 'a']]; }\nfunction head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n</server>\n<p>{\$slug}</p>",
+        ]);
+        $this->assertSame(200, $this->get('/blog/a')->status);
+        $this->assertSame(404, $this->get('/blog/nope')->status);
+    }
+
     public function testAnswersOnlyToItsOwnAddress(): void
     {
         $this->write(['public/app.css' => 'body{}']);

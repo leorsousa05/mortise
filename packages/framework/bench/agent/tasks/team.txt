@@ -1,0 +1,1 @@
+Add a page at /team listing three people: Ana Costa (Baker), Rui Lima (Pastry chef), Marta Reis (Front of house). Show each person with the same reusable card. Link to the page from the home page.

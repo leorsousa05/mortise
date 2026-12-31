@@ -76,6 +76,10 @@ final class Compiler
             throw CompileError::at(Code::ServerSyntax, $file, $blocks->serverLine, 'Only a page can say dynamic; or layout');
         }
         $nodes = MarkupParser::parse($blocks->markup, $file);
+        if (str_starts_with($file, 'layouts/') && !self::hasSlot($nodes)) {
+            throw CompileError::at(Code::NoSlot, $file, 1, 'This layout has no <slot />, so every page using it comes out empty');
+        }
+        self::unused($server, $source, $file, $isPage, $blocks->client !== null);
         // The blank lines left where the blocks were are not output, and would shift every later line.
         if (($nodes[0] ?? null) instanceof Node\Text) {
             $nodes[0] = new Node\Text(ltrim($nodes[0]->text));
@@ -119,6 +123,44 @@ final class Compiler
         $code .= Emitter::body($nodes, $file, $this->map, $variables, substr_count($code, "\n") + 1, $mark, $root);
 
         return $code . '} ' . $this->constructor($server) . '}';
+    }
+
+    private static function hasSlot(array $nodes): bool
+    {
+        foreach ($nodes as $node) {
+            $inside = match (true) {
+                $node instanceof Node\Element => $node->tag === 'slot' && !in_array('name', array_column($node->attributes, 'name'), true)
+                    ? null : $node->children,
+                $node instanceof Node\IfBlock => array_merge(...array_column($node->branches, 1)),
+                $node instanceof Node\EachBlock => $node->children,
+                default => [],
+            };
+            if ($inside === null || self::hasSlot($inside)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** A misspelled hook is never called, and PHP has nothing to say about it. */
+    private static function unused(ServerBlock $server, string $source, string $file, bool $isPage, bool $isIsland): void
+    {
+        $hooks = ['load', 'head', ...($isPage ? ['submit', 'paths', 'sample', 'layoutprops'] : []), ...($isIsland ? ['clientdata'] : [])];
+        // A method can be called by a name built at run time: then nothing can be said.
+        if (preg_match('/->\s*\{|\bcall_user_func|\bmethod_exists/', $source)) {
+            return;
+        }
+        foreach ($server->methods as $method) {
+            // Its own declaration is one mention; anything that calls it, by any means, is another.
+            if (in_array(strtolower($method->name), $hooks, true)
+                || preg_match_all('/\b' . preg_quote($method->name, '/') . '\b/iu', $source) > 1) {
+                continue;
+            }
+            $close = array_values(array_filter($hooks, static fn (string $hook) => levenshtein(strtolower($method->name), $hook) <= 3));
+            throw CompileError::at(Code::UnusedFunction, $file, $method->line, "Nothing calls {$method->name}()"
+                . ($close ? ", and it is not a hook here: did you mean {$close[0]}()?" : ', and it is not a hook here'));
+        }
     }
 
     /** Defaults are assigned here, not on the property, so any expression works. */

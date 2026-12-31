@@ -1,0 +1,1 @@
+Add a contact form at /contact with fields named name, email and message. Refuse an empty name, a bad email or an empty message, showing the form again with what was typed. For a good message append it to storage/messages.txt and send the visitor to /thanks.

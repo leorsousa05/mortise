@@ -178,7 +178,13 @@ final class Builder
             foreach ($this->sources as $class => $file) {
                 $compiled["$work/private/compiled/$class.php"] = $file;
             }
+            \Mortise\Http\App::classes("{$this->root}/app");
             $this->problems = Checks::missingFunctions($compiled);
+            foreach ($this->shared() as $file => $code) {
+                if ($wrong = Checks::javascript($code)) {
+                    $this->problem($file, $wrong[0], $wrong[1], Code::BadClient);
+                }
+            }
         }
         if ($this->problems) {
             return;
@@ -485,6 +491,12 @@ final class Builder
 
             if ($island = Compiler::island($source, $file)) {
                 file_put_contents($public . $island['url'], $island['code']);
+                if ($this->checking && ($wrong = Checks::javascript($island['code']))) {
+                    $blocks = BlockSplitter::split($source, $file);
+                    // The module is the block without the blank lines it starts with.
+                    $skipped = substr_count($blocks->client, "\n") - substr_count(ltrim($blocks->client), "\n");
+                    $this->problem($file, $blocks->clientLine + $skipped + $wrong[0] - 1, $wrong[1], Code::BadClient);
+                }
             }
         });
     }
@@ -661,7 +673,7 @@ final class Builder
     }
 
     /** @return list<string> */
-    private function urls(string $pattern, mixed $entries, string $from): array
+    public function urls(string $pattern, mixed $entries, string $from): array
     {
         if ($entries === null) {
             throw new \LogicException('A static page with a [parameter] needs `static function paths(): array`, or `dynamic;`');

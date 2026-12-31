@@ -1,0 +1,16 @@
+# After clean-means-works checks and dev 404, same model and tasks, 3 rounds, 2026-12-31.
+round1	team	pass	turns=16 tokens=175776 usd=0.12 s=19 check_errors=0 failed_tools=1 stop=success
+round1	contact	pass	turns=25 tokens=372057 usd=0.24 s=50 check_errors=0 failed_tools=6 stop=success
+round1	filter	pass	turns=21 tokens=254266 usd=0.16 s=38 check_errors=0 failed_tools=5 stop=success
+round1	blog	pass	turns=19 tokens=271998 usd=0.19 s=35 check_errors=0 failed_tools=5 stop=success
+round1	search	pass	turns=14 tokens=174525 usd=0.13 s=23 check_errors=0 failed_tools=3 stop=success
+round2	team	pass	turns=16 tokens=148710 usd=0.12 s=18 check_errors=0 failed_tools=1 stop=success
+round2	contact	pass	turns=29 tokens=446940 usd=0.26 s=61 check_errors=0 failed_tools=8 stop=success
+round2	filter	pass	turns=20 tokens=206550 usd=0.15 s=30 check_errors=0 failed_tools=6 stop=success
+round2	blog	pass	turns=22 tokens=238802 usd=0.17 s=33 check_errors=0 failed_tools=5 stop=success
+round2	search	pass	turns=16 tokens=233357 usd=0.13 s=26 check_errors=0 failed_tools=5 stop=success
+round3	team	pass	turns=13 tokens=126925 usd=0.11 s=23 check_errors=0 failed_tools=1 stop=success
+round3	contact	pass	turns=25 tokens=344375 usd=0.21 s=43 check_errors=0 failed_tools=3 stop=success
+round3	filter	pass	turns=22 tokens=293520 usd=0.17 s=34 check_errors=0 failed_tools=5 stop=success
+round3	blog	pass	turns=20 tokens=276455 usd=0.20 s=47 check_errors=0 failed_tools=2 stop=success
+round3	search	pass	turns=13 tokens=171173 usd=0.12 s=23 check_errors=0 failed_tools=3 stop=success

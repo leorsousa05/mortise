@@ -33,6 +33,8 @@ enum Code: string
     case BadJsonLd = 'E027';
     case MissingModule = 'E028';
     case NotStatic = 'E029';
+    case NoSlot = 'E030';
+    case UnusedFunction = 'E031';
     /** A code starting with W is a warning. */
     case NoSample = 'W001';
     case DuplicateDescription = 'W002';
@@ -66,6 +68,8 @@ enum Code: string
             self::DuplicateDescription => 'Write one sentence for each page about what that page offers.',
             self::PageLanguage => 'Write the language of the text on <html lang="..."> in the layout, the same as \'language\' in config/site.php.',
             self::BadJsonLd => 'Give each entry \'@context\' => \'https://schema.org\' and an \'@type\'.',
+            self::NoSlot => 'Put <slot /> where the page belongs.',
+            self::UnusedFunction => 'Call it, remove it, or give it the name of a hook: load, head, submit, paths, sample, layoutProps, clientData.',
             self::NotStatic => 'Remove "dynamic;" and submit(), or build without --static and use a host with PHP.',
             self::MissingModule => 'Create that file in client/, or correct the name; write it in full, as in \'client/money.js\'.',
             self::NoSharePicture => 'Ask the user for a picture (1200 x 630 works well), put it in public/ and set \'image\' in config/site.php. Do not make one up.',
@@ -74,7 +78,7 @@ enum Code: string
             self::NoSample => 'Add static function sample(): array with one value per [parameter], so check can render the page.',
             self::Build => 'Fix the file named here and build again.',
             self::BadImage => 'Put a valid JPEG, PNG, WebP, GIF or SVG in public/, at most 60 megapixels.',
-            self::BadClient => 'Export mount() from <client>, give the markup one HTML element, and use client="load|idle|visible".',
+            self::BadClient => 'Write valid JavaScript that exports mount(), give the markup one HTML element, and use client="load|idle|visible".',
             self::BadStyle => 'Write plain CSS rules; put global or imported CSS in a file in public/.',
             self::UnknownVariable => 'Declare it as a prop or state in <server>, or fix the spelling.',
         };

@@ -1,0 +1,1 @@
+Add a page at /breads listing Sourdough, Rye, Focaccia and Baguette as items of <ul id="breads">. Above the list put an input with id="filter". While the visitor types, items that do not contain the text (ignoring case) get the hidden attribute, without reloading. Without JavaScript the whole list shows.

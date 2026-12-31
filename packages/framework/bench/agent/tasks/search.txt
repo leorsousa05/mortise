@@ -1,0 +1,1 @@
+Add a page at /search that lists, as list items, those of Sourdough, Rye and Focaccia whose name contains the query parameter q, ignoring case. Without q it lists all three. The search box keeps what was typed. Search engines must not index this page.

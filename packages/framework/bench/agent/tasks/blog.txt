@@ -1,0 +1,1 @@
+Add a blog. The posts live in a PHP class in app/: slugs new-oven and holiday-hours, new-oven (title New oven, dated 2026-03-01) and holiday-hours (title Holiday hours, dated 2026-03-15), both by Ana Silva. /blog lists them with links, /blog/<slug> shows one and carries article structured data, and an unknown slug is not found.

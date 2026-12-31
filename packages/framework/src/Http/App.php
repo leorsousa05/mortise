@@ -29,8 +29,11 @@ final class App
         });
     }
 
-    /** @param ?string $url the site's address, where it is not the one built in */
-    public function kernel(bool $debug = false, ?string $url = null): Kernel
+    /**
+     * @param ?string $url the site's address, where it is not the one built in
+     * @param ?\Closure $paths the addresses of static pages with a [parameter], given the routes, where they are not built in
+     */
+    public function kernel(bool $debug = false, ?string $url = null, ?\Closure $paths = null): Kernel
     {
         $manifest = require "{$this->private}/manifest.php";
         self::classes("{$this->private}/app");
@@ -50,7 +53,7 @@ final class App
             $manifest['layouts'],
             $url ?? $manifest['site']['url'],
             $manifest['notFound'],
-            $manifest['paths'],
+            $paths ? $paths($manifest['routes']) : $manifest['paths'],
             $debug,
             images: $manifest['images'],
             site: $manifest['site'], modules: $manifest['client'],

@@ -1,0 +1,16 @@
+# Baseline, Mortise c7c122d/87607ae, claude-sonnet-5-6, 3 rounds, 2026-12-31. Columns: task, verdict, measures.
+round1	team	pass	turns=14 tokens=145658 usd=0.11 s=17 check_errors=0 failed_tools=1 stop=success
+round1	contact	pass	turns=23 tokens=246293 usd=0.19 s=44 check_errors=0 failed_tools=6 stop=success
+round1	filter	pass	turns=19 tokens=240012 usd=0.16 s=29 check_errors=0 failed_tools=4 stop=success
+round2	team	pass	turns=16 tokens=150306 usd=0.12 s=19 check_errors=0 failed_tools=1 stop=success
+round2	contact	pass	turns=21 tokens=245833 usd=0.18 s=41 check_errors=0 failed_tools=5 stop=success
+round2	filter	pass	turns=21 tokens=197572 usd=0.13 s=68 check_errors=0 failed_tools=5 stop=success
+round2	blog	FAIL an unknown slug is found	turns=21 tokens=281095 usd=0.20 s=37 check_errors=0 failed_tools=4 stop=success
+round2	search	pass	turns=15 tokens=193054 usd=0.13 s=27 check_errors=0 failed_tools=3 stop=success
+round3	team	pass	turns=16 tokens=148215 usd=0.12 s=19 check_errors=0 failed_tools=1 stop=success
+round3	contact	pass	turns=22 tokens=290560 usd=0.21 s=50 check_errors=0 failed_tools=5 stop=success
+round3	filter	pass	turns=20 tokens=257537 usd=0.15 s=30 check_errors=0 failed_tools=5 stop=success
+round3	blog	FAIL an unknown slug is found	turns=18 tokens=231025 usd=0.16 s=34 check_errors=0 failed_tools=3 stop=success
+round3	search	pass	turns=16 tokens=220528 usd=0.13 s=25 check_errors=0 failed_tools=4 stop=success
+round1	blog	FAIL an unknown slug is found	turns=24 tokens=284425 usd=0.18 s=37 check_errors=0 failed_tools=3 stop=success
+round1	search	pass (retested after a test fix)	turns=15 tokens=200854 usd=0.14 s=25 check_errors=0 failed_tools=4 stop=success

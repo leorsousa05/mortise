@@ -30,7 +30,7 @@ vendor/bin/mortise sync                    # updates this file and the skills
 
 A report is `{"code","file","line","message","fix"}`. Codes starting with `W` are warnings.
 
-`check` runs what renders. A branch never taken, `submit()`, a component no page uses, and a page whose `paths()` returns nothing are compiled but not run: missing functions are still reported there, but a wrong method, class or argument is not. Try forms in `dev`.
+`check` renders every page and also reads what did not run (`submit()`, untaken branches) for names that do not exist: variables without `$`, `$this->` members, classes, `Class::method()`, `$request->` and `$head->` methods. A function that nothing calls and is not a hook is an error. It parses `<client>` and `client/` when Node is installed. It does not run that code: a wrong argument or a wrong method on your own object shows only when run, so try forms in `dev`.
 
 ## A file
 

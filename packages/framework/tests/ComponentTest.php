@@ -173,7 +173,7 @@ final class ComponentTest extends TestCase
         {(function ($p) { [$a, $b] = $p[0]; foreach ($p as $k => $v) { $a += $k; } return $a . $b; })($pairs)}
         {(function () use ($pairs) { return count($pairs); })()}
         {implode(array_map(fn ($n) => $n . $s, [7]))}
-        {\DateTimeImmutable::class}
+        {\DateTimeImmutable::class}{static::x()}
         M);
         $this->assertStringContainsString('12', $out);
         $this->assertStringContainsString('7a', $out);

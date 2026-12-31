@@ -32,7 +32,7 @@ final class Checks
     ) {}
 
     /**
-     * Calls to functions that are not there, also in code that no page ran, such as submit().
+     * Names that are not there, also in code that no page ran, such as submit() or an untaken {#if}.
      * Compiled files keep the line numbers of their sources.
      * @param array<string, string> $compiled source file by compiled path
      * @return list<Diagnostic>
@@ -43,6 +43,9 @@ final class Checks
         foreach ($compiled as $path => $file) {
             $code = file_get_contents($path);
             $tokens = array_values(array_filter(\PhpToken::tokenize($code), fn (\PhpToken $t) => !$t->isIgnorable()));
+            foreach (self::unknownNames($tokens) as [$code_, $line, $message]) {
+                $found["$file $line $message"] = new Diagnostic($code_->value, $file, $line, $message, $code_->fix());
+            }
             foreach ($tokens as $i => $token) {
                 if (!$token->is([T_STRING, T_NAME_FULLY_QUALIFIED, T_NAME_QUALIFIED]) || ($tokens[$i + 1]->text ?? '') !== '('
                     || $tokens[$i - 1]->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW, T_ATTRIBUTE])
@@ -63,6 +66,171 @@ final class Checks
         }
 
         return array_values($found);
+    }
+
+    /**
+     * Constants, classes, members and methods that do not exist, read from one compiled file.
+     * @param list<\PhpToken> $tokens
+     * @return list<array{Code, int, string}>
+     */
+    private static function unknownNames(array $tokens): array
+    {
+        $names = [T_STRING, T_NAME_FULLY_QUALIFIED, T_NAME_QUALIFIED];
+        $arrows = [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR];
+        // What the compiled header imports by a short name.
+        $imports = ['Head' => \Mortise\Runtime\Head::class, 'Request' => \Mortise\Http\Request::class];
+        $full = static fn (string $name) => $imports[$name] ?? ltrim($name, '\\');
+        $methods = $properties = $asked = [];
+        $body = $class = null;
+        foreach ($tokens as $i => $t) {
+            $next = $tokens[$i + 1] ?? null;
+            // Not the first "{": the imports have one too.
+            $class ??= $t->is(T_CLASS) && !$tokens[$i - 1]->is(T_DOUBLE_COLON) ? $i : null;
+            $body ??= $class !== null && $t->text === '{' ? $i : null;
+            if ($t->is(T_FUNCTION)) {
+                $methods[strtolower($next->text === '&' ? $tokens[$i + 2]->text : $next->text)] = true;
+            } elseif ($t->is(T_PUBLIC) && !$next->is([T_FUNCTION, T_STATIC, T_CONST])) {
+                for ($j = $i + 1; !$tokens[$j]->is(T_VARIABLE); $j++);
+                $properties[substr($tokens[$j]->text, 1)] = true;
+            } elseif ($t->is([T_STRING]) && in_array($t->text, ['class_exists', 'interface_exists', 'trait_exists', 'enum_exists', 'defined', 'method_exists'], true)) {
+                // Code that asks first is left alone.
+                $asked[] = trim($tokens[$i + 2]->text ?? '', '\'"\\');
+            }
+        }
+
+        $found = [];
+        $typed = [];
+        $quoted = false;
+        $depth = $braced = 0;
+        // Code that may only run with an extension is not judged by the classes this PHP has.
+        $optional = (bool) array_filter($tokens, static fn (\PhpToken $t) => $t->text === 'extension_loaded');
+        for ($i = $body ?? 0, $count = count($tokens); $i < $count; $i++) {
+            $t = $tokens[$i];
+            $next = $tokens[$i + 1] ?? null;
+            $previous = $tokens[$i - 1] ?? null;
+            // An anonymous class and an attribute have rules of their own: nothing inside is judged.
+            if (($t->is(T_CLASS) && $previous->is([T_NEW, T_READONLY])) || $t->is(T_ATTRIBUTE)) {
+                [$open, $close] = $t->is(T_ATTRIBUTE) ? ['[', ']'] : ['{', '}'];
+                for ($level = $t->is(T_ATTRIBUTE) ? 1 : 0; ++$i < $count;) {
+                    $text = $tokens[$i]->text;
+                    $level += $text === $open || ($open === '{' && $tokens[$i]->is([T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES]))
+                        ? 1 : ($text === $close ? -1 : 0);
+                    if ($level === 0 && $text === $close) {
+                        break;
+                    }
+                }
+                continue;
+            }
+            // Inside "..." a bare word is text, as in "$row[name]"; "{$...}" is code again.
+            if ($t->text === '"' || $t->is([T_START_HEREDOC, T_END_HEREDOC])) {
+                $quoted = $t->text === '"' ? !$quoted : $t->is(T_START_HEREDOC);
+            } elseif ($quoted && $t->is(T_CURLY_OPEN)) {
+                $braced++;
+            } elseif ($quoted && $braced && $t->text === '}') {
+                $braced--;
+            }
+            $depth += $t->text === '{' || $t->is([T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES]) ? 1 : ($t->text === '}' ? -1 : 0);
+            if ($quoted && !$braced && $t->is($names)) {
+                continue;
+            }
+            // A parameter's type holds for its own method, until something else is assigned to it.
+            if ($t->is(T_FUNCTION) && $depth === 1) {
+                $typed = [];
+            } elseif (isset($imports[$t->text]) && $next?->is(T_VARIABLE)) {
+                $typed[$next->text] = $imports[$t->text];
+            } elseif ($t->is(T_VARIABLE) && $next?->text === '=' && !$previous->is([T_STRING])) {
+                unset($typed[$t->text]);
+            }
+            if ($t->text === '$this' && $next?->is($arrows) && ($member = $tokens[$i + 2])->is(T_STRING) && !str_starts_with($member->text, '__')) {
+                $call = $tokens[$i + 3]->text === '(';
+                if ($call ? !isset($methods[strtolower($member->text)]) && !isset($properties[$member->text]) : !isset($properties[$member->text])) {
+                    $found[] = $call
+                        ? [Code::MissingFunction, $member->line, "\$this->{$member->text}() does not exist"]
+                        : [Code::UnknownVariable, $member->line, "\$this->{$member->text} is not a prop or state"];
+                }
+                continue;
+            }
+            // $request->method() and request()->method().
+            $on = $t->is(T_VARIABLE) ? $typed[$t->text] ?? null : null;
+            $on ??= $t->text === 'request' && !$previous->is([...$arrows, T_DOUBLE_COLON]) && $next?->text === '(' && ($tokens[$i + 2]->text ?? '') === ')' ? \Mortise\Http\Request::class : null;
+            if ($on) {
+                $arrow = $i + ($t->is(T_VARIABLE) ? 1 : 3);
+                if ($tokens[$arrow]->is($arrows) && ($tokens[$arrow + 2]->text ?? '') === '(' && !method_exists($on, $tokens[$arrow + 1]->text)) {
+                    $found[] = [Code::MissingFunction, $tokens[$arrow + 1]->line, "{$tokens[$arrow + 1]->text}() is not a method of " . basename(strtr($on, '\\', '/'))];
+                }
+                continue;
+            }
+            if (!$t->is($names) || $previous->is([...$arrows, T_DOUBLE_COLON, T_FUNCTION, T_CONST, T_GOTO, T_INSTANCEOF, T_CATCH])) {
+                continue;
+            }
+            $name = $full($t->text);
+            if (in_array(strtolower($name), ['self', 'static', 'parent', 'true', 'false', 'null'], true) || in_array($name, $asked, true)) {
+                continue;
+            }
+            if ($previous->is(T_NEW)) {
+                if (!$optional && !class_exists($name)) {
+                    $found[] = [Code::MissingFunction, $t->line, "Class $name does not exist"];
+                }
+            } elseif ($next?->is(T_DOUBLE_COLON)) {
+                $member = $tokens[$i + 2];
+                if (!class_exists($name) && !interface_exists($name) && !trait_exists($name)) {
+                    if (!$optional) {
+                        $found[] = [Code::MissingFunction, $t->line, "Class $name does not exist"];
+                    }
+                } elseif ($member->is(T_STRING) && ($tokens[$i + 3]->text ?? '') === '(') {
+                    if (!method_exists($name, $member->text) && !method_exists($name, '__callStatic')) {
+                        $found[] = [Code::MissingFunction, $member->line, "$name::{$member->text}() does not exist"];
+                    }
+                } elseif ($member->is(T_STRING) && !defined("$name::{$member->text}")) {
+                    $found[] = [Code::UnknownVariable, $member->line, "$name::{$member->text} does not exist"];
+                }
+            } elseif ($next?->text !== '('
+                // A type, a named argument or a label, not a value.
+                && !($next?->is([T_VARIABLE, T_ELLIPSIS]) || in_array($next?->text, ['&', '|', ':'], true))
+                && !in_array($previous->text, [':', '?', '|'], true)
+                && !self::inReturnType($tokens, $i)
+                && !defined($name)) {
+                $found[] = [Code::UnknownVariable, $t->line, "Unknown name '$name'; a variable is written \$$name"];
+            }
+        }
+
+        return $found;
+    }
+
+    /** Whether a name is part of a return type, such as "): (A&B)|C". */
+    private static function inReturnType(array $tokens, int $i): bool
+    {
+        while (--$i > 0 && ($tokens[$i]->is([T_STRING, T_NAME_FULLY_QUALIFIED, T_NAME_QUALIFIED]) || in_array($tokens[$i]->text, ['&', '|', '(', ')', '?'], true))) {
+        }
+
+        return $tokens[$i]->text === ':' && $tokens[$i - 1]->text === ')';
+    }
+
+    /**
+     * What Node says about a script, or null when it is fine or Node is not installed.
+     * @return ?array{int, string} line and message
+     */
+    public static function javascript(string $code): ?array
+    {
+        static $node;
+        $node ??= function_exists('shell_exec') ? trim((string) shell_exec('command -v node 2>/dev/null')) : '';
+        if ($node === '') {
+            return null;
+        }
+        $file = tempnam(sys_get_temp_dir(), 'mortise');
+        rename($file, $file .= '.mjs');
+        file_put_contents($file, $code);
+        $process = proc_open([$node, '--check', $file], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+        $status = proc_close($process);
+        unlink($file);
+        if ($status === 0) {
+            return null;
+        }
+        preg_match('/\.mjs:(\d+)/', $output, $line);
+        preg_match('/^SyntaxError: (.*)$/m', $output, $message);
+
+        return [(int) ($line[1] ?? 1), $message[1] ?? 'This is not valid JavaScript'];
     }
 
     /**
