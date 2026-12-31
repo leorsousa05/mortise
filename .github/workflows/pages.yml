@@ -1,25 +1,30 @@
 # Builds the website in site/ with this repository's Mortise and publishes it to GitHub Pages.
 name: Website
 
+# Only after the tests pass on main.
 on:
-  push:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   build:
+    # "push" keeps out pull requests, also one from a fork whose branch is called main.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
+      # Test runs can finish out of order: an older commit must not replace a newer site.
+      - if: github.event_name == 'workflow_run'
+        run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
@@ -35,6 +40,10 @@ jobs:
 
   deploy:
     needs: build
+    # On the job: a skipped run must not push a waiting deploy out of the queue.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       pages: write

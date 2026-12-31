@@ -6,6 +6,8 @@ framework=${FRAMEWORK:-$(cd "$(dirname "$0")/../.." && pwd)}
 mkdir -p "$1/vendor/bin" "$1/vendor/mortise/framework/vendor" "$1/storage"
 cp -r "$framework/../skeleton/." "$1"
 cp -r "$framework/src" "$framework/bin" "$framework/resources" "$framework/ai" "$1/vendor/mortise/framework/"
+# Skills sit at the repository root; in this flat layout "sync" looks for them in vendor/skills.
+[ ! -d "$framework/../../skills" ] || cp -r "$framework/../../skills" "$1/vendor/"
 cat > "$1/vendor/autoload.php" <<'PHP'
 <?php
 spl_autoload_register(static function (string $class): void {

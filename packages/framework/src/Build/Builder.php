@@ -396,10 +396,16 @@ final class Builder
         foreach ($this->publishable('data') as $name => $path) {
             Files::copy($path, "$private/data/$name");
         }
-        foreach (['app', 'config', 'vendor'] as $folder) {
-            // Installed packages can be links to their working folders.
-            Files::copy("{$this->root}/$folder", "$private/$folder", $folder === 'vendor');
+        foreach (['app', 'config'] as $folder) {
+            foreach (Files::all("{$this->root}/$folder") as $name => $path) {
+                // A .env left beside the code must not travel to the host.
+                if (!preg_match(DevServer::HIDDEN, $name) && !str_starts_with(basename((string) realpath($path)), '.')) {
+                    Files::copy($path, "$private/$folder/$name");
+                }
+            }
         }
+        // Installed packages can be links to their working folders.
+        Files::copy("{$this->root}/vendor", "$private/vendor", true);
         // In case the two folders are uploaded into the web root by mistake.
         file_put_contents("$private/.htaccess", "Require all denied\n");
         $this->writeManifest($private, $manifest);
@@ -865,9 +871,9 @@ final class Builder
         if (is_file("{$this->root}/public$url")) {
             $this->problem("public$url", 1, "public$url takes the address of a page; rename one of them");
         }
-        // A static site keeps its pages in the same folder as these files.
+        // A static site keeps its pages in the same folder, and "dev" answers with the file.
         $page = rtrim($url, '/') . '/index.html';
-        if ($this->static && is_file("{$this->root}/public$page")) {
+        if (is_file("{$this->root}/public$page")) {
             $this->problem("public$page", 1, "public$page takes the place of a page; remove or rename it");
         }
     }

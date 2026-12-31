@@ -147,7 +147,8 @@ final class ImageOptimizer
         imagesavealpha($resized, true);
         imagecopyresampled($resized, $source, 0, 0, 0, 0, $width, $height, imagesx($source), imagesy($source));
         // Renamed into place, so an interrupted build leaves no half file to be reused.
-        $part = "$to.part";
+        // "dev" and "build" may encode the same picture at once.
+        $part = "$to." . getmypid() . '.part';
         if (!imagewebp($resized, $part, self::QUALITY) || !filesize($part) || !rename($part, $to)) {
             self::fail($name, "Could not write $to");
         }

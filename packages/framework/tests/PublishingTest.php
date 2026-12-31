@@ -30,6 +30,28 @@ final class PublishingTest extends SiteTestCase
         $this->assertFileDoesNotExist("{$this->root}/dist/public/data/items.json");
     }
 
+    public function testHiddenFilesBesideTheCodeAreNotPublished(): void
+    {
+        $this->write(['config/.env' => 'KEY=1', 'app/.env.local' => 'KEY=1', 'app/.cache/a.php' => '<?php', 'app/Shop.php' => '<?php final class Shop {}']);
+        $this->write(['.env' => 'KEY=1']);
+        symlink('../.env', "{$this->root}/config/local.php");
+        $this->assertSame([], (new Builder($this->root))->build());
+        $private = "{$this->root}/dist/private";
+        $this->assertFileDoesNotExist("$private/config/local.php");
+        $this->assertFileExists("$private/config/site.php");
+        $this->assertFileExists("$private/app/Shop.php");
+        foreach (['config/.env', 'app/.env.local', 'app/.cache/a.php'] as $hidden) {
+            $this->assertFileDoesNotExist("$private/$hidden");
+        }
+    }
+
+    public function testAFileInPublicCannotTakeThePlaceOfAPage(): void
+    {
+        $this->write(['public/index.html' => 'old home']);
+        $files = array_map(fn ($d) => $d->file, (new Builder($this->root))->check());
+        $this->assertSame(['public/index.html'], array_values(array_intersect($files, ['public/index.html'])));
+    }
+
     public function testABrokenPictureIsNamedWithItsFolder(): void
     {
         $this->write(['public/img/x.jpg' => 'not a picture']);
