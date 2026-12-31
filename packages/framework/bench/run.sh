@@ -12,7 +12,7 @@ trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
 mkdir -p "$work"
 cp -r "$skeleton/config" "$skeleton/layouts" "$skeleton/pages" "$skeleton/components" "$skeleton/public" "$skeleton/app" "$work/"
-echo '{ "require": { "mortise/framework": "@dev" }, "repositories": [ { "type": "path", "url": "/framework" } ], "autoload": { "classmap": [ "app/" ] } }' > "$work/composer.json"
+echo '{ "require": { "mortise/framework": "@dev" }, "repositories": [ { "type": "path", "url": "/framework" } ] }' > "$work/composer.json"
 echo "<?php return ['url' => 'http://localhost'];" > "$work/config/site.php"
 printf "<server>\n  dynamic;\n  function head(Head \$head): void { \$head->title('Now'); \$head->description('Rendered on each request.'); }\n</server>\n<p>{date('H:i:s')}</p>\n" > "$work/pages/now.mor"
 

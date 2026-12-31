@@ -26,7 +26,7 @@ function redirect(string $url, bool $external = false): never
 }
 
 /** @param array<string, string> $errors */
-function invalid(array $errors): never
+function invalid(array $errors, int $status = 422): never
 {
-    throw new Invalid($errors);
+    throw new Invalid($errors, $status);
 }

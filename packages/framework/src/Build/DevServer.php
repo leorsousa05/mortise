@@ -59,6 +59,8 @@ final class DevServer
             }
         }
 
+        App::classes("{$this->root}/app");
+
         // The host is one of ours, so a form posted to either name passes.
         return (new App("$folder/private"))->kernel(debug: true, url: "http://$host")->handle($request);
     }

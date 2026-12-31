@@ -109,7 +109,7 @@ final class Kernel
                 $instance->__errors = $e->errors;
                 // Only text: an array sent by a visitor must not break the form that prints it back.
                 $instance->__old = array_filter($request->post, is_string(...));
-                $status = 422;
+                $status = $e->status;
 
                 return;
             }

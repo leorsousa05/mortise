@@ -29,7 +29,7 @@ final class BuilderTest extends TestCase
         $this->root = sys_get_temp_dir() . '/mortise-build-' . getmypid() . '-' . bin2hex(random_bytes(4));
         $autoload = var_export(dirname(__DIR__) . '/vendor/autoload.php', true);
         $this->write(self::SITE + [
-            'vendor/autoload.php' => "<?php require $autoload; spl_autoload_register(function (\$c) { \$f = dirname(__DIR__) . \"/app/\$c.php\"; if (is_file(\$f)) require \$f; });",
+            'vendor/autoload.php' => "<?php require $autoload;",
         ]);
     }
 

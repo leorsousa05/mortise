@@ -10,7 +10,17 @@ final class Request
         public readonly array $query = [],
         public readonly array $post = [],
         public readonly array $headers = [],
+        private readonly string $ip = '',
     ) {}
+
+    /**
+     * The address the request came from, '' while building. Behind a proxy or CDN this is the
+     * proxy's: what a header claims is not believed, since a visitor can write it.
+     */
+    public function ip(): string
+    {
+        return $this->ip;
+    }
 
     /** A posted field as text. A visitor can send an array under any name; that reads as ''. */
     public function input(string $name): string
@@ -34,6 +44,6 @@ final class Request
         }
 
         // Not parse_url(): it reads "//a/b" as a host.
-        return new self($server['REQUEST_METHOD'], explode('?', $server['REQUEST_URI'], 2)[0], $query, $post, $headers);
+        return new self($server['REQUEST_METHOD'], explode('?', $server['REQUEST_URI'], 2)[0], $query, $post, $headers, $server['REMOTE_ADDR'] ?? '');
     }
 }

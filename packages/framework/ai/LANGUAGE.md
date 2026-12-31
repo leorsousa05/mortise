@@ -9,7 +9,7 @@ A site is pages, layouts and components in `.mor` files, rendered by PHP. Pages 
 | `pages/` | One file per page. The path is the URL. |
 | `layouts/` | The HTML around pages. `main.mor` is the default. |
 | `components/` | Reusable parts, used by file name: `components/form/Field.mor` is `<Field>`. |
-| `app/` | Plain PHP classes. After adding one, run `composer dump-autoload`. |
+| `app/` | Plain PHP classes only, one per file, found by name, case included: `app/Orders.php` is `\Orders`, `app/Shop/Cart.php` is `\Shop\Cart`. Never use visitor text as a class name. |
 | `config/site.php` | `<?php return ['url' => 'https://example.com', 'name' => 'Shop', 'language' => 'en', 'image' => '/share.jpg', 'logo' => '/logo.png'];` Only `url` is required; `image` (for shared links) and `logo` are files in `public/`. |
 | `public/` | Served as is: CSS, pictures, fonts. Hidden files are not published. |
 | `dist/` | Written by `mortise build`. Never edit. |
@@ -191,7 +191,7 @@ Add `dynamic;` for a page that depends on the request. A dynamic page with `[nam
 <form action="/search"><input name="q" value={request()->param('q')} aria-label="Search"><button>Search</button></form>
 ```
 
-`request()->param('q')` reads the query, `request()->input('email')` a posted field. Both always return a string.
+`request()->param('q')` reads the query, `request()->input('email')` a posted field, `request()->ip()` the visitor's address (behind a proxy or CDN it is the proxy's, shared by everyone: do not limit by it there). All return a string.
 
 ## Head and SEO
 
@@ -324,7 +324,7 @@ A page with `function submit(Request $request)` accepts a `method="post"` form. 
 <h1>Thank you</h1>
 ```
 
-`invalid()` shows the page again with `$errors` and `$old`. A form in a layout or component needs `action="/contact"`.
+`invalid()` shows the page again with `$errors` and `$old`; a second argument sets the status (422; `429` for too many tries). A form in a layout or component needs `action="/contact"`.
 
 ## Images
 

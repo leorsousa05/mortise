@@ -10,6 +10,7 @@ use Mortise\Compiler\Compiler;
 use Mortise\Compiler\ComponentMap;
 use Mortise\Compiler\ServerBlock;
 use Mortise\Diagnostic;
+use Mortise\Http\App;
 use Mortise\Http\Kernel;
 use Mortise\Http\Request;
 use Mortise\Http\Router;
@@ -38,7 +39,10 @@ final class Builder
     private array $known = [];
     private Router $router;
 
-    public function __construct(private readonly string $root) {}
+    public function __construct(private readonly string $root)
+    {
+        App::classes("$root/app");
+    }
 
     /** @return list<Diagnostic> empty when dist/ was written */
     public function build(): array

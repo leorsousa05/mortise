@@ -4,7 +4,6 @@
   "license": "MIT",
   "require": { "mortise/framework": "@dev" },
   "repositories": [ { "type": "path", "url": "../framework" } ],
-  "autoload": { "classmap": [ "app/" ] },
   "scripts": {
     "post-install-cmd": "@php vendor/bin/mortise sync",
     "post-update-cmd": "@php vendor/bin/mortise sync"
