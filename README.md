@@ -35,8 +35,8 @@ Set `url`, `name` and `language` in `config/site.php`. Then open your coding age
 It reads `AGENTS.md` and `LANGUAGE.md`, which `init` puts there.
 
 <div align="center">
-<img src="https://raw.githubusercontent.com/leorsousa05/mortise/main/docs/assets/example.png" alt="Home page of a made-up bakery site: opening times, three breads with prices and a list of questions" width="720">
-<br><em>A made-up bakery site that a coding agent built with Mortise.</em>
+<a href="https://leorsousa05.github.io/mortise/"><img src="https://raw.githubusercontent.com/leorsousa05/mortise/main/docs/assets/website.png" alt="Home page of the Mortise website: the words Say it. It ships. on yellow, a 3D wooden joint and the install command" width="720"></a>
+<br><em><a href="https://leorsousa05.github.io/mortise/">The Mortise website</a>, built with Mortise.</em>
 </div>
 
 For a host without PHP, such as GitHub Pages, run `vendor/bin/mortise build --static` and publish `dist/public/`. Pages with forms or `dynamic;` need PHP. The website in [`site/`](https://github.com/leorsousa05/mortise/tree/main/site) is built this way.
