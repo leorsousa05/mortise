@@ -1,0 +1,14 @@
+<div class="basket">
+  <output>0</output>
+  <p>Nothing in the basket yet.</p>
+</div>
+
+<client>
+export function mount(el, { store }) {
+  store('basket', {}, (basket) => {
+    const loaves = Object.entries(basket);
+    el.querySelector('output').textContent = loaves.reduce((sum, [, n]) => sum + n, 0);
+    if (loaves.length) el.querySelector('p').textContent = loaves.map(([name, n]) => `${n} ${name}`).join(', ');
+  });
+}
+</client>

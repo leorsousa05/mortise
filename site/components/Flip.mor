@@ -1,0 +1,39 @@
+<server>
+  prop string $file;
+</server>
+
+<div class="flip">
+  <div class="flip-bar">
+    <b>{$file}</b>
+    <button type="button" aria-label="Show the source of {$file}" hidden>Show the source</button>
+  </div>
+  <div class="face"><slot /></div>
+  <pre tabindex="0" hidden><code>{\Site::source($file)}</code></pre>
+</div>
+
+<client>
+export function mount(el, { on }) {
+  const button = el.querySelector('.flip-bar button');
+  const face = el.querySelector('.face');
+  const source = el.querySelector('.flip > pre');
+  button.hidden = false;
+  const swap = () => {
+    const show = source.hidden;
+    source.hidden = !show;
+    face.hidden = show;
+    button.textContent = show ? 'Show it running' : 'Show the source';
+    button.setAttribute('aria-label', `${button.textContent}: ${el.querySelector('.flip-bar b').textContent}`);
+  };
+  let turning = false;
+  on('click', '.flip-bar button', () => {
+    if (turning) return;
+    if (!el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return swap();
+    const turn = (from, to) => el.animate([{ transform: `perspective(70rem) rotateY(${from}deg)` }, { transform: `perspective(70rem) rotateY(${to}deg)` }], { duration: 220, easing: 'ease-in-out' });
+    turning = true;
+    turn(0, 90).onfinish = () => {
+      swap();
+      turn(-90, 0).onfinish = () => { turning = false; };
+    };
+  });
+}
+</client>

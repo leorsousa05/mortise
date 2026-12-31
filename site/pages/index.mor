@@ -6,57 +6,124 @@
   }
 </server>
 
-<section class="hero">
-  <div class="hero-words">
-    <h1>No waiting.</h1>
-    <p>Mortise is a PHP framework your coding agent can check. Pages are plain HTML, ready before anyone asks, with no JavaScript until you want some.</p>
+<section class="hero amber" aria-labelledby="top">
+  <div class="hero-top">
+    <h1 id="top">Say it.<br>It ships.</h1>
+    <Joint client="load" />
+  </div>
+  <div class="hero-row">
+    <p>Tell your coding agent what you want. Mortise checks every line it writes and builds pages that are ready before anyone asks.</p>
     <Command text="composer require mortise/framework" client="load" />
   </div>
-  <svg class="joint" viewBox="0 0 560 280" aria-hidden="true">
-    <path class="mortise" d="M300 0h260v280H300v-90h120V90H300z"/>
-    <path class="tenon" d="M0 60h230v30h190v100H230v30H0z"/>
-  </svg>
+  <Replay client="visible" />
 </section>
 
-<section class="measured" aria-labelledby="measured">
+<section class="ink" aria-labelledby="measured">
   <h2 id="measured">This page, measured on your device</h2>
-  <Meter client="load" />
-  <p class="bench">Benchmarks of a built site on Apache in Docker, Ryzen 5 5500: a static page answers in about 1 ms and a dynamic one in under 2 ms (medians). The island runtime is 2.7 KB gzipped.</p>
+  <Meter client="visible" />
 </section>
 
-<section class="file" aria-labelledby="file">
-  <h2 id="file">One file is one component</h2>
-  <p>Markup, PHP, style and browser code together. On the right is this exact file, running.</p>
-  <div class="split">
-    <pre tabindex="0"><code>{\Sample::hello()}</code></pre>
-    <div class="running"><Hello name="Ana" client="load" /></div>
+<section class="paper" aria-labelledby="inside">
+  <h2 id="inside">Turn it over.</h2>
+  <p class="lede">These parts of the page are running. Turn one over to read the files it is made of.</p>
+  <div class="flips">
+    <Flip file="Hello.mor" client="visible"><Hello name="Ana" client="visible" /></Flip>
+    <Flip file="Basket.mor + Shelf.mor" client="visible"><Basket client="visible" /><Shelf client="visible" /></Flip>
+    <Flip file="Seen.mor" client="visible"><Seen client="visible" /></Flip>
   </div>
 </section>
 
-<section aria-labelledby="loop">
-  <h2 id="loop">Your agent writes it.<br>Mortise checks it.</h2>
-  <ol class="loop">
-    <li><h3>You describe the site</h3><p>In your own words, to Claude Code, Cursor or another agent.</p></li>
-    <li><h3>The agent writes pages</h3><p>It reads one language reference that comes with the project.</p></li>
-    <li><h3><code>mortise check</code> answers</h3><p>Each problem has a file, a line and a fix. The agent repeats until there are none.</p></li>
-    <li><h3><code>mortise build</code> ships</h3><p>Static files for any host, or PHP beside Apache for forms and live pages.</p></li>
-  </ol>
+<section class="wood" aria-labelledby="break">
+  <h2 id="break">Break it. It tells you how to fix it.</h2>
+  <p class="lede">Pick a mistake. These are the answers <code>mortise check</code> gives, which your agent reads and acts on.</p>
+  <div class="mistakes">
+    {#each \Site::MISTAKES as $title => $m}
+      <details name="mistake">
+        <summary>{$title}</summary>
+        <pre tabindex="0"><code>{$m[0]}</code></pre>
+        <p class="error"><b>{$m[1]}</b> {$m[2]}</p>
+        <p class="fix">{$m[3]}</p>
+      </details>
+    {/each}
+  </div>
 </section>
 
-<section aria-labelledby="built-in">
-  <h2 id="built-in">Built in</h2>
+<section class="ink" aria-labelledby="speed">
+  <h2 id="speed">Small on purpose.</h2>
+  <ul class="bars">
+    <li><span>Static page, server time</span><b>1.0 ms</b><i style="--w: 10%"></i><small>of a 10 ms limit</small></li>
+    <li><span>Dynamic page, server time</span><b>1.6 ms</b><i style="--w: 5.3%"></i><small>of a 30 ms limit</small></li>
+    <li><span>Island runtime, gzipped</span><b>2.7 KB</b><i style="--w: 90%"></i><small>of a 3 KB limit</small></li>
+    <li><span>JavaScript on a page without islands</span><b>0</b><i style="--w: 0%"></i><small>bytes</small></li>
+  </ul>
+  <p class="bench">Server times are medians of a built site on Apache in Docker, on a Ryzen 5 5500. The limits are what the project holds itself to.</p>
+</section>
+
+<section class="ink" aria-labelledby="numbers">
+  <h2 id="numbers">By the numbers.</h2>
+  <p class="lede">The same small page, built with each one at its default settings: a heading, a line and a list of three breads.</p>
+  <h3>JavaScript the page makes a visitor download</h3>
+  <ul class="bars">
+    {#each \Site::MEASURED as $m}
+      <li><span><img class="logo" src="/logos/{$m[4]}.svg" alt="" width="24" height="24"> {$m[0]}</span><b>{$m[1]} KB</b><meter max="136" value="{$m[1]}" aria-hidden="true"></meter></li>
+    {/each}
+  </ul>
+  <h3>What you install to build it</h3>
+  <div class="table short" tabindex="0" role="region" aria-label="What you install to build it">
+    <table>
+      <thead><tr><th scope="col">Framework</th><th scope="col">Packages</th><th scope="col">Disk space</th></tr></thead>
+      <tbody>
+        {#each \Site::MEASURED as $m}
+          <tr><th scope="row"><img class="logo" src="/logos/{$m[4]}.svg" alt="" width="24" height="24"> {$m[0]}</th><td>{$m[2]}</td><td>{$m[3]} MB</td></tr>
+        {/each}
+        <tr><th scope="row"><img class="logo" src="/logos/laravel.svg" alt="" width="24" height="24"> Laravel, no dev packages</th><td>77</td><td>50 MB</td></tr>
+        <tr><th scope="row"><img class="logo" src="/logos/symfony.svg" alt="" width="24" height="24"> Symfony skeleton, no dev packages</th><td>32</td><td>13 MB</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Measured on 31 December 2026 with Node 22 and Composer in Docker. <a href="https://github.com/leorsousa05/mortise/blob/main/packages/framework/bench/compare.sh">Run it yourself</a>. Sizes are gzipped. Astro matches Mortise on JavaScript and its HTML is smaller here (190 bytes against 514, which carry Mortise's SEO tags). SvelteKit can send none with csr = false. Laravel and Symfony render on a server, so they are compared by install size only.</p>
+</section>
+
+<section class="wood" aria-labelledby="compare">
+  <h2 id="compare">Next to the others.</h2>
+  <p class="lede">Most of these are older, bigger and do more. Mortise is for sites where small, fast and checkable matter most.</p>
+  <div class="table" tabindex="0" role="region" aria-labelledby="compare">
+    <table>
+      <thead>
+        <tr><th scope="col">Framework</th><th scope="col">Written in</th><th scope="col">Needs Node.js</th><th scope="col">Plain static files</th><th scope="col">When to pick it</th></tr>
+      </thead>
+      <tbody>
+        <tr class="us"><th scope="row"><img class="logo" src="/logos/mortise.svg" alt="" width="24" height="24"> Mortise</th><td>PHP</td><td>No</td><td>Yes, build --static</td><td>Sites made of pages, with forms if your host runs PHP. No database layer, no logins, a small ecosystem, still 0.x.</td></tr>
+        {#each \Site::OTHERS as $other}
+          <tr><th scope="row"><a href="{$other[1]}"><img class="logo" src="/logos/{$other[6]}.svg" alt="" width="24" height="24"> {$other[0]}</a></th><td>{$other[2]}</td><td>{$other[3]}</td><td>{$other[4]}</td><td>{$other[5]}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+  <p class="note">JavaScript on a page with nothing interactive: Mortise sends none, Astro sends none by default, SvelteKit sends it unless you set csr = false. Facts from each project's documentation, read on 31 December 2026; the last column is our opinion. No server speed comparison, because we have not run one.</p>
+</section>
+
+<section class="paper" aria-labelledby="built-in">
+  <h2 id="built-in">Already in the box.</h2>
   <dl class="features">
-    <div><dt>Search and answer engines</dt><dd>Canonical and share tags, sitemap, <code>llms.txt</code>, breadcrumbs, and article, product, FAQ and local business data.</dd></div>
-    <div><dt>Interactivity when needed</dt><dd>Islands that load on demand, shared files and a small shared store.</dd></div>
-    <div><dt>Pictures</dt><dd><code>&lt;Image&gt;</code> makes WebP copies in several sizes and loads them lazily.</dd></div>
-    <div><dt>Forms</dt><dd>Validation on your server, cross-site posts refused, no token to add.</dd></div>
+    <div><dt><img class="icon" src="/logos/i-search.svg" alt="" width="48" height="48"> Search and answer engines</dt><dd>Canonical and share tags, sitemap, <code>llms.txt</code>, breadcrumbs, and article, product, FAQ and local business data.</dd></div>
+    <div><dt><img class="icon" src="/logos/i-image.svg" alt="" width="48" height="48"> Pictures</dt><dd><code>&lt;Image&gt;</code> makes WebP copies in several sizes and loads them lazily.</dd></div>
+    <div><dt><img class="icon" src="/logos/i-send.svg" alt="" width="48" height="48"> Forms</dt><dd>Validation on your server, cross-site posts refused, no token to add.</dd></div>
+    <div><dt><img class="icon" src="/logos/i-server.svg" alt="" width="48" height="48"> Any host</dt><dd>Plain files for a static host such as this one, or PHP beside Apache for forms and live pages.</dd></div>
+    <div><dt><img class="icon" src="/logos/i-bot.svg" alt="" width="48" height="48"> Agent skills</dt><dd>One language reference and skills for new pages, components and islands, copied into your project.</dd></div>
   </dl>
 </section>
 
-<section class="start" aria-labelledby="start">
-  <h2 id="start">Start a site</h2>
-  <p>You need PHP 8.3 or newer and Composer.</p>
+<Motion client="load" />
+
+<section class="start amber" aria-labelledby="start">
+  <h2 id="start">Your turn.</h2>
+  <p class="lede">You need PHP 8.3 or newer and Composer. Then open your agent in the folder and say what you want.</p>
   <Command text="composer require mortise/framework" client="visible" />
   <Command text="vendor/bin/mortise init" client="visible" />
   <Command text="vendor/bin/mortise dev" client="visible" />
+  <svg class="joint" viewBox="0 0 560 280" aria-hidden="true">
+    <path d="M300 0h260v280H300v-90h120V90H300z"/>
+    <path class="tenon" d="M0 60h230v30h190v100H230v30H0z"/>
+  </svg>
 </section>

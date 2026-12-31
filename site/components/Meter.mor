@@ -17,7 +17,9 @@ export function mount(el) {
     if (!page) return;
     const files = performance.getEntriesByType('resource');
     show('size', kb([page, ...files]));
-    show('ready', `${Math.round(page.domContentLoadedEventEnd)} ms`);
+    const ready = page.domContentLoadedEventEnd;
+    // A slow first visit reads better in seconds.
+    show('ready', ready < 1000 ? `${Math.round(ready)} ms` : `${(ready / 1000).toFixed(1)} s`);
     show('files', files.length + 1);
     show('script', kb(files.filter((f) => f.name.endsWith('.js'))));
     el.querySelector('dl').hidden = false;

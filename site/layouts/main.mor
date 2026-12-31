@@ -3,8 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/site.css">
 </head>
 <body>
@@ -13,12 +12,13 @@
     <a class="mark" href="/">Mortise</a>
     <nav aria-label="Project">
       <a href="https://github.com/leorsousa05/mortise/blob/main/packages/framework/ai/LANGUAGE.md">Reference</a>
-      <a href="https://github.com/leorsousa05/mortise">GitHub</a>
+      <a href="https://github.com/leorsousa05/mortise"><img class="logo" src="/logos/github.svg" alt="" width="20" height="20"> GitHub</a>
     </nav>
   </header>
   <main id="content"><slot /></main>
   <footer>
     <p>Version 0.x, MIT licence. The language can still change between releases. This page is built with Mortise; <a href="https://github.com/leorsousa05/mortise/tree/main/site">read its source</a>.</p>
-  </footer>
+    <p>Framework logos belong to their owners, who do not endorse this page. Icons by Lucide (ISC).</p>
+</footer>
 </body>
 </html>

@@ -4,7 +4,7 @@
 
 <div class="command">
   <code>{$text}</code>
-  <button type="button" hidden>Copy</button>
+  <button type="button" aria-label="Copy {$text}" hidden>Copy</button>
   <span role="status"></span>
 </div>
 

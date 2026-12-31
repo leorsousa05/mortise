@@ -1,0 +1,27 @@
+<div class="joint3d">
+  <div class="stage" aria-hidden="true">
+    <div class="rig">
+      <div class="socket">
+        {#each ['top', 'bottom', 'front', 'back'] as $wall}
+          <div class="box wall-{$wall}"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        {/each}
+      </div>
+      <div class="tongue">
+        <div class="box shoulder"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="box pin"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<client>
+export function mount(el) {
+  // Without this class the joint stands still, which is what reduced motion and no JavaScript get.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.classList.add('moving');
+  addEventListener('pointermove', (event) => {
+    el.style.setProperty('--tx', `${(event.clientX / innerWidth - 0.5) * 50}deg`);
+    el.style.setProperty('--ty', `${(0.5 - event.clientY / innerHeight) * 25}deg`);
+  }, { passive: true });
+}
+</client>

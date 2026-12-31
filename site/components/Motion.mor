@@ -1,0 +1,20 @@
+<span class="motion-island" hidden></span>
+
+<client>
+export function mount() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || typeof IntersectionObserver === 'undefined') return;
+  const seen = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add('in');
+      seen.unobserve(entry.target);
+    }
+  }, { rootMargin: '0px 0px -10% 0px' });
+  // Only what is still below the screen waits, so nothing already read disappears.
+  for (const part of document.querySelectorAll('main h2, .bars li, .features div, .flip, .start .joint')) {
+    if (part.getBoundingClientRect().top < innerHeight) continue;
+    part.classList.add('rise');
+    seen.observe(part);
+  }
+}
+</client>

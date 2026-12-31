@@ -108,8 +108,6 @@ final class StaticBuildTest extends SiteTestCase
         foreach (['app', 'components', 'config', 'layouts', 'pages', 'public'] as $folder) {
             exec('cp -r ' . escapeshellarg("$site/$folder") . ' ' . escapeshellarg($this->root));
         }
-        // The page shows this file's source beside it, running.
-        $this->assertFileEquals("$site/components/Hello.mor", "$site/app/hello.txt");
         $this->assertSame([], $this->codes((new Builder($this->root, true))->check()));
         $this->assertSame([], (new Builder($this->root, true))->build());
         $html = file_get_contents("{$this->root}/dist/public/index.html");

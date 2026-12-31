@@ -1,0 +1,39 @@
+<?php
+/** What the page shows about itself: its own sources, so they cannot go stale. */
+final class Site
+{
+    /** $files is one name, or several joined with " + ". */
+    public static function source(string $files): string
+    {
+        $all = array_map(static fn (string $file) => file_get_contents(dirname(__DIR__) . "/components/$file"), explode(' + ', $files));
+        return implode("\n", $all);
+    }
+
+    /** Measured by packages/framework/bench/compare.sh: name, KB of JavaScript (gzip), packages installed, MB on disk. */
+    public const MEASURED = [
+        ['Mortise 0.2.0', 0, 1, 1, 'mortise'],
+        ['Astro 7.5.5', 0, 196, 192, 'astro'],
+        ['SvelteKit 3.7.0', 32, 43, 51, 'svelte'],
+        ['Nuxt 4.7.1', 41, 451, 217, 'nuxt'],
+        ['Next.js 16.5.3', 136, 26, 369, 'nextdotjs'],
+    ];
+
+    /** From each project's own documentation, read on 31 December 2026: name, docs, language, Node.js, static files, when to pick it. */
+    public const OTHERS = [
+        ['Laravel with Livewire', 'https://laravel.com/docs/vite', 'PHP', 'Yes with Vite, 16 or newer', 'Not in the pages we read', 'You are building an application with a database and accounts, without leaving PHP.', 'laravel'],
+        ['Symfony with UX', 'https://symfony.com/doc/current/frontend.html', 'PHP', 'No with AssetMapper', 'Not in the page we read', 'You have a large application and want mature, separate parts.', 'symfony'],
+        ['Next.js', 'https://nextjs.org/docs/app/guides/static-exports', 'JavaScript, React', 'Yes, 20.9 or newer', 'Yes, output: export', 'Your team writes React and needs its libraries.', 'nextdotjs'],
+        ['Astro', 'https://docs.astro.build/en/concepts/islands/', 'JavaScript', 'Yes, 22 or newer', 'Yes, by default', 'Content sites that want islands written in React, Vue or Svelte.', 'astro'],
+        ['SvelteKit', 'https://svelte.dev/docs/kit/adapter-static', 'JavaScript, Svelte', 'Yes', 'Yes, adapter-static', 'Your pages behave like an app and you like Svelte.', 'svelte'],
+        ['Nuxt', 'https://nuxt.com/docs/4.x/getting-started/deployment', 'JavaScript, Vue', 'Yes, 22 or newer', 'Yes, nuxt generate', 'Your team writes Vue.', 'nuxt'],
+    ];
+
+    /** Messages copied from "mortise check --json" on a starter site with each mistake added. */
+    public const MISTAKES = [
+        'A picture without alt text' => ['<img src="/site.css">', 'E019', 'An <img> has no alt: /site.css', 'Add alt="..." saying what the picture shows, or alt="" if it is decoration.'],
+        'A link to a page that is not there' => ['<a href="/menu">Menu</a>', 'E020', "'/menu' is neither a page nor a file in public/", 'Point it at a page or at a file in public/.'],
+        'A variable nobody declared' => ['<p>{$price}</p>', 'E013', 'Unknown variable $price', 'Declare it as a prop or state in <server>, or fix the spelling.'],
+        'A component that does not exist' => ['<Card />', 'E011', 'Unknown component <Card>', 'Create components/<Name>.mor, or use a lower-case HTML tag.'],
+        'Reading visitor input the unsafe way' => ['<p>{$_GET["q"]}</p>', 'E004', '$_GET is not allowed', 'Use request() instead of PHP superglobals.'],
+    ];
+}

@@ -1,0 +1,16 @@
+<div class="shelf">
+  <p>Sourdough, rye, focaccia: add some.</p>
+  <button type="button" data-add="sourdough" disabled>Add sourdough</button>
+  <button type="button" data-add="rye" disabled>Add rye</button>
+  <button type="button" data-add="focaccia" disabled>Add focaccia</button>
+</div>
+
+<client>
+export function mount(el, { on, store }) {
+  const basket = store('basket', {});
+  el.querySelectorAll('button').forEach((button) => { button.disabled = false; });
+  on('click', '[data-add]', (event, button) => {
+    basket[button.dataset.add] = (basket[button.dataset.add] ?? 0) + 1;
+  });
+}
+</client>

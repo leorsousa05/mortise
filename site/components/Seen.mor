@@ -1,0 +1,29 @@
+<div>
+  <p class="fallback">With JavaScript, this list is read from the page's own head. View the source to see the same.</p>
+  <dl class="seen" hidden></dl>
+</div>
+
+<client>
+export function mount(el) {
+  const list = el.querySelector('dl');
+  const read = (selector, attribute) => document.querySelector(selector)?.getAttribute(attribute);
+  const types = [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => JSON.parse(s.textContent)['@type']);
+  const rows = [
+    ['Title', document.title],
+    ['Description', read('meta[name="description"]', 'content')],
+    ['Real address', read('link[rel="canonical"]', 'href')],
+    ['Share picture', read('meta[property="og:image"]', 'content')],
+    ['Structured data', types.join(', ')],
+  ];
+  for (const [name, value] of rows) {
+    if (!value) continue;
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    dt.textContent = name;
+    dd.textContent = value;
+    list.append(dt, dd);
+  }
+  list.hidden = false;
+  el.querySelector('.fallback').hidden = true;
+}
+</client>
