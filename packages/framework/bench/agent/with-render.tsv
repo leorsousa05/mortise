@@ -1,0 +1,16 @@
+# With mortise render, same model and tasks, 3 rounds, 2026-12-31.
+round1	team	pass	turns=16 tokens=172106 usd=0.12 s=19 check_errors=0 failed_tools=1 stop=success
+round1	contact	pass	turns=21 tokens=297220 usd=0.20 s=40 check_errors=0 failed_tools=1 stop=success
+round1	filter	pass	turns=15 tokens=146535 usd=0.13 s=23 check_errors=0 failed_tools=4 stop=success
+round1	blog	pass	turns=19 tokens=199222 usd=0.15 s=30 check_errors=0 failed_tools=5 stop=success
+round1	search	pass	turns=13 tokens=198566 usd=0.13 s=19 check_errors=0 failed_tools=2 stop=success
+round2	team	pass	turns=16 tokens=148501 usd=0.12 s=18 check_errors=0 failed_tools=1 stop=success
+round2	contact	pass	turns=28 tokens=358155 usd=0.21 s=40 check_errors=0 failed_tools=2 stop=success
+round2	filter	pass	turns=18 tokens=165342 usd=0.12 s=21 check_errors=0 failed_tools=3 stop=success
+round2	blog	pass	turns=16 tokens=174505 usd=0.14 s=27 check_errors=0 failed_tools=2 stop=success
+round2	search	pass	turns=12 tokens=172194 usd=0.12 s=18 check_errors=0 failed_tools=1 stop=success
+round3	team	pass	turns=16 tokens=172762 usd=0.12 s=19 check_errors=0 failed_tools=1 stop=success
+round3	contact	pass	turns=18 tokens=262830 usd=0.19 s=39 check_errors=0 failed_tools=1 stop=success
+round3	filter	pass	turns=16 tokens=201280 usd=0.14 s=25 check_errors=0 failed_tools=5 stop=success
+round3	blog	pass	turns=13 tokens=126796 usd=0.13 s=22 check_errors=0 failed_tools=1 stop=success
+round3	search	pass	turns=15 tokens=142900 usd=0.11 s=18 check_errors=0 failed_tools=1 stop=success

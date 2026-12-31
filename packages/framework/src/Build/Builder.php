@@ -73,17 +73,94 @@ final class Builder
      */
     public function compileTo(string $folder, string $prefix): array
     {
-        return $this->guard(function () use ($folder, $prefix): void {
-            // "mortise dev" serves at the root, whatever the path of the published site is.
-            $site = $this->site(dev: true);
-            mkdir("$folder/private/compiled", 0755, true);
-            mkdir("$folder/public/_mortise", 0755, true);
-            [$pages, $layouts, $notFound] = $this->compile($prefix, "$folder/private", "$folder/public");
-            if (!$this->problems) {
-                $this->writeScripts("$folder/public");
-                $this->writeManifest("$folder/private", $this->manifest($site, $pages, $layouts, $notFound));
-            }
+        return $this->guard(fn () => $this->compileSite($folder, $prefix));
+    }
+
+    /**
+     * What one address answers, for "mortise render": a GET, or a POST of these fields. submit() runs for real.
+     * @param string $address a path, with its query if it has one
+     * @param ?array<string, string> $post
+     * @return array{status: ?int, location: ?string, body: string, problems: list<Diagnostic>} status null: the site did not compile
+     */
+    public function answer(string $address, ?array $post = null): array
+    {
+        $response = $error = null;
+        $problems = $this->guard(function () use ($address, $post, &$response, &$error): void {
+            $this->inWorkFolder(function (string $work, string $id) use ($address, $post, &$response, &$error): void {
+                $this->compileSite($work, "M{$id}_");
+                if ($this->problems) {
+                    return;
+                }
+                [$path, $query] = [...explode('?', $address, 2), ''];
+                parse_str($query, $query);
+                // Encoded as a browser would: what is already written as %xx stays.
+                $path = preg_replace_callback('~[^A-Za-z0-9._\~/%!$&\'()*+,;=:@-]+~', static fn (array $m) => rawurlencode($m[0]), $path);
+                // What "mortise dev" would see, so that a form passes the same-origin test.
+                $url = 'http://127.0.0.1:8000';
+                $request = new Request($post === null ? 'GET' : 'POST', $path, $query, $post ?? [], ['origin' => $url]);
+                App::classes("{$this->root}/app");
+                $log = static function (\Throwable $e) use (&$error): void {
+                    $error = $e;
+                };
+                $response = (new App("$work/private"))->kernel(debug: true, url: $url, paths: fn (array $routes) => $this->knownPaths($routes, report: true), log: $log)->handle($request);
+                if ($error) {
+                    // An error that no source line raised is still about the page that was asked for.
+                    $router = new Router();
+                    foreach ((require "$work/private/manifest.php")['routes'] as $pattern => $class) {
+                        $router->add($pattern, $class);
+                    }
+                    [$file, $line] = $this->locate($error, $this->sources[$router->match($path)?->value ?? ''] ?? 'dist');
+                    $this->problem($file, $line, $error::class . ': ' . str_replace("$work/", '', self::message($error)));
+                }
+            });
         });
+
+        return [
+            'status' => $response?->status,
+            'location' => $response?->headers['Location'] ?? null,
+            // The page that shows an exception says less than the problem does.
+            'body' => $error ? '' : ($response?->body ?? ''),
+            'problems' => $problems,
+        ];
+    }
+
+    /**
+     * The addresses of static pages with a [parameter], read now, so that others answer 404 as when built.
+     * @param array<string, class-string> $routes
+     * @return array<class-string, list<string>>
+     */
+    public function knownPaths(array $routes, bool $report = false): array
+    {
+        $known = [];
+        foreach ($routes as $pattern => $class) {
+            if (!str_contains($pattern, '[') || $class::DYNAMIC || !method_exists($class, 'paths')) {
+                continue;
+            }
+            try {
+                $known[$class] = $this->urls($pattern, $class::paths(), 'paths()');
+            } catch (\Throwable $e) {
+                // For "mortise dev" the page still renders; "render" says what is wrong.
+                if ($report) {
+                    [$file, $line] = $this->locate($e, $this->sources[$class] ?? 'dist');
+                    $this->problem($file, $line, 'paths(): ' . self::message($e));
+                }
+            }
+        }
+
+        return $known;
+    }
+
+    private function compileSite(string $folder, string $prefix): void
+    {
+        // "mortise dev" serves at the root, whatever the path of the published site is.
+        $site = $this->site(dev: true);
+        mkdir("$folder/private/compiled", 0755, true);
+        mkdir("$folder/public/_mortise", 0755, true);
+        [$pages, $layouts, $notFound] = $this->compile($prefix, "$folder/private", "$folder/public");
+        if (!$this->problems) {
+            $this->writeScripts("$folder/public");
+            $this->writeManifest("$folder/private", $this->manifest($site, $pages, $layouts, $notFound));
+        }
     }
 
     /** @return list<Diagnostic> */
@@ -178,7 +255,7 @@ final class Builder
             foreach ($this->sources as $class => $file) {
                 $compiled["$work/private/compiled/$class.php"] = $file;
             }
-            \Mortise\Http\App::classes("{$this->root}/app");
+            App::classes("{$this->root}/app");
             $this->problems = Checks::missingFunctions($compiled);
             foreach ($this->shared() as $file => $code) {
                 if ($wrong = Checks::javascript($code)) {
@@ -673,7 +750,7 @@ final class Builder
     }
 
     /** @return list<string> */
-    public function urls(string $pattern, mixed $entries, string $from): array
+    private function urls(string $pattern, mixed $entries, string $from): array
     {
         if ($entries === null) {
             throw new \LogicException('A static page with a [parameter] needs `static function paths(): array`, or `dynamic;`');
@@ -772,7 +849,7 @@ final class Builder
     /** PHP names the compiled file in some messages; the line reported is already the source's. */
     private static function message(\Throwable $e): string
     {
-        return preg_replace('/ passed in .+? on line \d+/', ' passed', $e->getMessage());
+        return preg_replace(['/ passed in .+? on line \d+/', '/,? called in .+? on line \d+/'], [' passed', ''], $e->getMessage());
     }
 
     private function problem(string $file, int $line, string $message, Code $code = Code::Build): void

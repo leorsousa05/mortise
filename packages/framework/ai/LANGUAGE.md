@@ -20,6 +20,7 @@ A site is pages, layouts and components in `.mor` files, rendered by PHP. Pages 
 ```bash
 vendor/bin/mortise dev                     # http://127.0.0.1:8000, recompiles on change
 vendor/bin/mortise check --json            # renders every page; [] means clean
+vendor/bin/mortise render /contact --post name=Ann  # status and HTML, no server; --post really runs submit()
 vendor/bin/mortise build                   # writes dist/
 vendor/bin/mortise build --static          # plain files, no PHP on the host; no dynamic; or submit(); url may have a path
 vendor/bin/mortise make:page blog/[slug]   # a page that passes check
@@ -30,7 +31,7 @@ vendor/bin/mortise sync                    # updates this file and the skills
 
 A report is `{"code","file","line","message","fix"}`. Codes starting with `W` are warnings.
 
-`check` renders every page and also reads what did not run (`submit()`, untaken branches) for names that do not exist: variables without `$`, `$this->` members, classes, `Class::method()`, `$request->` and `$head->` methods. A function that nothing calls and is not a hook is an error. It parses `<client>` and `client/` when Node is installed. It does not run that code: a wrong argument or a wrong method on your own object shows only when run, so try forms in `dev`.
+`check` renders every page and also reads what did not run (`submit()`, untaken branches) for names that do not exist: variables without `$`, `$this->` members, classes, `Class::method()`, `$request->` and `$head->` methods. A function that nothing calls and is not a hook is an error. It parses `<client>` and `client/` when Node is installed. It does not run that code: a wrong argument or a wrong method on your own object shows only when run, so try pages and forms with `render`.
 
 ## A file
 

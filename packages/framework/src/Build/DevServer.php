@@ -61,30 +61,7 @@ final class DevServer
         App::classes("{$this->root}/app");
 
         // The host is one of ours, so a form posted to either name passes.
-        return (new App("$folder/private"))->kernel(debug: true, url: "http://$host", paths: $this->paths(...))->handle($request);
-    }
-
-    /**
-     * The built site answers 404 for a value paths() does not list, so this server does too.
-     * Asked on each request: paths() reads data that no compile notices changing.
-     * @param array<string, class-string> $routes
-     * @return array<class-string, list<string>>
-     */
-    private function paths(array $routes): array
-    {
-        $known = [];
-        foreach ($routes as $pattern => $class) {
-            if (!str_contains($pattern, '[') || $class::DYNAMIC || !method_exists($class, 'paths')) {
-                continue;
-            }
-            try {
-                $known[$class] = (new Builder($this->root))->urls($pattern, $class::paths(), 'paths()');
-            } catch (\Throwable) {
-                // "check" says what is wrong with it; the page still renders here.
-            }
-        }
-
-        return $known;
+        return (new App("$folder/private"))->kernel(debug: true, url: "http://$host", paths: (new Builder($this->root))->knownPaths(...))->handle($request);
     }
 
     /** @return array{string, list<\Mortise\Diagnostic>} the folder for the sources as they are now */

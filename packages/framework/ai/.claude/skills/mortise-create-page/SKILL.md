@@ -14,3 +14,4 @@ description: Use when adding a page or URL to a Mortise site, including pages wi
 6. With a form: add `submit()`, show `$errors`, keep `$old`, redirect to a `noindex` thank-you page.
 7. Link to the new page from somewhere, usually the layout.
 8. Run `vendor/bin/mortise check --json` and fix everything it reports.
+9. See the result with `vendor/bin/mortise render /<path>`; send its form with `--post name=value`. No server or curl is needed.

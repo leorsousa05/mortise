@@ -10,6 +10,7 @@ Usage: mortise <command>
   dev [--port=8000]       serve the site locally, recompiling on change
   check [--json] [--static]  compile and render every page, and report problems
   build [--json] [--static]  write dist/; --static: plain files, no PHP on the host
+  render /path [--post name=value]... [--json]  what that address answers; --post sends the form
   list [--json]           components and their props
   make:page <path>        for example about, blog/index or blog/[slug]
   make:component <Name>   for example Card or form/Input
@@ -50,6 +51,25 @@ try {
         case 'check':
         case 'build':
             break;
+        case 'render':
+            $address = '';
+            $post = null;
+            for ($i = 2; $i < count($argv); $i++) {
+                if ($argv[$i] === '--post' || str_starts_with($argv[$i], '--post=')) {
+                    [$name, $value] = [...explode('=', $argv[$i] === '--post' ? $argv[++$i] ?? '' : substr($argv[$i], 7), 2), ''];
+                    $post[$name] = $value;
+                } elseif ($address === '' && str_starts_with($argv[$i], '/')) {
+                    $address = $argv[$i];
+                } elseif ($argv[$i] !== '--json') {
+                    // A mistyped --post must not quietly become a GET.
+                    $address = '';
+                    break;
+                }
+            }
+            if ($address === '') {
+                throw new InvalidArgumentException('Usage: mortise render /path [--post name=value]... [--json]; got: ' . implode(' ', array_slice($argv, 2)));
+            }
+            break;
         case 'make:page':
         case 'make:component':
             echo 'Wrote ', $command === 'make:page' ? $project->makePage($arguments[0] ?? '') : $project->makeComponent($arguments[0] ?? ''), "\n";
@@ -83,7 +103,7 @@ try {
     }
 } catch (InvalidArgumentException | Mortise\CompileError $e) {
     fwrite(STDERR, $e->getMessage() . "\n");
-    exit(1);
+    exit($command === 'render' ? 2 : 1);
 }
 
 // Whatever the site's own code prints is kept off stdout, which --json owns.
@@ -93,6 +113,8 @@ $report = static function (array $problems) use ($command, $json): int {
     }
     $errors = count(array_filter($problems, static fn ($p) => !str_starts_with($p->code, 'W')));
     if ($json) {
+        // "render" has one shape, also when the site's code ended PHP.
+        $problems = $command === 'render' ? ['status' => null, 'location' => null, 'body' => '', 'problems' => $problems] : $problems;
         echo json_encode($problems, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
     } else {
         foreach ($problems as $p) {
@@ -129,6 +151,24 @@ register_shutdown_function(static function () use (&$done, $report): void {
 
 ob_start();
 $builder = new Mortise\Build\Builder($root, in_array('--static', $argv, true));
+if ($command === 'render') {
+    $answer = $builder->answer($address, $post);
+    $done = true;
+    while (ob_get_level()) {
+        fwrite(STDERR, ob_get_clean());
+    }
+    if ($json) {
+        echo json_encode($answer, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), "\n";
+    } else {
+        foreach ($answer['problems'] as $p) {
+            fwrite(STDERR, "{$p->file}:{$p->line}: {$p->code} {$p->message}\n  fix: {$p->fix}\n");
+        }
+        if ($answer['status'] !== null) {
+            echo "{$answer['status']} $address\n", $answer['location'] !== null ? "Location: {$answer['location']}\n" : '', $answer['body'];
+        }
+    }
+    exit($answer['problems'] ? 1 : 0);
+}
 $problems = $command === 'build' ? $builder->build() : $builder->check();
 $done = true;
 exit($report($problems));
