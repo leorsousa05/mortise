@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="240" viewBox="0 0 1280 240" role="img" aria-labelledby="t">
+  <title id="t">You describe the site, your agent writes it, mortise check says what to fix, mortise build writes static pages</title>
+  <rect width="1280" height="240" rx="16" fill="#1c1917"/>
+  <g font-family="ui-sans-serif, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">
+    <rect x="40" y="50" width="250" height="110" rx="12" fill="#292524"/>
+    <text x="165" y="98" font-size="26" font-weight="700" fill="#fafaf9">You</text>
+    <text x="165" y="134" font-size="20" fill="#d6d3d1">describe the site</text>
+    <path d="M302 93l26 12-26 12z" fill="#fbbf24"/>
+    <rect x="350" y="50" width="250" height="110" rx="12" fill="#292524"/>
+    <text x="475" y="98" font-size="26" font-weight="700" fill="#fafaf9">Your agent</text>
+    <text x="475" y="134" font-size="20" fill="#d6d3d1">writes .mor files</text>
+    <path d="M612 93l26 12-26 12z" fill="#fbbf24"/>
+    <rect x="660" y="50" width="250" height="110" rx="12" fill="#d97706"/>
+    <text x="785" y="98" font-size="26" font-weight="700" fill="#fafaf9">mortise check</text>
+    <text x="785" y="134" font-size="20" fill="#1c1917">says what to fix</text>
+    <path d="M922 93l26 12-26 12z" fill="#fbbf24"/>
+    <rect x="970" y="50" width="250" height="110" rx="12" fill="#292524"/>
+    <text x="1095" y="98" font-size="26" font-weight="700" fill="#fafaf9">mortise build</text>
+    <text x="1095" y="134" font-size="20" fill="#d6d3d1">static pages</text>
+    <!-- The loop: the agent fixes until check reports nothing. -->
+    <path d="M785 160v28H475v-18" fill="none" stroke="#fbbf24" stroke-width="3"/>
+    <path d="M465 176l10-16 10 16z" fill="#fbbf24"/>
+    <text x="630" y="218" font-size="18" fill="#d6d3d1">fix and run again until it reports nothing</text>
+  </g>
+</svg>

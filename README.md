@@ -1,73 +1,103 @@
 <div align="center">
 
-<img src="docs/assets/header.svg" alt="Mortise: a PHP frontend framework your coding agent can check" width="100%">
+<img src="https://raw.githubusercontent.com/leorsousa05/mortise/main/docs/assets/header.svg" alt="Mortise: a PHP frontend framework your coding agent can check" width="100%">
 
-[Design](docs/superpowers/specs/2026-12-30-core-design.md) · [Plan and progress](docs/superpowers/plans/2026-12-30-core.md)
+[![Packagist](https://img.shields.io/packagist/v/mortise/framework?color=d97706)](https://packagist.org/packages/mortise/framework)
+![PHP 8.3+](https://img.shields.io/badge/PHP-8.3%2B-1c1917)
+![MIT licence](https://img.shields.io/badge/licence-MIT-1c1917)
+
+[Language reference](https://github.com/leorsousa05/mortise/blob/main/packages/framework/ai/LANGUAGE.md) · [Design](https://github.com/leorsousa05/mortise/blob/main/docs/superpowers/specs/2026-12-30-core-design.md) · [Plan and progress](https://github.com/leorsousa05/mortise/blob/main/docs/superpowers/plans/2026-12-30-core.md)
 
 </div>
 
-Mortise is a PHP frontend framework built to be used together with a coding agent: server components with a small template language of its own, opt-in JavaScript islands, static pages by default, and errors an agent can act on.
+Mortise is a PHP frontend framework built to be used with a coding agent: server components with a small template language of its own, opt-in JavaScript islands, static pages by default, and errors an agent can act on. It needs no Node, database or third-party runtime dependencies.
 
 > [!WARNING]
-> Early development. The core is in place, but it is **not on Packagist**, and the landing page and local business templates are not written yet.
+> Early version (0.x). It is **not on Packagist** yet, the language can still change between releases, and it has not been tried on a real shared host.
 
-## What works today
+<img src="https://raw.githubusercontent.com/leorsousa05/mortise/main/docs/assets/how-it-works.svg" alt="You describe the site, your agent writes it, mortise check says what to fix, mortise build writes static pages" width="100%">
 
-- Splitting a `.mor` file into its `server`, markup, `style` and `client` blocks.
-- Parsing `prop`, `state`, `layout`, `dynamic` and methods.
-- Parsing markup: components, slots, `{expression}`, `{#if}`, `{#each}` and `{@html}`.
-- Compiling to PHP with escaping for text, attributes and URLs.
-- Components with typed props, slots, `load()` and `head()`, inside a layout.
-- CSS scoped to its component, sent only for components that render.
-- JavaScript islands that load on demand, with no script on pages without one.
-- `<Image>`: WebP copies in several widths, with sizes set and lazy loading.
-- `mortise build`: static pages that Apache serves without starting PHP, with code and config outside the web root.
-- `sitemap.xml`, `robots.txt` and `llms.txt` written by the build.
-- Canonical links, share tags, breadcrumbs and site data on every indexed page, with no code.
-- `$head->article()`, `product()`, `faq()` and `localBusiness()`: structured data that refuses wrong input.
-- `mortise check`: missing titles and descriptions, images without `alt`, broken internal links and more, each with a fix.
-- `mortise dev`, `make:page`, `make:component` and `list`.
-- Routing from file paths, forms with cross-site protection, and 404 and error pages.
-- Errors with a code, file, line and suggested fix.
+## Quick start
 
-## Start a site
+You need PHP 8.3 or newer and Composer.
 
 ```bash
-composer create-project mortise/skeleton my-site
-cd my-site
-vendor/bin/mortise dev
+mkdir my-site && cd my-site
+composer require mortise/framework
+vendor/bin/mortise init     # the starter site
+vendor/bin/mortise dev      # http://127.0.0.1:8000
 ```
 
-## The component format
+Set `url`, `name` and `language` in `config/site.php`. Then open your coding agent in the folder and say what you want:
+
+> Build a site for a barber shop: home, services with prices and a booking request form. Ask me for any fact you do not know.
+
+It reads `AGENTS.md` and `LANGUAGE.md`, which `init` puts there.
+
+<div align="center">
+<img src="https://raw.githubusercontent.com/leorsousa05/mortise/main/docs/assets/example.png" alt="Home page of a made-up bakery site: opening times, three breads with prices and a list of questions" width="720">
+<br><em>A made-up bakery site that a coding agent built with Mortise.</em>
+</div>
+
+## One file, one component
 
 ```
 <server>
-  prop string $title;
-  prop ?string $image = null;
+  prop string $name;
+
+  function clientData(): array
+  {
+      return ['name' => $this->name];
+  }
 </server>
 
-<section class="hero">
-  <h1>{$title}</h1>
-  {#if $image}
-    <Image src={$image} alt={$title} />
-  {/if}
-  <slot />
-</section>
+<div>
+  <h2>{$name}</h2>
+  <button type="button">Say hello</button>
+  <output></output>
+</div>
 
-<style> .hero { padding: 4rem 1rem; } </style>
+<style> h2 { color: #d97706; } </style>
+
+<client>
+export function mount(el, { data, on }) {
+  on('click', 'button', () => {
+    el.querySelector('output').textContent = `Hello, ${data.name}`;
+  });
+}
+</client>
 ```
 
-## Design goals
+Save it as `components/Hello.mor` and use it as `<Hello name="Ana" />`. CSS stays inside the component, and the script loads only on pages that use it.
 
-- **One way to do each thing**, described in one reference file an agent can read in full.
-- **A check command** that reports problems as JSON, each with a fix.
-- **SEO by default**, also for AI search and answer engines.
-- **Fast:** static HTML without starting PHP, and no JavaScript on pages without islands.
-- **Plain hosting:** PHP 8.3 or newer on Apache, with no Node, database or third-party runtime dependencies.
+## What you get
 
-## For your coding agent
+| | |
+| --- | --- |
+| **Pages** | Routes from file names, layouts, components with typed props, slots, forms with cross-site protection |
+| **SEO** | `sitemap.xml`, `robots.txt`, `llms.txt`, canonical and share tags, breadcrumbs, `article()`, `product()`, `faq()`, `localBusiness()` |
+| **Browser** | Islands that load on demand, shared files in `client/`, a small shared `store`; runtime under 3 KB gzip |
+| **Speed** | Static pages served without starting PHP, `<Image>` with WebP copies and lazy loading |
+| **Agents** | One language reference, three skills, `check --json` with a fix for each problem |
 
-A new site comes with `AGENTS.md`, and `mortise sync` puts in the [language reference](packages/framework/ai/LANGUAGE.md) and three skills: create a page, create a component, add an island. Every example in them is compiled and checked by the tests.
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `mortise init` | Puts the starter site in the project, keeping files you have |
+| `mortise dev` | Serves the site and recompiles on change |
+| `mortise check` | Renders every page and reports problems (`--json`) |
+| `mortise build` | Writes `dist/` (`--json`) |
+| `mortise make:page about` | New page |
+| `mortise make:component Card` | New component |
+| `mortise list` | Components and their props (`--json`) |
+| `mortise sync` | Updates the docs for agents in your project |
+
+Run them as `vendor/bin/mortise`.
+
+## Deploying
+
+Run `check`, then `build`. Upload the content of `dist/public/` to the web root and put `dist/private/` beside it, not inside it. The host needs PHP 8.3+ and Apache 2.4 with `mod_rewrite` and `.htaccess` allowed. `<Image>` needs the GD extension where you build.
 
 ## Speed
 
@@ -80,24 +110,6 @@ Measured by `packages/framework/bench/run.sh` on the starter site (PHP 8.3, OPca
 | Island runtime | 2.6 KB gzip | under 3 KB |
 | JavaScript on a page without islands | 0 | 0 |
 | Lighthouse mobile performance | 100 | 95 or more |
-
-## Command line
-
-```bash
-vendor/bin/mortise dev                    # http://127.0.0.1:8000, recompiles on change
-vendor/bin/mortise check                  # renders every page and reports problems; --json
-vendor/bin/mortise build                  # writes dist/; --json
-vendor/bin/mortise make:page blog/about
-vendor/bin/mortise make:component Card
-vendor/bin/mortise list                   # components and their props; --json
-vendor/bin/mortise sync                   # updates the framework's docs in your project
-```
-
-Hidden files in `public/` (except `.well-known/`) are not published, and links that lead out of it are refused.
-
-`check` runs your site's code. `build` does not repeat the `check` tests for titles, `alt` and links, so run `check` first.
-
-Upload the content of `dist/public/` to the web root and `dist/private/` beside it, not inside it. The build needs `config/site.php` returning `['url' => 'https://your-site.example']`. Apache 2.4 with `mod_rewrite` and `.htaccess` allowed is required.
 
 ## Running the tests
 
@@ -112,22 +124,17 @@ framework/tests/apache/run.sh   # builds a site and serves it with Apache
 framework/bench/run.sh          # speed targets; LIGHTHOUSE=1 adds Lighthouse
 ```
 
-## Releasing
+## Working on Mortise
 
-Packagist reads one package per repository, so `bin/release.sh v0.1.0` copies `packages/framework` and `packages/skeleton` to `mortise-framework` and `mortise-skeleton` and tags both.
+| Path | Contents |
+| --- | --- |
+| `packages/framework` | The compiler, command line, docs for agents and tests |
+| `packages/skeleton` | The starter site that `mortise init` copies |
+| `docs/superpowers` | Designs and plans |
 
-To try a change on a site before releasing, in that site:
+`composer.json` at the root is what Packagist reads: push a tag such as `v0.1.0` to release. To try a change on a site before that, in the site:
 
 ```bash
 composer config repositories.local path /path/to/mortise/packages/framework
 composer require mortise/framework:@dev
 ```
-
-## Repository layout
-
-| Path | Contents |
-| --- | --- |
-| `packages/framework` | The compiler, command line, docs for agents and tests |
-| `packages/skeleton` | Starting point for a new site  |
-| `bin` | The release script |
-| `docs/superpowers` | Design and implementation plan |

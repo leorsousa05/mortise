@@ -6,6 +6,7 @@ require $autoload;
 
 $usage = <<<'USAGE'
 Usage: mortise <command>
+  init                    put the starter site in an empty project
   dev [--port=8000]       serve the site locally, recompiling on change
   check [--json]          compile and render every page, and report problems
   build [--json]          write dist/
@@ -65,6 +66,12 @@ try {
                 echo $props ? '  props: ' . implode(', ', $props) . "\n" : '';
                 echo $c['slots'] ? '  slots: ' . implode(', ', $c['slots']) . "\n" : '';
             }
+            exit(0);
+        case 'init':
+            [$written, $kept] = $project->init(__DIR__ . '/../../skeleton');
+            $project->sync(__DIR__ . '/../ai');
+            echo 'Wrote ', count($written), " files\n", $kept ? 'Kept yours: ' . implode(', ', $kept) . "\n" : '',
+                "Next: set your address in config/site.php, then run vendor/bin/mortise dev\n";
             exit(0);
         case 'sync':
             $copied = $project->sync(__DIR__ . '/../ai');

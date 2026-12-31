@@ -122,13 +122,7 @@ final class Project
     {
         $copied = [];
         foreach (Files::all($from) as $name => $path) {
-            $to = "{$this->root}/$name";
-            // Nor may a linked folder on the way.
-            for ($parent = dirname($to); !file_exists($parent) && !is_link($parent); $parent = dirname($parent)) {
-            }
-            if (!str_starts_with(realpath($parent) . '/', realpath($this->root) . '/')) {
-                throw new \InvalidArgumentException("$name leads out of the project through a link; remove the link");
-            }
+            $to = $this->target($name);
             // A link would send the write somewhere else.
             if (is_link($to)) {
                 unlink($to);
@@ -138,6 +132,47 @@ final class Project
         }
 
         return $copied;
+    }
+
+    /**
+     * Copies the starter site into the project. A file that is there stays as it is.
+     * @return array{list<string>, list<string>} the files written, and those kept
+     */
+    public function init(string $from): array
+    {
+        $written = $kept = [];
+        foreach (Files::all($from) as $name => $path) {
+            $to = $this->target($name);
+            if (file_exists($to) || is_link($to)) {
+                $kept[] = $name;
+                continue;
+            }
+            Files::copy($path, $to);
+            $written[] = $name;
+        }
+
+        // So that an update of the framework brings its docs along. Scripts of your own are left alone.
+        $file = "{$this->root}/composer.json";
+        $config = is_file($file) ? json_decode(file_get_contents($file)) : null;
+        if (is_object($config) && !isset($config->scripts)) {
+            $config->scripts = ['post-update-cmd' => '@php vendor/bin/mortise sync'];
+            file_put_contents($file, json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+        }
+
+        return [$written, $kept];
+    }
+
+    /** Where a file of the framework goes; a linked folder on the way must not lead elsewhere. */
+    private function target(string $name): string
+    {
+        $to = "{$this->root}/$name";
+        for ($parent = dirname($to); !file_exists($parent) && !is_link($parent); $parent = dirname($parent)) {
+        }
+        if (!str_starts_with(realpath($parent) . '/', realpath($this->root) . '/')) {
+            throw new \InvalidArgumentException("$name leads out of the project through a link; remove the link");
+        }
+
+        return $to;
     }
 
     private function create(string $file, string $content): string
