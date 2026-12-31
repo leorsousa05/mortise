@@ -41,7 +41,11 @@ final class Builder
     private array $known = [];
     private Router $router;
 
-    public function __construct(private readonly string $root)
+    /** The folder a static site is served from, '' at the root of a domain. */
+    private string $base = '';
+
+    /** @param bool $static plain files for a host that runs no PHP */
+    public function __construct(private readonly string $root, private readonly bool $static = false)
     {
         App::classes("$root/app");
     }
@@ -70,7 +74,8 @@ final class Builder
     public function compileTo(string $folder, string $prefix): array
     {
         return $this->guard(function () use ($folder, $prefix): void {
-            $site = $this->site();
+            // "mortise dev" serves at the root, whatever the path of the published site is.
+            $site = $this->site(dev: true);
             mkdir("$folder/private/compiled", 0755, true);
             mkdir("$folder/public/_mortise", 0755, true);
             [$pages, $layouts, $notFound] = $this->compile($prefix, "$folder/private", "$folder/public");
@@ -114,7 +119,7 @@ final class Builder
     {
         $dist = "{$this->root}/dist";
         // It is deleted and replaced, so it has to be ours.
-        if (is_link($dist) || (file_exists($dist) && !is_file("$dist/private/manifest.php") && (!is_dir($dist) || count(scandir($dist)) > 2))) {
+        if (is_link($dist) || (file_exists($dist) && !is_file("$dist/private/manifest.php") && !is_file("$dist/.static") && (!is_dir($dist) || count(scandir($dist)) > 2))) {
             $this->problem('dist', 1, 'dist/ is a link or was not made by mortise; move it away');
 
             return;
@@ -181,7 +186,7 @@ final class Builder
         $this->render($pages, $this->manifest($site, $pages, $layouts, $notFound), null);
 
         $sources = [...$this->files('layouts'), ...$this->files('components'), ...$this->files('pages')];
-        $checks = new Checks($this->root, $site, $sources, $this->router ?? new Router(), $this->known, $this->shared());
+        $checks = new Checks($this->root, $site, $sources, $this->router ?? new Router(), $this->known, $this->shared(), $this->static);
         array_push($this->problems, ...$checks->run($this->rendered));
     }
 
@@ -195,7 +200,7 @@ final class Builder
         }
 
         return [
-            'client' => $this->sharedUrls(),
+            'client' => array_map(fn (string $url) => $this->base . $url, $this->sharedUrls()),
             'site' => $site,
             'routes' => array_map(fn (array $page) => $page['class'], $pages),
             'layouts' => $layouts,
@@ -247,12 +252,18 @@ final class Builder
 
         $manifest = $this->manifest($site, $pages, $layouts, $notFound);
         $images = $manifest['images'];
-        $manifest['paths'] = $this->render($pages, $manifest, "$public/_html/$id");
+        $manifest['paths'] = $this->render($pages, $manifest, $this->static ? $public : "$public/_html/$id");
         if ($this->problems) {
             return;
         }
 
         foreach ($assets as $name => $path) {
+            // Pages of a static site share the folder with these files.
+            if ($this->static && file_exists("$public/$name")) {
+                $this->problem("public/$name", 1, "public/$name takes the place of a page; remove or rename it");
+
+                return;
+            }
             Files::copy($path, "$public/$name");
         }
         foreach ($images as $image) {
@@ -263,6 +274,13 @@ final class Builder
         $this->writeSitemap($site['url'], $public);
         $this->writeLlms($site, $public);
         $this->writeScripts($public);
+        if ($this->static) {
+            Files::delete($private);
+            // Marks dist/ as ours, outside what gets published.
+            file_put_contents("{$this->work}/.static", '');
+
+            return;
+        }
         $resources = __DIR__ . '/../../resources';
         copy("$resources/index.php", "$public/index.php");
         file_put_contents("$public/.htaccess", str_replace('{build}', $id, file_get_contents("$resources/htaccess")));
@@ -285,7 +303,18 @@ final class Builder
             }
         }
 
-        return $this->publishable('public');
+        $assets = $this->publishable('public');
+        if ($this->static) {
+            // A host without PHP would hand out the source.
+            foreach (array_keys($assets) as $name) {
+                // Also the backups and the other names PHP files go by.
+                if (preg_match('/\.(php\d?|phps|phtml|phar|inc)([.~].*)?$|\.php~$/i', $name)) {
+                    $this->problem("public/$name", 1, "public/$name would be shown as text by a static host; remove it");
+                }
+            }
+        }
+
+        return $assets;
     }
 
     /** @return array<string, string> the scripts in client/, code by file */
@@ -330,7 +359,7 @@ final class Builder
     }
 
     /** @return array{url: string, name: ?string, language: ?string, image: ?string, logo: ?string} url without a trailing slash */
-    private function site(): array
+    private function site(bool $dev = false): array
     {
         $site = ['url' => '', 'name' => null, 'language' => null, 'image' => null, 'logo' => null];
         $file = "{$this->root}/config/site.php";
@@ -342,11 +371,17 @@ final class Builder
             return $site;
         }
         $url = is_array($config) ? $config['url'] ?? null : null;
-        if (!is_string($url) || !preg_match('~^https?://[^/]+/?$~', $url)) {
+        if (!is_string($url) || !preg_match('~^https?://[^/?#\s]+((?:/[\w-][\w.\~-]*)*)/?$~D', $url, $parts)) {
             $this->problem('config/site.php', 1, "config/site.php must return ['url' => 'https://your-site.example']");
 
             return $site;
         }
+        if ($parts[1] !== '' && !$this->static && !$dev) {
+            $this->problem('config/site.php', 1, "'url' has a path ({$parts[1]}), which only a static site can have: add --static");
+
+            return $site;
+        }
+        $this->base = $this->static ? $parts[1] : '';
         $site['url'] = rtrim($url, '/');
 
         foreach (['name', 'language', 'image', 'logo'] as $key) {
@@ -405,6 +440,17 @@ final class Builder
             }
             $blocks = BlockSplitter::split($source, $file);
             $server = ServerBlock::parse($blocks->server ?? '', $blocks->serverLine ?: 1, $file);
+            if ($this->static) {
+                $needs = $server->dynamic ? [$blocks->serverLine, 'is dynamic'] : null;
+                foreach ($server->methods as $method) {
+                    if (strcasecmp($method->name, 'submit') === 0) {
+                        $needs = [$method->line, 'has submit()'];
+                    }
+                }
+                if ($needs) {
+                    $this->problems[] = new Diagnostic(Code::NotStatic->value, $file, $needs[0], "The page {$needs[1]}, which needs PHP on the host", Code::NotStatic->fix());
+                }
+            }
             if (!isset($layouts[$server->layout ?? 'main'])) {
                 $this->problem($file, 1, 'There is no layouts/' . ($server->layout ?? 'main') . '.mor');
             }
@@ -551,7 +597,7 @@ final class Builder
                 }
                 $folder = $out . rtrim($url, '/');
                 is_dir($folder) || mkdir($folder, 0755, true);
-                file_put_contents("$folder/index.html", $response->body);
+                file_put_contents("$folder/index.html", BasePath::add($response->body, $this->base));
                 $facts = Checks::facts(Checks::visible($response->body));
                 if (!$facts['noindex'] && Checks::isItsOwn($facts['canonical'], $manifest['site']['url'] . $encoded)) {
                     $this->indexed[] = ['path' => $encoded, 'title' => $facts['titles'][0] ?? '', 'description' => $facts['meta']['description'] ?? ''];
@@ -566,6 +612,8 @@ final class Builder
                 $this->failed('pages/404.mor', '404', 500, $failure);
             } elseif ($this->checking) {
                 $this->rendered[] = ['url' => '/404', 'file' => 'pages/404.mor', 'html' => $response->body];
+            } elseif ($this->static) {
+                file_put_contents("$out/404.html", BasePath::add($response->body, $this->base));
             }
         }
 
@@ -652,6 +700,11 @@ final class Builder
     {
         if (is_file("{$this->root}/public$url")) {
             $this->problem("public$url", 1, "public$url takes the address of a page; rename one of them");
+        }
+        // A static site keeps its pages in the same folder as these files.
+        $page = rtrim($url, '/') . '/index.html';
+        if ($this->static && is_file("{$this->root}/public$page")) {
+            $this->problem("public$page", 1, "public$page takes the place of a page; remove or rename it");
         }
     }
 

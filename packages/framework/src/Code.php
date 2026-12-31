@@ -32,6 +32,7 @@ enum Code: string
     case PageLanguage = 'E026';
     case BadJsonLd = 'E027';
     case MissingModule = 'E028';
+    case NotStatic = 'E029';
     /** A code starting with W is a warning. */
     case NoSample = 'W001';
     case DuplicateDescription = 'W002';
@@ -65,6 +66,7 @@ enum Code: string
             self::DuplicateDescription => 'Write one sentence for each page about what that page offers.',
             self::PageLanguage => 'Write the language of the text on <html lang="..."> in the layout, the same as \'language\' in config/site.php.',
             self::BadJsonLd => 'Give each entry \'@context\' => \'https://schema.org\' and an \'@type\'.',
+            self::NotStatic => 'Remove "dynamic;" and submit(), or build without --static and use a host with PHP.',
             self::MissingModule => 'Create that file in client/, or correct the name; write it in full, as in \'client/money.js\'.',
             self::NoSharePicture => 'Ask the user for a picture (1200 x 630 works well), put it in public/ and set \'image\' in config/site.php. Do not make one up.',
             self::HiddenQuestion => 'Print every faq() question on the page, with its answer.',

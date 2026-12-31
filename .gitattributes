@@ -8,3 +8,6 @@
 /packages/framework/docker export-ignore
 /packages/framework/phpunit.xml export-ignore
 /packages/framework/tests export-ignore
+
+/site export-ignore
+/.github export-ignore

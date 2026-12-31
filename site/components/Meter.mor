@@ -1,0 +1,29 @@
+<div>
+  <p class="note">The measurements need JavaScript. The page above did not.</p>
+  <dl class="figures" hidden>
+    <div><dt>Downloaded</dt><dd data-of="size"></dd></div>
+    <div><dt>Page ready after</dt><dd data-of="ready"></dd></div>
+    <div><dt>Files requested</dt><dd data-of="files"></dd></div>
+    <div><dt>Of it JavaScript</dt><dd data-of="script"></dd></div>
+  </dl>
+</div>
+
+<client>
+export function mount(el) {
+  const kb = (entries) => `${(entries.reduce((sum, e) => sum + e.encodedBodySize, 0) / 1024).toFixed(1)} KB`;
+  const show = (of, value) => { el.querySelector(`[data-of="${of}"]`).textContent = value; };
+  const measure = () => {
+    const [page] = performance.getEntriesByType('navigation');
+    if (!page) return;
+    const files = performance.getEntriesByType('resource');
+    show('size', kb([page, ...files]));
+    show('ready', `${Math.round(page.domContentLoadedEventEnd)} ms`);
+    show('files', files.length + 1);
+    show('script', kb(files.filter((f) => f.name.endsWith('.js'))));
+    el.querySelector('dl').hidden = false;
+    el.querySelector('.note').hidden = true;
+  };
+  if (document.readyState === 'complete') measure();
+  else addEventListener('load', measure, { once: true });
+}
+</client>

@@ -1,0 +1,73 @@
+:root {
+  --wood: #1c1917;
+  --deep: #0c0a09;
+  --paper: #fafaf9;
+  --dust: #bdb5ae;
+  --amber: #fbbf24;
+  --ochre: #d97706;
+  --edge: clamp(1.25rem, 6vw, 6rem);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--wood); color: var(--paper); font: 1.125rem/1.6 system-ui, sans-serif; }
+a { color: var(--amber); text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+h1, h2, h3 { line-height: 1; letter-spacing: -.035em; font-weight: 900; margin: 0 0 1rem; text-wrap: balance; }
+h1 { font-size: clamp(3.75rem, 13vw, 11rem); letter-spacing: -.06em; }
+h2 { font-size: clamp(2rem, 5vw, 4rem); }
+h3 { font-size: 1.4rem; letter-spacing: -.02em; }
+p { max-width: 36em; margin: 0 0 1.25rem; }
+code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }
+section, .top, footer { padding-inline: var(--edge); }
+section { padding-block: clamp(3.5rem, 8vw, 7rem); }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 1rem; top: 1rem; z-index: 1; }
+.top { display: flex; justify-content: space-between; padding-block: 1rem; }
+.top a { display: inline-block; padding-block: .5rem; }
+.top nav { display: flex; gap: 1.5rem; }
+.mark { font-weight: 900; color: var(--paper); text-decoration: none; }
+
+.hero { position: relative; overflow: hidden; padding-top: clamp(2rem, 6vw, 5rem); }
+.hero-words { position: relative; z-index: 1; }
+.joint { position: absolute; right: 0; bottom: 2rem; width: min(42vw, 36rem); }
+.mortise { fill: var(--ochre); }
+.tenon { fill: var(--amber); animation: join .35s .25s cubic-bezier(.7, 0, .2, 1) both; }
+@keyframes join { from { transform: translateX(-45vw); } }
+@media (max-width: 60rem) {
+  .joint { position: static; display: block; width: 100%; margin-top: 2rem; }
+}
+
+.command { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .75rem; }
+.command code { background: var(--deep); border-left: .4rem solid var(--amber); padding: .8rem 1rem; overflow-wrap: anywhere; }
+button { font: inherit; font-weight: 700; cursor: pointer; border: 0; padding: .65rem 1.25rem; background: var(--amber); color: var(--deep); }
+button:hover { background: var(--paper); }
+
+.measured { background: var(--amber); color: var(--deep); }
+.measured :focus-visible { outline-color: var(--deep); }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 2rem; margin: 2rem 0; }
+.figures[hidden] { display: none; }
+.figures dt { font-weight: 600; }
+.figures dd { margin: 0; font-size: clamp(2.75rem, 6vw, 5.5rem); font-weight: 900; line-height: 1; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.bench { font-size: 1rem; margin: 0; }
+
+.split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0; margin-top: 2rem; }
+.split pre { margin: 0; padding: 1.5rem; background: var(--deep); overflow-x: auto; line-height: 1.5; }
+.running { display: grid; place-content: center; padding: 2rem; border: .4rem solid var(--ochre); }
+.hello h3 { font-size: 3rem; }
+.hello output { display: block; min-height: 1.6em; margin-top: 1rem; font-weight: 700; }
+@media (max-width: 55rem) { .split { grid-template-columns: minmax(0, 1fr); } }
+
+.loop { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 2rem; padding: 0; list-style: none; counter-reset: step; margin-top: 2.5rem; }
+.loop li { counter-increment: step; border-top: .4rem solid var(--ochre); padding-top: 1rem; }
+.loop li::before { content: counter(step); display: block; font-size: 3rem; font-weight: 900; color: var(--amber); line-height: 1.2; }
+.loop p, .features dd { color: var(--dust); }
+
+.features { margin: 2.5rem 0 0; }
+.features div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 1rem; padding-block: 1.25rem; border-top: 1px solid #57534e; }
+.features dt { font-weight: 800; font-size: 1.4rem; }
+.features dd { margin: 0; max-width: 36em; }
+@media (max-width: 40rem) { .features div { grid-template-columns: minmax(0, 1fr); } }
+
+.start { background: var(--deep); }
+footer { padding-block: 2rem; color: var(--dust); font-size: 1rem; }
+
+@media (prefers-reduced-motion: reduce) { .tenon { animation: none; } }

@@ -8,8 +8,8 @@ $usage = <<<'USAGE'
 Usage: mortise <command>
   init                    put the starter site in an empty project
   dev [--port=8000]       serve the site locally, recompiling on change
-  check [--json]          compile and render every page, and report problems
-  build [--json]          write dist/
+  check [--json] [--static]  compile and render every page, and report problems
+  build [--json] [--static]  write dist/; --static: plain files, no PHP on the host
   list [--json]           components and their props
   make:page <path>        for example about, blog/index or blog/[slug]
   make:component <Name>   for example Card or form/Input
@@ -128,7 +128,7 @@ register_shutdown_function(static function () use (&$done, $report): void {
 });
 
 ob_start();
-$builder = new Mortise\Build\Builder($root);
+$builder = new Mortise\Build\Builder($root, in_array('--static', $argv, true));
 $problems = $command === 'build' ? $builder->build() : $builder->check();
 $done = true;
 exit($report($problems));

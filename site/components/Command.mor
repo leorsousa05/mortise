@@ -1,0 +1,24 @@
+<server>
+  prop string $text;
+</server>
+
+<div class="command">
+  <code>{$text}</code>
+  <button type="button" hidden>Copy</button>
+  <span role="status"></span>
+</div>
+
+<client>
+export function mount(el, { on }) {
+  const status = el.querySelector('span');
+  el.querySelector('button').hidden = !navigator.clipboard;
+  on('click', 'button', async () => {
+    try {
+      await navigator.clipboard.writeText(el.querySelector('code').textContent);
+      status.textContent = 'Copied';
+    } catch {
+      status.textContent = 'Select the text and copy it';
+    }
+  });
+}
+</client>

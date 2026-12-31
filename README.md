@@ -13,7 +13,7 @@
 Mortise is a PHP frontend framework built to be used with a coding agent: server components with a small template language of its own, opt-in JavaScript islands, static pages by default, and errors an agent can act on. It needs no Node, database or third-party runtime dependencies.
 
 > [!WARNING]
-> Early version (0.x). It is **not on Packagist** yet, the language can still change between releases, and it has not been tried on a real shared host.
+> Early version (0.x). The language can still change between releases, and it has not been tried on a real shared host.
 
 <img src="https://raw.githubusercontent.com/leorsousa05/mortise/main/docs/assets/how-it-works.svg" alt="You describe the site, your agent writes it, mortise check says what to fix, mortise build writes static pages" width="100%">
 
@@ -38,6 +38,8 @@ It reads `AGENTS.md` and `LANGUAGE.md`, which `init` puts there.
 <img src="https://raw.githubusercontent.com/leorsousa05/mortise/main/docs/assets/example.png" alt="Home page of a made-up bakery site: opening times, three breads with prices and a list of questions" width="720">
 <br><em>A made-up bakery site that a coding agent built with Mortise.</em>
 </div>
+
+For a host without PHP, such as GitHub Pages, run `vendor/bin/mortise build --static` and publish `dist/public/`. Pages with forms or `dynamic;` need PHP. The website in [`site/`](https://github.com/leorsousa05/mortise/tree/main/site) is built this way.
 
 ## One file, one component
 
@@ -87,7 +89,7 @@ Save it as `components/Hello.mor` and use it as `<Hello name="Ana" />`. CSS stay
 | `mortise init` | Puts the starter site in the project, keeping files you have |
 | `mortise dev` | Serves the site and recompiles on change |
 | `mortise check` | Renders every page and reports problems (`--json`) |
-| `mortise build` | Writes `dist/` (`--json`) |
+| `mortise build` | Writes `dist/` (`--json`); `--static` writes plain files for hosts without PHP |
 | `mortise make:page about` | New page |
 | `mortise make:component Card` | New component |
 | `mortise list` | Components and their props (`--json`) |
@@ -105,9 +107,9 @@ Measured by `packages/framework/bench/run.sh` on the starter site (PHP 8.3, OPca
 
 | What | Result | Target |
 | --- | --- | --- |
-| Static page, median server time | 1.1 ms | under 10 ms |
-| Dynamic page, median server time | 1.7 ms | under 30 ms |
-| Island runtime | 2.6 KB gzip | under 3 KB |
+| Static page, median server time | 1.0 ms | under 10 ms |
+| Dynamic page, median server time | 1.6 ms | under 30 ms |
+| Island runtime | 2.7 KB gzip | under 3 KB |
 | JavaScript on a page without islands | 0 | 0 |
 | Lighthouse mobile performance | 100 | 95 or more |
 
@@ -130,6 +132,7 @@ framework/bench/run.sh          # speed targets; LIGHTHOUSE=1 adds Lighthouse
 | --- | --- |
 | `packages/framework` | The compiler, command line, docs for agents and tests |
 | `packages/skeleton` | The starter site that `mortise init` copies |
+| `site` | The website of Mortise, published with GitHub Pages |
 | `docs/superpowers` | Designs and plans |
 
 `composer.json` at the root is what Packagist reads: push a tag such as `v0.1.0` to release. To try a change on a site before that, in the site:

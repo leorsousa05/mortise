@@ -28,6 +28,7 @@ final class Checks
         private readonly Router $router,
         private readonly array $known,
         private readonly array $shared = [],
+        private readonly bool $static = false,
     ) {}
 
     /**
@@ -328,7 +329,8 @@ final class Checks
     {
         // <base href> moves where relative links start.
         $base = self::elements($html, 'base')[0][1]['href'] ?? '';
-        $from = str_starts_with($base, '/') ? $base : $url;
+        // A static host serves a page from its folder, so relative links start inside it.
+        $from = str_starts_with($base, '/') ? $base : ($this->static ? rtrim($url, '/') . '/' : $url);
         $links = ['a' => ['href'], 'link' => ['href'], 'img' => ['src'], 'video' => ['src', 'poster'], 'audio' => ['src'], 'source' => ['src'], 'form' => ['action']];
         foreach (self::elements($html, implode('|', array_keys($links))) as [$tag, $found]) {
             if ($tag === 'img' && !isset($found['alt'])) {

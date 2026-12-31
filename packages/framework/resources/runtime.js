@@ -1,5 +1,5 @@
 // Mortise islands: imports a component's module when its element needs it.
-export function run(window, load = (url) => import(url)) {
+export function run(window, load = (url) => import(url), folder = '/_mortise/') {
   const { document, location } = window;
   const mounted = new Map();
   const stores = new Map();
@@ -71,7 +71,7 @@ export function run(window, load = (url) => import(url)) {
   function moduleUrl(src) {
     const url = new URL(src, location.href);
     const written = url.origin === location.origin && !url.search && !url.hash
-      && /^\/_mortise\/[a-z0-9-]+\.js$/.test(url.pathname);
+      && url.pathname.startsWith(folder) && /^[a-z0-9-]+\.js$/.test(url.pathname.slice(folder.length));
     return written ? url.href : null;
   }
 
@@ -193,4 +193,5 @@ export function run(window, load = (url) => import(url)) {
   }).observe(document, { childList: true, subtree: true });
 }
 
-if (typeof document !== 'undefined') run(window);
+// Modules come from the folder this file is in, which has a path in front of it on some hosts.
+if (typeof document !== 'undefined') run(window, undefined, new URL('.', import.meta.url).pathname);

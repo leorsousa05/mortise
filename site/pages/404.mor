@@ -1,0 +1,11 @@
+<server>
+  function head(Head $head): void
+  {
+      $head->title('Page not found');
+  }
+</server>
+
+<section>
+  <h1>Not here.</h1>
+  <p><a href="/">Go to the home page</a></p>
+</section>

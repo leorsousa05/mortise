@@ -21,6 +21,7 @@ A site is pages, layouts and components in `.mor` files, rendered by PHP. Pages 
 vendor/bin/mortise dev                     # http://127.0.0.1:8000, recompiles on change
 vendor/bin/mortise check --json            # renders every page; [] means clean
 vendor/bin/mortise build                   # writes dist/
+vendor/bin/mortise build --static          # plain files, no PHP on the host; no dynamic; or submit(); url may have a path
 vendor/bin/mortise make:page blog/[slug]   # a page that passes check
 vendor/bin/mortise make:component Card
 vendor/bin/mortise list --json             # components, their props and slots

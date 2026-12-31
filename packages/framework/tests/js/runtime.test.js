@@ -240,3 +240,12 @@ test('a saved copy cannot reach the prototype, and another tab clearing storage 
   window.dispatchEvent(new window.StorageEvent('storage', { key: null }));
   assert.equal(basket.rye, undefined);
 });
+
+test('modules load only from the folder the runtime is in', async () => {
+  const src = (id, path) => `<div id="${id}" data-island="${path}" data-when="load" data-props="{}"></div>`;
+  const { window, log } = page(src('a', '/m/_mortise/a.js') + src('b', '/_mortise/b.js') + src('c', '/x/_mortise/c.js'));
+  const loaded = [];
+  run(window, async (url) => { loaded.push(url); return { mount: () => {} }; }, '/m/_mortise/');
+  await tick();
+  assert.deepEqual(loaded, ['https://site.test/m/_mortise/a.js']);
+});

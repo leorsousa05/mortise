@@ -1,0 +1,62 @@
+<server>
+  function head(Head $head): void
+  {
+      $head->title('Mortise: fast PHP sites your coding agent can check');
+      $head->description('A PHP frontend framework with static pages, no JavaScript until you ask, built-in SEO and errors a coding agent can fix.');
+  }
+</server>
+
+<section class="hero">
+  <div class="hero-words">
+    <h1>No waiting.</h1>
+    <p>Mortise is a PHP framework your coding agent can check. Pages are plain HTML, ready before anyone asks, with no JavaScript until you want some.</p>
+    <Command text="composer require mortise/framework" client="load" />
+  </div>
+  <svg class="joint" viewBox="0 0 560 280" aria-hidden="true">
+    <path class="mortise" d="M300 0h260v280H300v-90h120V90H300z"/>
+    <path class="tenon" d="M0 60h230v30h190v100H230v30H0z"/>
+  </svg>
+</section>
+
+<section class="measured" aria-labelledby="measured">
+  <h2 id="measured">This page, measured on your device</h2>
+  <Meter client="load" />
+  <p class="bench">Benchmarks of a built site on Apache in Docker, Ryzen 5 5500: a static page answers in about 1 ms and a dynamic one in under 2 ms (medians). The island runtime is 2.7 KB gzipped.</p>
+</section>
+
+<section class="file" aria-labelledby="file">
+  <h2 id="file">One file is one component</h2>
+  <p>Markup, PHP, style and browser code together. On the right is this exact file, running.</p>
+  <div class="split">
+    <pre tabindex="0"><code>{\Sample::hello()}</code></pre>
+    <div class="running"><Hello name="Ana" client="load" /></div>
+  </div>
+</section>
+
+<section aria-labelledby="loop">
+  <h2 id="loop">Your agent writes it.<br>Mortise checks it.</h2>
+  <ol class="loop">
+    <li><h3>You describe the site</h3><p>In your own words, to Claude Code, Cursor or another agent.</p></li>
+    <li><h3>The agent writes pages</h3><p>It reads one language reference that comes with the project.</p></li>
+    <li><h3><code>mortise check</code> answers</h3><p>Each problem has a file, a line and a fix. The agent repeats until there are none.</p></li>
+    <li><h3><code>mortise build</code> ships</h3><p>Static files for any host, or PHP beside Apache for forms and live pages.</p></li>
+  </ol>
+</section>
+
+<section aria-labelledby="built-in">
+  <h2 id="built-in">Built in</h2>
+  <dl class="features">
+    <div><dt>Search and answer engines</dt><dd>Canonical and share tags, sitemap, <code>llms.txt</code>, breadcrumbs, and article, product, FAQ and local business data.</dd></div>
+    <div><dt>Interactivity when needed</dt><dd>Islands that load on demand, shared files and a small shared store.</dd></div>
+    <div><dt>Pictures</dt><dd><code>&lt;Image&gt;</code> makes WebP copies in several sizes and loads them lazily.</dd></div>
+    <div><dt>Forms</dt><dd>Validation on your server, cross-site posts refused, no token to add.</dd></div>
+  </dl>
+</section>
+
+<section class="start" aria-labelledby="start">
+  <h2 id="start">Start a site</h2>
+  <p>You need PHP 8.3 or newer and Composer.</p>
+  <Command text="composer require mortise/framework" client="visible" />
+  <Command text="vendor/bin/mortise init" client="visible" />
+  <Command text="vendor/bin/mortise dev" client="visible" />
+</section>
