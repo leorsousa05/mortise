@@ -8,7 +8,7 @@
     <button type="button" aria-label="Show the source of {$file}" hidden>Show the source</button>
   </div>
   <div class="face"><slot /></div>
-  <pre tabindex="0" hidden><code>{\Site::source($file)}</code></pre>
+  <pre tabindex="0" hidden><code>{@html \Site::highlight(\Site::source($file))}</code></pre>
 </div>
 
 <client>

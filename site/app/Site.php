@@ -2,6 +2,35 @@
 /** What the page shows about itself: its own sources, so they cannot go stale. */
 final class Site
 {
+    /** Colours a piece of .mor code. Every part is escaped, so the result is safe to print as HTML. */
+    public static function highlight(string $code): string
+    {
+        $html = '';
+        // Keywords only count inside <server> and <client>; in markup they are ordinary words.
+        foreach (preg_split('~(<(?:server|client)>.*?</(?:server|client)>)~s', $code, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$code] as $i => $part) {
+            $words = $i % 2 ? '|(?<k>\b(?:as|async|await|catch|class|const|else|export|for|foreach|function|if|let|new|of|prop|public|return|state|static|string|try)\b)' : '';
+            $pattern = '~(?<c><!--.*?-->|/\*.*?\*/|(?<![:\\\\])//[^\n]*)'
+                . '|(?<s>(?<![A-Za-z])(?:"[^"\n]*"|\'[^\'\n]*\'|`[^`]*`))'
+                . '|(?<t></?[A-Za-z][\w-]*|(?<![-=])/?>|\{[#/@:]\w+)'
+                . '|(?<v>\$\w+)|(?<n>\b\d+\b)' . $words . '~s';
+            $at = 0;
+            preg_match_all($pattern, $part, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+            foreach ($matches as $match) {
+                foreach (['c', 's', 't', 'v', 'n', 'k'] as $kind) {
+                    [$text, $from] = $match[$kind] ?? ['', -1];
+                    if ($from >= 0 && $text !== '') {
+                        $html .= htmlspecialchars(substr($part, $at, $from - $at)) . "<span class=\"$kind\">" . htmlspecialchars($text) . '</span>';
+                        $at = $from + strlen($text);
+                        break;
+                    }
+                }
+            }
+            $html .= htmlspecialchars(substr($part, $at));
+        }
+
+        return $html;
+    }
+
     /** $files is one name, or several joined with " + ". */
     public static function source(string $files): string
     {

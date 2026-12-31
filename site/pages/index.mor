@@ -40,7 +40,7 @@
     {#each \Site::MISTAKES as $title => $m}
       <details name="mistake">
         <summary>{$title}</summary>
-        <pre tabindex="0"><code>{$m[0]}</code></pre>
+        <pre tabindex="0"><code>{@html \Site::highlight($m[0])}</code></pre>
         <p class="error"><b>{$m[1]}</b> {$m[2]}</p>
         <p class="fix">{$m[3]}</p>
       </details>

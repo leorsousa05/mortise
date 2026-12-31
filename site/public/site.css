@@ -213,3 +213,11 @@ h2.rise:not(.in) { opacity: 0; transform: perspective(40rem) rotateX(-70deg) tra
 .others dt { font-size: .85rem; opacity: .75; }
 .others dd { margin: 0 0 .5rem; font-weight: 800; font-size: 1.15rem; }
 .others p { margin: auto 0 0; font-size: 1rem; }
+
+/* Code colours, on the dark background every <pre> has. */
+pre .k { color: #fbbf24; font-weight: 700; }
+pre .t { color: #ff8a75; }
+pre .s { color: #8fe3a0; }
+pre .v { color: #8ecbff; }
+pre .n { color: #f0abfc; }
+pre .c { color: #a8a29e; font-style: italic; }

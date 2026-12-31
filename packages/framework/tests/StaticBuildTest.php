@@ -96,6 +96,25 @@ final class StaticBuildTest extends SiteTestCase
         $this->assertSame([['E020', 'pages/about.mor']], $this->codes((new Builder($this->root, true))->check()));
     }
 
+    public function testTheWebsiteColoursCodeWithoutChangingOrRunningIt(): void
+    {
+        $site = dirname(__DIR__, 3) . '/site';
+        require_once "$site/app/Site.php";
+        $sources = array_map(file_get_contents(...), glob("$site/components/*.mor"));
+        foreach ([...$sources, '<p>{$_GET["q"]}</p>', "it's <script>x</script> & 'y'"] as $code) {
+            $html = \Site::highlight($code);
+            $this->assertSame($code, html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
+            $this->assertStringNotContainsString('<', preg_replace('~</?span( class="[a-z]")?>~', '', $html));
+        }
+        $this->assertStringContainsString('<span class="k">const</span>', \Site::highlight('<client>const a = 1;</client>'));
+        $this->assertStringNotContainsString('class="k"', \Site::highlight('<p>ready for const</p>'));
+        // The arrows of PHP and JavaScript do not end a tag.
+        $this->assertStringNotContainsString('class="t"', \Site::highlight('$this->name; (x) => x;'));
+        // Too large to split into blocks: still shown, not lost.
+        $long = '<client>' . str_repeat('a ', 1_500_000) . '</client>';
+        $this->assertSame($long, html_entity_decode(strip_tags(\Site::highlight($long)), ENT_QUOTES | ENT_HTML5));
+    }
+
     public function testTheWebsiteOfTheFrameworkChecksAndBuilds(): void
     {
         if (!function_exists('imagewebp')) {
