@@ -11,7 +11,7 @@ export function mount() {
     }
   }, { rootMargin: '0px 0px -10% 0px' });
   // Only what is still below the screen waits, so nothing already read disappears.
-  for (const part of document.querySelectorAll('main h2, .bars li, .features div, .flip, .start .joint')) {
+  for (const part of document.querySelectorAll('main h2, .bars li, .features div, .flip, .mistakes details, .chart, .others li, .start .joint')) {
     if (part.getBoundingClientRect().top < innerHeight) continue;
     part.classList.add('rise');
     seen.observe(part);

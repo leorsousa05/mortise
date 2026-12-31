@@ -18,6 +18,24 @@ final class Site
         ['Next.js 16.5.3', 136, 26, 369, 'nextdotjs'],
     ];
 
+    /**
+     * The three visible faces of one block in the chart, as SVG points. $max is the tallest, 260 high.
+     *
+     * @return array{front: string, side: string, top: string, label: int}
+     */
+    public static function tower(int $place, int $value, int $max): array
+    {
+        $left = 20 + $place * 150;
+        $right = $left + 90;
+        $top = 320 - max($value ? 16 : 3, (int) round($value * 260 / $max));
+        return [
+            'front' => "$left,$top $right,$top $right,320 $left,320",
+            'side' => "$right,$top " . ($right + 30) . ',' . ($top - 18) . ' ' . ($right + 30) . ",302 $right,320",
+            'top' => "$left,$top " . ($left + 30) . ',' . ($top - 18) . ' ' . ($right + 30) . ',' . ($top - 18) . " $right,$top",
+            'label' => $top - 32,
+        ];
+    }
+
     /** From each project's own documentation, read on 31 December 2026: name, docs, language, Node.js, static files, when to pick it. */
     public const OTHERS = [
         ['Laravel with Livewire', 'https://laravel.com/docs/vite', 'PHP', 'Yes with Vite, 16 or newer', 'Not in the pages we read', 'You are building an application with a database and accounts, without leaving PHP.', 'laravel'],

@@ -63,44 +63,57 @@
   <h2 id="numbers">By the numbers.</h2>
   <p class="lede">The same small page, built with each one at its default settings: a heading, a line and a list of three breads.</p>
   <h3>JavaScript the page makes a visitor download</h3>
-  <ul class="bars">
-    {#each \Site::MEASURED as $m}
-      <li><span><img class="logo" src="/logos/{$m[4]}.svg" alt="" width="24" height="24"> {$m[0]}</span><b>{$m[1]} KB</b><meter max="136" value="{$m[1]}" aria-hidden="true"></meter></li>
-    {/each}
-  </ul>
-  <h3>What you install to build it</h3>
-  <div class="table short" tabindex="0" role="region" aria-label="What you install to build it">
-    <table>
-      <thead><tr><th scope="col">Framework</th><th scope="col">Packages</th><th scope="col">Disk space</th></tr></thead>
-      <tbody>
-        {#each \Site::MEASURED as $m}
-          <tr><th scope="row"><img class="logo" src="/logos/{$m[4]}.svg" alt="" width="24" height="24"> {$m[0]}</th><td>{$m[2]}</td><td>{$m[3]} MB</td></tr>
-        {/each}
-        <tr><th scope="row"><img class="logo" src="/logos/laravel.svg" alt="" width="24" height="24"> Laravel, no dev packages</th><td>77</td><td>50 MB</td></tr>
-        <tr><th scope="row"><img class="logo" src="/logos/symfony.svg" alt="" width="24" height="24"> Symfony skeleton, no dev packages</th><td>32</td><td>13 MB</td></tr>
-      </tbody>
-    </table>
+  <div class="chart">
+    <svg viewBox="0 0 760 400" role="img" aria-label="Mortise 0 KB, Astro 0 KB, SvelteKit 32 KB, Nuxt 41 KB, Next.js 136 KB">
+      {#each \Site::MEASURED as $i => $m}
+        <g class="tower {$m[4]}">
+          <polygon class="front" points="{\Site::tower($i, $m[1], 136)['front']}" />
+          <polygon class="side" points="{\Site::tower($i, $m[1], 136)['side']}" />
+          <polygon class="cap" points="{\Site::tower($i, $m[1], 136)['top']}" />
+          <text class="kb" x="{65 + $i * 150}" y="{\Site::tower($i, $m[1], 136)['label']}">{$m[1]} KB</text>
+          <image href="/logos/{$m[4]}.svg" x="{49 + $i * 150}" y="332" width="32" height="32" />
+          <text class="name" x="{65 + $i * 150}" y="388">{explode(' ', $m[0])[0]}</text>
+        </g>
+      {/each}
+    </svg>
   </div>
-  <p class="note">Measured on 31 December 2026 with Node 22 and Composer in Docker. <a href="https://github.com/leorsousa05/mortise/blob/main/packages/framework/bench/compare.sh">Run it yourself</a>. Sizes are gzipped. Astro matches Mortise on JavaScript and its HTML is smaller here (190 bytes against 514, which carry Mortise's SEO tags). SvelteKit can send none with csr = false. Laravel and Symfony render on a server, so they are compared by install size only.</p>
+  <h3>Disk space you install to build it</h3>
+  <div class="chart">
+    <svg viewBox="0 0 760 428" role="img" aria-label="Mortise 1 MB in 1 package, Astro 192 MB in 196, SvelteKit 51 MB in 43, Nuxt 217 MB in 451, Next.js 369 MB in 26">
+      {#each \Site::MEASURED as $i => $m}
+        <g class="tower {$m[4]}">
+          <polygon class="front" points="{\Site::tower($i, $m[3], 369)['front']}" />
+          <polygon class="side" points="{\Site::tower($i, $m[3], 369)['side']}" />
+          <polygon class="cap" points="{\Site::tower($i, $m[3], 369)['top']}" />
+          <text class="kb" x="{65 + $i * 150}" y="{\Site::tower($i, $m[3], 369)['label']}">{$m[3]} MB</text>
+          <image href="/logos/{$m[4]}.svg" x="{49 + $i * 150}" y="332" width="32" height="32" />
+          <text class="name" x="{65 + $i * 150}" y="388">{explode(' ', $m[0])[0]}</text>
+          <text class="count" x="{65 + $i * 150}" y="416">{$m[2]} pkg</text>
+        </g>
+      {/each}
+    </svg>
+  </div>
+  <p class="note">Measured on 31 December 2026 with Node 22 and Composer in Docker: Mortise 0.2.0, Astro 7.5.5, SvelteKit 3.7.0, Nuxt 4.7.1, Next.js 16.5.3; "pkg" is packages installed. <a href="https://github.com/leorsousa05/mortise/blob/main/packages/framework/bench/compare.sh">Run it yourself</a>. JavaScript sizes are gzipped. Astro matches Mortise on JavaScript and its HTML is smaller here (190 bytes against 514, which carry Mortise's SEO tags). SvelteKit can send none with csr = false. Laravel and Symfony render on a server: without dev packages they install 77 packages in 50 MB, and 32 in 13 MB.</p>
 </section>
 
 <section class="wood" aria-labelledby="compare">
   <h2 id="compare">Next to the others.</h2>
   <p class="lede">Most of these are older, bigger and do more. Mortise is for sites where small, fast and checkable matter most.</p>
-  <div class="table" tabindex="0" role="region" aria-labelledby="compare">
-    <table>
-      <thead>
-        <tr><th scope="col">Framework</th><th scope="col">Written in</th><th scope="col">Needs Node.js</th><th scope="col">Plain static files</th><th scope="col">When to pick it</th></tr>
-      </thead>
-      <tbody>
-        <tr class="us"><th scope="row"><img class="logo" src="/logos/mortise.svg" alt="" width="24" height="24"> Mortise</th><td>PHP</td><td>No</td><td>Yes, build --static</td><td>Sites made of pages, with forms if your host runs PHP. No database layer, no logins, a small ecosystem, still 0.x.</td></tr>
-        {#each \Site::OTHERS as $other}
-          <tr><th scope="row"><a href="{$other[1]}"><img class="logo" src="/logos/{$other[6]}.svg" alt="" width="24" height="24"> {$other[0]}</a></th><td>{$other[2]}</td><td>{$other[3]}</td><td>{$other[4]}</td><td>{$other[5]}</td></tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
-  <p class="note">JavaScript on a page with nothing interactive: Mortise sends none, Astro sends none by default, SvelteKit sends it unless you set csr = false. Facts from each project's documentation, read on 31 December 2026; the last column is our opinion. No server speed comparison, because we have not run one.</p>
+  <ul class="others">
+    <li class="us">
+      <h3><img class="mark-big" src="/logos/mortise.svg" alt="" width="56" height="56"> Mortise</h3>
+      <dl><div><dt>Written in</dt><dd>PHP</dd></div><div><dt>Needs Node.js</dt><dd>No</dd></div><div><dt>Static files</dt><dd>Yes, build --static</dd></div></dl>
+      <p>Pick it for sites made of pages, with forms if your host runs PHP. No database layer, no logins, a small ecosystem, still 0.x.</p>
+    </li>
+    {#each \Site::OTHERS as $other}
+      <li>
+        <h3><img class="mark-big" src="/logos/{$other[6]}.svg" alt="" width="56" height="56"> <a href="{$other[1]}">{$other[0]}</a></h3>
+        <dl><div><dt>Written in</dt><dd>{$other[2]}</dd></div><div><dt>Needs Node.js</dt><dd>{$other[3]}</dd></div><div><dt>Static files</dt><dd>{$other[4]}</dd></div></dl>
+        <p>{$other[5]}</p>
+      </li>
+    {/each}
+  </ul>
+  <p class="note">JavaScript on a page with nothing interactive: Mortise sends none, Astro sends none by default, SvelteKit sends it unless you set csr = false. Facts from each project's documentation, read on 31 December 2026; when to pick each is our opinion. No server speed comparison, because we have not run one.</p>
 </section>
 
 <section class="paper" aria-labelledby="built-in">
