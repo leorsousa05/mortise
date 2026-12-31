@@ -9,6 +9,7 @@ use Mortise\Cli\Project;
 final class DocsTest extends SiteTestCase
 {
     private const AI = __DIR__ . '/../ai';
+    private const SKILLS = __DIR__ . '/../../../skills';
     private const SKELETON = __DIR__ . '/../../skeleton';
     /** All a new site has left to do: it needs a share picture, which only its owner can give. */
     private const NO_PICTURE = [['W003', 'config/site.php', 1]];
@@ -52,6 +53,16 @@ final class DocsTest extends SiteTestCase
         $this->assertSame(self::NO_PICTURE, $this->check());
     }
 
+    public function testEveryRecipeInTheSkillPassesCheck(): void
+    {
+        $this->useSkeleton();
+        preg_match_all('/^```(?:mor|php) (\S+)\n(.*?)^```$/ms', file_get_contents(self::SKILLS . '/mortise-website/references/recipes.md'), $blocks);
+        $this->assertCount(8, $blocks[1]);
+        $this->write(array_combine($blocks[1], $blocks[2]));
+
+        $this->assertSame(self::NO_PICTURE, $this->check());
+    }
+
     public function testEveryHeadHelperIsInACheckedExample(): void
     {
         preg_match_all('/^```mor \S+\n(.*?)^```$/ms', file_get_contents(self::AI . '/LANGUAGE.md'), $blocks);
@@ -64,7 +75,13 @@ final class DocsTest extends SiteTestCase
     {
         $project = new Project($this->root);
         $this->assertSame(['LANGUAGE.md'], $project->sync(self::AI));
-        $this->assertSame(['skills/mortise-website/SKILL.md'], $project->sync(__DIR__ . '/../../../skills', 'skills/'));
+        $written = $project->sync(self::SKILLS, 'skills/');
+        // SKILL.md names every reference file, and names no file that is not there.
+        preg_match_all('~references/\w+\.md~', file_get_contents(self::SKILLS . '/mortise-website/SKILL.md'), $named);
+        $expected = array_map(fn ($file) => "skills/mortise-website/$file", [...$named[0], 'SKILL.md']);
+        sort($expected);
+        sort($written);
+        $this->assertSame($expected, $written);
         foreach (['/AGENTS.md' => __DIR__ . '/../../skeleton', '/LANGUAGE.md' => self::AI] as $file => $folder) {
             $this->assertStringContainsString('skills/mortise-website/SKILL.md', file_get_contents($folder . $file), $file);
         }
