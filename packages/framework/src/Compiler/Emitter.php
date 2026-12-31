@@ -35,6 +35,9 @@ final class Emitter
     private string $code = '<?php ';
     private int $line = 1;
 
+    /** @var array<string, \Mortise\Diagnostic> mistakes found so far, so that all are said at once */
+    private array $errors = [];
+
     /** @param ?array<string, true> $scope variables the markup may read; null skips the check */
     private function __construct(
         private readonly string $file,
@@ -50,7 +53,7 @@ final class Emitter
         $emitter = new self($file);
         $emitter->nodes($nodes);
 
-        return $emitter->code;
+        return $emitter->finished();
     }
 
     /** Statements to place inside a method that begins on line $line. */
@@ -61,19 +64,36 @@ final class Emitter
         $emitter->line = $line;
         $emitter->nodes($nodes);
 
-        return $emitter->code;
+        return $emitter->finished();
+    }
+
+    private function finished(): string
+    {
+        return $this->errors ? throw CompileError::all(array_values($this->errors)) : $this->code;
+    }
+
+    private function collect(CompileError $e): void
+    {
+        foreach ($e->diagnostics as $d) {
+            $this->errors["$d->line $d->message"] = $d;
+        }
     }
 
     private function nodes(array $nodes): void
     {
         foreach ($nodes as $node) {
-            match (true) {
-                $node instanceof Text => $this->literal($node->text),
-                $node instanceof Expr => $this->output($node),
-                $node instanceof Element => $this->element($node),
-                $node instanceof IfBlock => $this->ifBlock($node),
-                $node instanceof EachBlock => $this->each($node),
-            };
+            try {
+                match (true) {
+                    $node instanceof Text => $this->literal($node->text),
+                    $node instanceof Expr => $this->output($node),
+                    $node instanceof Element => $this->element($node),
+                    $node instanceof IfBlock => $this->ifBlock($node),
+                    $node instanceof EachBlock => $this->each($node),
+                };
+            } catch (CompileError $e) {
+                // On to the next one: the code written so far is thrown away with the errors.
+                $this->collect($e);
+            }
         }
     }
 
@@ -358,7 +378,8 @@ final class Emitter
     {
         if ($this->scope !== null) {
             foreach (Php::unknownVariables($code, $this->scope) as $variable) {
-                $this->fail(Code::UnknownVariable, $line, "Unknown variable \$$variable");
+                // Not thrown: what follows, a loop's variables included, is still worth checking.
+                $this->collect(CompileError::at(Code::UnknownVariable, $this->file, $line, "Unknown variable \$$variable"));
             }
         }
 

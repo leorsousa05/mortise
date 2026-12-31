@@ -76,10 +76,15 @@ final class Compiler
             throw CompileError::at(Code::ServerSyntax, $file, $blocks->serverLine, 'Only a page can say dynamic; or layout');
         }
         $nodes = MarkupParser::parse($blocks->markup, $file);
+        $errors = [];
         if (str_starts_with($file, 'layouts/') && !self::hasSlot($nodes)) {
-            throw CompileError::at(Code::NoSlot, $file, 1, 'This layout has no <slot />, so every page using it comes out empty');
+            $errors[] = CompileError::at(Code::NoSlot, $file, 1, 'This layout has no <slot />, so every page using it comes out empty')->diagnostic;
         }
-        self::unused($server, $source, $file, $isPage, $blocks->client !== null);
+        try {
+            self::unused($server, $source, $file, $isPage, $blocks->client !== null);
+        } catch (CompileError $e) {
+            array_push($errors, ...$e->diagnostics);
+        }
         // The blank lines left where the blocks were are not output, and would shift every later line.
         if (($nodes[0] ?? null) instanceof Node\Text) {
             $nodes[0] = new Node\Text(ltrim($nodes[0]->text));
@@ -120,7 +125,14 @@ final class Compiler
         }
 
         $code .= "public function __render(): void { $assign";
-        $code .= Emitter::body($nodes, $file, $this->map, $variables, substr_count($code, "\n") + 1, $mark, $root);
+        try {
+            $code .= Emitter::body($nodes, $file, $this->map, $variables, substr_count($code, "\n") + 1, $mark, $root);
+        } catch (CompileError $e) {
+            array_push($errors, ...$e->diagnostics);
+        }
+        if ($errors) {
+            throw CompileError::all($errors);
+        }
 
         return $code . '} ' . $this->constructor($server) . '}';
     }

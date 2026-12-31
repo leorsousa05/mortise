@@ -4,6 +4,7 @@ namespace Mortise\Build;
 use Mortise\Http\App;
 use Mortise\Http\Request;
 use Mortise\Http\Response;
+use Mortise\Http\Router;
 use Mortise\Runtime\Escape;
 
 /**
@@ -39,15 +40,7 @@ final class DevServer
 
         [$folder, $problems] = $this->compiled();
         if ($problems) {
-            $list = '';
-            foreach ($problems as $p) {
-                $list .= '<li><b>' . Escape::text("{$p->file}:{$p->line}") . '</b> ' . Escape::text("{$p->code} {$p->message}")
-                    . '<br>Fix: ' . Escape::text($p->fix) . '</li>';
-            }
-
-            return new Response(500, "<!doctype html><title>Build problems</title><h1>Build problems</h1><ul>$list</ul>", [
-                'Content-Type' => self::TYPES['html'], 'Cache-Control' => 'no-store',
-            ]);
+            return $this->problems($problems);
         }
 
         if (str_starts_with($path, '/_mortise/')) {
@@ -61,7 +54,39 @@ final class DevServer
         App::classes("{$this->root}/app");
 
         // The host is one of ours, so a form posted to either name passes.
-        return (new App("$folder/private"))->kernel(debug: true, url: "http://$host", paths: (new Builder($this->root))->knownPaths(...))->handle($request);
+        $builder = new Builder($this->root);
+        $error = null;
+        $log = static function (\Throwable $e) use (&$error): void {
+            $error = $e;
+            error_log((string) $e);
+        };
+        $response = (new App("$folder/private"))->kernel(debug: true, url: "http://$host", paths: $builder->knownPaths(...), log: $log)->handle($request);
+        if (!$error) {
+            return $response;
+        }
+        $manifest = require "$folder/private/manifest.php";
+        $router = new Router();
+        foreach ($manifest['routes'] as $pattern => $class) {
+            $router->add($pattern, $class);
+        }
+        $page = $manifest['sources'][$router->match($request->path)?->value ?? ''] ?? 'pages';
+
+        return $this->problems([$builder->diagnose($error, $manifest['sources'], $page, "$folder/")], (string) $error);
+    }
+
+    /** @param list<\Mortise\Diagnostic> $problems */
+    private function problems(array $problems, string $trace = ''): Response
+    {
+        $list = '';
+        foreach ($problems as $p) {
+            $list .= '<li><b>' . Escape::text("{$p->file}:{$p->line}") . '</b> ' . Escape::text("{$p->code} {$p->message}")
+                . '<br>Fix: ' . Escape::text($p->fix) . '</li>';
+        }
+        $trace = $trace === '' ? '' : '<pre>' . Escape::text($trace) . '</pre>';
+
+        return new Response(500, "<!doctype html><title>Build problems</title><h1>Build problems</h1><ul>$list</ul>$trace", [
+            'Content-Type' => self::TYPES['html'], 'Cache-Control' => 'no-store',
+        ]);
     }
 
     /** @return array{string, list<\Mortise\Diagnostic>} the folder for the sources as they are now */

@@ -346,7 +346,7 @@ A page with `function submit(Request $request)` accepts a `method="post"` form. 
 
 ## CSS
 
-`<style>` applies only to the elements written in that file, not to child components or `{@html}` content. What you put in a component's slot is styled by your file, not by the component. Styles for the whole site go in `public/`, linked from the layout. `@import` is refused. `@keyframes` names are shared by the whole site, so make them unique.
+`<style>` applies only to the elements written in that file, not to child components or `{@html}` content. What you put in a component's slot is styled by your file, not by the component. Styles for the whole site go in `public/`, linked from the layout. `@import` is refused, and so are `//` comments. The `<body>` and `<html>` belong to the layout: style them there or in `public/`, not in a page or component. `@keyframes` names are shared by the whole site, so make them unique.
 
 ## Islands (JavaScript in the browser)
 

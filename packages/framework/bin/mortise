@@ -50,6 +50,11 @@ try {
     switch ($command) {
         case 'check':
         case 'build':
+            // "--statik" must not quietly run without it.
+            if ($unknown = array_diff(array_slice($argv, 2), ['--json', '--static'])) {
+                fwrite(STDERR, "Unknown: " . implode(' ', $unknown) . "\n\n$usage");
+                exit(2);
+            }
             break;
         case 'render':
             $address = '';

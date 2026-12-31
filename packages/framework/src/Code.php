@@ -35,6 +35,7 @@ enum Code: string
     case NotStatic = 'E029';
     case NoSlot = 'E030';
     case UnusedFunction = 'E031';
+    case PageFailed = 'E032';
     /** A code starting with W is a warning. */
     case NoSample = 'W001';
     case DuplicateDescription = 'W002';
@@ -70,6 +71,7 @@ enum Code: string
             self::BadJsonLd => 'Give each entry \'@context\' => \'https://schema.org\' and an \'@type\'.',
             self::NoSlot => 'Put <slot /> where the page belongs.',
             self::UnusedFunction => 'Call it, remove it, or give it the name of a hook: load, head, submit, paths, sample, layoutProps, clientData.',
+            self::PageFailed => 'Fix the line named here; submit() must end in redirect() or invalid().',
             self::NotStatic => 'Remove "dynamic;" and submit(), or build without --static and use a host with PHP.',
             self::MissingModule => 'Create that file in client/, or correct the name; write it in full, as in \'client/money.js\'.',
             self::NoSharePicture => 'Ask the user for a picture (1200 x 630 works well), put it in public/ and set \'image\' in config/site.php. Do not make one up.',

@@ -109,8 +109,7 @@ final class Builder
                     foreach ((require "$work/private/manifest.php")['routes'] as $pattern => $class) {
                         $router->add($pattern, $class);
                     }
-                    [$file, $line] = $this->locate($error, $this->sources[$router->match($path)?->value ?? ''] ?? 'dist');
-                    $this->problem($file, $line, $error::class . ': ' . str_replace("$work/", '', self::message($error)));
+                    $this->problems[] = $this->diagnose($error, $this->sources, $this->sources[$router->match($path)?->value ?? ''] ?? 'dist', "$work/");
                 }
             });
         });
@@ -159,7 +158,8 @@ final class Builder
         [$pages, $layouts, $notFound] = $this->compile($prefix, "$folder/private", "$folder/public");
         if (!$this->problems) {
             $this->writeScripts("$folder/public");
-            $this->writeManifest("$folder/private", $this->manifest($site, $pages, $layouts, $notFound));
+            // With the sources, so that an error here can name the file that was written.
+            $this->writeManifest("$folder/private", $this->manifest($site, $pages, $layouts, $notFound) + ['sources' => $this->sources]);
         }
     }
 
@@ -180,7 +180,7 @@ final class Builder
         try {
             $work();
         } catch (CompileError $e) {
-            $this->problems[] = $e->diagnostic;
+            array_push($this->problems, ...$e->diagnostics);
         } catch (\Throwable $e) {
             [$file, $line] = $this->locate($e, 'dist');
             $this->problem($file, $line, $e->getMessage());
@@ -250,17 +250,16 @@ final class Builder
         mkdir("$work/public/_mortise", 0755, true);
         $this->assets();
         [$pages, $layouts, $notFound] = $this->compile("M{$id}_", "$work/private", "$work/public");
-        if (!$this->problems) {
-            $compiled = [];
-            foreach ($this->sources as $class => $file) {
-                $compiled["$work/private/compiled/$class.php"] = $file;
-            }
-            App::classes("{$this->root}/app");
-            $this->problems = Checks::missingFunctions($compiled);
-            foreach ($this->shared() as $file => $code) {
-                if ($wrong = Checks::javascript($code)) {
-                    $this->problem($file, $wrong[0], $wrong[1], Code::BadClient);
-                }
+        // Also when some file did not compile: the others are read anyway, to say all there is at once.
+        $compiled = [];
+        foreach ($this->sources as $class => $file) {
+            $compiled["$work/private/compiled/$class.php"] = $file;
+        }
+        App::classes("{$this->root}/app");
+        array_push($this->problems, ...Checks::missingFunctions($compiled));
+        foreach ($this->shared() as $file => $code) {
+            if ($wrong = Checks::javascript($code)) {
+                $this->problem($file, $wrong[0], $wrong[1], Code::BadClient);
             }
         }
         if ($this->problems) {
@@ -780,8 +779,51 @@ final class Builder
 
             return;
         }
-        [$file, $line] = $this->locate($e, $file);
-        $this->problem($file, $line, "$url: " . self::message($e), $e instanceof BadFact ? Code::BadFact : Code::Build);
+        $d = $this->diagnose($e, $this->sources, $file);
+        $this->problems[] = new Diagnostic($d->code, $d->file, $d->line, "$url: $d->message", $d->fix);
+    }
+
+    /**
+     * What a page threw while running, as the place to change and what to do there.
+     * @param array<string, string> $sources source file by compiled class
+     * @param string $otherwise the page that was asked for
+     * @param string $folder where the compiled files are, left out of the message
+     */
+    public function diagnose(\Throwable $e, array $sources, string $otherwise, string $folder = ''): Diagnostic
+    {
+        [$file, $line] = $this->locate($e, $otherwise, $sources);
+        $message = $e::class . ': ' . self::message($e);
+        $code = $e instanceof BadFact ? Code::BadFact : Code::PageFailed;
+        $fix = match (true) {
+            $e instanceof BadFact => $code->fix(),
+            (bool) preg_match('/Undefined (array key|offset|variable|property)|on null\b|type null\b|assign null\b/', $message)
+                => 'The value is not there: use ?? or isset(), and call notFound() in load() when the address names nothing.',
+            $e instanceof \TypeError => 'Pass the type that is asked for; the message names the argument.',
+            (bool) preg_match('/undefined (method|function|constant)|not found/i', $message) => 'Use a name that exists; check the spelling.',
+            default => $code->fix(),
+        };
+
+        // app/ classes are not compiled: PHP's own file and line are the ones to open.
+        // A wrong argument is the exception: it is fixed where it was passed, not in the class that refused it.
+        $passed = $e instanceof \TypeError && preg_match('/, called in (.+?) on line (\d+)/', $e->getMessage(), $from) ? $from : null;
+        if ($passed && str_starts_with($passed[1], "{$this->root}/app/")) {
+            [$file, $line] = [substr($passed[1], strlen($this->root) + 1), (int) $passed[2]];
+        } elseif (!$passed && str_starts_with($e->getFile(), "{$this->root}/app/")) {
+            $message .= " (called from $file:$line)";
+            [$file, $line] = [substr($e->getFile(), strlen($this->root) + 1), $e->getLine()];
+        }
+
+        // A key that the layout's constructor refused can only come from the page's layoutProps().
+        $class = $e->getTrace()[0]['class'] ?? '';
+        if (str_starts_with($e->getMessage(), 'Unknown prop:') && str_starts_with($sources[$class] ?? '', 'layouts/')) {
+            $page = is_file("{$this->root}/$otherwise") ? file("{$this->root}/$otherwise") : [];
+            $declared = preg_grep('/function\s+layoutProps\b/i', $page);
+            [$file, $line] = [$otherwise, $declared ? array_key_first($declared) + 1 : 1];
+            $message = "layoutProps() gives a key that {$sources[$class]} has no prop for. " . $e->getMessage();
+            $fix = 'Rename the key to a prop of the layout, or declare that prop in the layout.';
+        }
+
+        return new Diagnostic($code->value, $file, $line, $folder === '' ? $message : str_replace($folder, '', $message), $fix);
     }
 
     /** A file in public/ with a page's address would be served in its place. */
@@ -801,18 +843,19 @@ final class Builder
      * The place in a .mor file that an exception came through; compiled files keep the line numbers.
      * @return array{string, int}
      */
-    private function locate(\Throwable $e, string $otherwise): array
+    private function locate(\Throwable $e, string $otherwise, ?array $sources = null): array
     {
+        $sources ??= $this->sources;
         $found = [];
         foreach ([['file' => $e->getFile(), 'line' => $e->getLine()], ...$e->getTrace()] as $frame) {
             $class = basename($frame['file'] ?? '', '.php');
-            if (isset($this->sources[$class])) {
-                $found[] = [$this->sources[$class], $frame['line']];
+            if (isset($sources[$class])) {
+                $found[] = [$sources[$class], $frame['line']];
             }
         }
         // A prop of the wrong type fails in the component's constructor; the fix is where it was passed.
         $first = $e->getTrace()[0] ?? [];
-        if ($e instanceof \TypeError && ($first['function'] ?? '') === '__construct' && isset($this->sources[$first['class'] ?? '']) && isset($found[1])) {
+        if ($e instanceof \TypeError && ($first['function'] ?? '') === '__construct' && isset($sources[$first['class'] ?? '']) && isset($found[1])) {
             return $found[1];
         }
 
@@ -839,7 +882,7 @@ final class Builder
 
             return true;
         } catch (CompileError $e) {
-            $this->problems[] = $e->diagnostic;
+            array_push($this->problems, ...$e->diagnostics);
         } catch (SkipFile) {
         }
 

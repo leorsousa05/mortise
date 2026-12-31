@@ -35,6 +35,16 @@ final class BlockSplitter
         }
         $blocks->markup .= substr($src, $done);
 
+        // "<style scoped>" from other tools: left in the markup, it would be reported as something else.
+        // A line inside a comment or a quoted attribute is not a tag.
+        $markup = preg_replace_callback('/<!--.*?-->|="[^"<>]*+(?:<(?:server|style|client)[^"]*+)?"/s', static fn (array $m) => str_repeat("\n", substr_count($m[0], "\n")), $blocks->markup);
+        if (preg_match('/^<(server|style|client)[ \t][^>\n]*>/m', $markup, $m, PREG_OFFSET_CAPTURE)) {
+            $name = $m[1][0];
+            $code = ['server' => Code::ServerSyntax, 'style' => Code::BadStyle, 'client' => Code::BadClient][$name];
+            throw CompileError::at($code, $file, substr_count($markup, "\n", 0, $m[0][1]) + 1, "<$name> takes no attributes: write just <$name>"
+                . ($name === 'style' ? '; its rules already apply to this file only' : ''));
+        }
+
         return $blocks;
     }
 

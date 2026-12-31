@@ -27,6 +27,14 @@ final class CssScoper
             $scoper->fail('</style is not allowed');
         }
 
+        // A browser silently drops the rule that follows one.
+        // Comments, strings and url() may hold "//": only their lines are kept.
+        $code = preg_replace_callback('~/\*.*?\*/|"(?:[^"\\\\\n]|\\\\.)*+"|\'(?:[^\'\\\\\n]|\\\\.)*+\'|url\([^)]*+\)~si',
+            static fn (array $m) => str_repeat("\n", substr_count($m[0], "\n")), $css) ?? '';
+        if (preg_match('~(?:^|[;{}\n])[ \t]*\K//~', $code, $m, PREG_OFFSET_CAPTURE)) {
+            throw CompileError::at(Code::BadStyle, $file, $line + substr_count($code, "\n", 0, $m[0][1]), 'CSS has no // comments; write /* */');
+        }
+
         return $scoper->rules($scoper->withoutComments($css), false);
     }
 
@@ -121,6 +129,11 @@ final class CssScoper
         // Escapes and strings go first: ".md\:deep" and [href$=":global"] are ordinary CSS.
         if (preg_match('/:(global|deep)\b/i', preg_replace('/\\\\.|"[^"]*"|\'[^\']*\'/s', '', $selector))) {
             $this->fail(':global and :deep do not exist; put site-wide CSS in a file in public/');
+        }
+        // The page's own <html> and <body> are in the layout, so from any other file these never match.
+        $last = preg_split('/[\s>+\~]+/', preg_replace('/\\\\.|\([^()]*\)|\[[^]]*\]/s', '', $selector));
+        if (preg_match('~^(pages|components)/~', $this->file) && preg_match('/^(html|body|:root)(?![\w-])/i', end($last), $m)) {
+            $this->fail("'$selector' styles nothing here: {$m[1]} is in the layout; put the rule in the layout's <style> or in a file in public/");
         }
         $depth = 0;
         $at = strlen($selector);
