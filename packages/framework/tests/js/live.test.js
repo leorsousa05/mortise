@@ -61,6 +61,24 @@ components.Late = component(
     + '<input id="q" on:input={touched = true} bind:value={q}><i>{q}</i><select bind:value={m}><option value="s">S</option>{#if on}<option value="m">M</option>{/if}</select></div>',
 );
 
+components.Badge = {
+  source: "<Server>\n  prop string $label;\n</Server>\n<Live>\n  fromServer label: text;\n</Live>\n<em><button class=\"hit\" on:click={emit('hit', label)}>{label}</button></em>\n",
+  props: null,
+};
+components.Row = {
+  source: "<Server>\n  prop array $item;\n  prop int $step = 1;\n</Server>\n<Live>\n  fromServer item: {id: number, name: text}, step: number;\n  state n = 0;\n  state mine = item;\n  state q = '';\n</Live>\n"
+    + "<li><button class=\"add\" on:click={n += step; emit('picked', item.name)}>+</button><b>{n}</b><span>{item.name}</span><button class=\"mine\" on:click={mine.name = 'x'}>x</button><s>{mine.name}</s>"
+    + "<input bind:value={q} aria-label=\"Q\"><u>{q}</u><Badge label={item.name} on:hit={emit('picked', 'badge ' + event)} /></li>\n",
+  props: null,
+};
+components.Board = component(
+  "state rows = [{id: 1, name: 'a'}, {id: 2, name: 'b'}];\nstate last = '';\nstate by = 1;\nstate two = true;",
+  '<div><button id="rev" on:click={rows = sort(rows, r => 0 - r.id)}>r</button><button id="add" on:click={rows = addItem(rows, {id: 3, name: \'<i>c</i>\'})}>a</button>'
+    + '<button id="drop" on:click={rows = filter(rows, r => r.id != 1)}>d</button><button id="back" on:click={rows = addItem(rows, {id: 1, name: \'a\'})}>k</button>'
+    + '<button id="by" on:click={by += 1}>by</button><button id="two" on:click={two = !two}>t</button><p>{last}</p><h6>{join(map(rows, r => r.name), \',\')}</h6>'
+    + '<ul>{#each rows as r (r.id)}<Row item={r} step={by} on:picked={last = event} />{/each}</ul>{#if two}<Badge label={last} on:hit={by += 10} />{/if}<i>{by}</i></div>',
+);
+
 const dir = mkdtempSync(join(tmpdir(), 'mortise-live-'));
 writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
 const pages = JSON.parse(execFileSync(
@@ -238,4 +256,59 @@ test('the runtime and the operators are small', () => {
     .map((file) => gzipSync(readFileSync(new URL(`../../resources/live/${file}`, import.meta.url))).length)
     .reduce((a, b) => a + b);
   assert.ok(size < 7 * 1024, `${size} bytes`);
+});
+
+const row = (page, name) => page.all('li').find((li) => li.querySelector('span').textContent === name);
+const inRow = (page, name, selector) => row(page, name).querySelector(selector);
+
+test('a nested component starts with its parent and keeps its own state', async () => {
+  const page = await mount('Board');
+  assert.equal(page.el.outerHTML, page.html);
+  inRow(page, 'b', '.add').click();
+  inRow(page, 'b', '.add').click();
+  assert.equal(inRow(page, 'b', 'b').textContent, '2');
+  assert.equal(inRow(page, 'a', 'b').textContent, '0');
+  assert.equal(page.text('p'), 'b');
+  page.click('#rev');
+  page.click('#by');
+  inRow(page, 'b', '.add').click();
+  assert.equal(inRow(page, 'b', 'b').textContent, '4');
+  assert.deepEqual(page.errors, []);
+});
+
+test('a row made in the browser has working components, and text stays text', async () => {
+  const page = await mount('Board');
+  page.click('#add');
+  inRow(page, '<i>c</i>', '.add').click();
+  assert.equal(inRow(page, '<i>c</i>', 'b').textContent, '1');
+  assert.equal(page.text('p'), '<i>c</i>');
+  assert.equal(page.el.querySelector('i + i'), null);
+  inRow(page, '<i>c</i>', '.hit').click();
+  assert.equal(page.text('p'), 'badge <i>c</i>');
+  page.click('#drop');
+  page.click('#back');
+  assert.equal(inRow(page, 'a', 'b').textContent, '0');
+  assert.deepEqual(page.errors, []);
+});
+
+test('a child in {#if}, its event, and a copy of what it was given', async () => {
+  const page = await mount('Board');
+  inRow(page, 'a', '.mine').click();
+  // The child changed its own copy: after the parent renders again, its list says what it did.
+  page.click('#by');
+  assert.equal(page.text('h6'), 'a,b');
+  assert.equal(page.all('li s')[0].textContent, 'x');
+  page.all('.hit').at(-1).click();
+  assert.equal(page.el.querySelector('ul ~ i').textContent, '12');
+  page.click('#two');
+  assert.equal(page.all('.hit').length, 2);
+  page.click('#two');
+  page.all('.hit').at(-1).click();
+  assert.equal(page.el.querySelector('ul ~ i').textContent, '22');
+  assert.deepEqual(page.errors, []);
+});
+
+test('what was typed into a child before it started is kept', async () => {
+  const page = await mount('Board', { before: (el) => { el.querySelector('li input').value = 'early'; } });
+  assert.equal(page.text('li u'), 'early');
 });

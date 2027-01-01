@@ -1,6 +1,9 @@
 <?php
 namespace Mortise\Runtime;
 
+use Mortise\Live\Ops;
+use Mortise\Live\Render;
+
 /** Base of every compiled .mor class. Its own members start with "__" so user code cannot clash. */
 abstract class Component
 {
@@ -9,6 +12,20 @@ abstract class Component
     public const CSS = '';
     /** URL of the browser module, when the file has <Client>. */
     public const ISLAND = '';
+    /** Classes of the live components inside, at any depth. */
+    public const NESTED = [];
+    /** The state of a live component, from one render or event to the next. */
+    public array $__live = [];
+    /** @var array<string, self> live components inside, by place and row keys, in the order printed */
+    public array $__children = [];
+    /** @var array<string, self> those of the render before */
+    protected array $__before = [];
+    /** What the parent last passed. */
+    public array $__given = [];
+    /** Which of its parent's components this one is; null for one a page or plain component holds. */
+    public ?int $__place = null;
+    /** @var list<array{string, mixed}> what emit() sent, for the parent */
+    public array $__told = [];
 
     public array $__errors = [];
     public array $__old = [];
@@ -23,6 +40,39 @@ abstract class Component
     {
         $this->__renderer = $renderer;
         $this->__slots = $slots;
+    }
+
+    /** A live component inside a live one: made once for its place, then handed what changed. */
+    protected function __nested(int $id, array $keys, string $class, array $live, bool $server): string
+    {
+        $place = implode("\0", [$id, ...$keys]);
+        $child = $this->__before[$place] ?? null;
+        if ($new = $child === null) {
+            $child = new $class($server ? Render::php($live) : [], Render::copy($live));
+            [$child->__place, $child->__given] = [$id, Render::copy($live)];
+        }
+        foreach ($live as $name => $value) {
+            if (!Ops::eq($value, $child->__given[$name])) {
+                $child->__given[$name] = Render::copy($value);
+                $child->__live[$name] = Render::copy($value);
+            }
+        }
+        $this->__children[$place] = $child;
+
+        return $this->__renderer->live($child, $new);
+    }
+
+    protected function __emit(string $name, mixed $value = null): void
+    {
+        $this->__told[] = [$name, Render::copy($value)];
+    }
+
+    public function __clone(): void
+    {
+        $this->__live = Render::copy($this->__live);
+        $this->__given = Render::copy($this->__given);
+        $this->__children = array_map(fn (self $child) => clone $child, $this->__children);
+        $this->__before = [];
     }
 
     protected function __child(string $class, array $props, array $slots, string $when): string
@@ -40,11 +90,22 @@ abstract class Component
     {
         // A live component gives what its fromServer names; an island, what clientData() returns.
         $data ??= method_exists($this, 'clientData') ? $this->clientData() : [];
-        $json = json_encode((object) $data, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        // A parent's module starts the one inside; only what the parent did not pass has to be sent.
+        if ($this->__place !== null) {
+            $data = array_diff_key($data, $this->__given);
+
+            return Escape::attr('data-live', (string) $this->__place)
+                . ($data ? Escape::attr('data-props', self::__json($data)) : '');
+        }
 
         return Escape::attr('data-island', static::ISLAND)
             . Escape::attr('data-when', $this->__when)
-            . Escape::attr('data-props', $json);
+            . Escape::attr('data-props', self::__json($data));
+    }
+
+    private static function __json(array $data): string
+    {
+        return json_encode((object) $data, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
     /** Prints what the caller put in the slot; false when it put nothing there. */

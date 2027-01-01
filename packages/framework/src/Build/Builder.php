@@ -641,7 +641,7 @@ final class Builder
                 $this->unlinted[] = $path;
             }
 
-            if ($island = Compiler::island($source, $file, $this->language)) {
+            if ($island = Compiler::island($source, $file, $this->language, $compiler->map)) {
                 $blocks = BlockSplitter::split($source, $file);
                 $this->live = $this->live || $blocks->live !== null;
                 file_put_contents($public . $island['url'], $island['code']);
@@ -978,7 +978,12 @@ final class Builder
 
             return true;
         } catch (CompileError $e) {
-            array_push($this->problems, ...$e->diagnostics);
+            // A broken live component is also found by each one that holds it.
+            foreach ($e->diagnostics as $diagnostic) {
+                if (!in_array($diagnostic, $this->problems)) {
+                    $this->problems[] = $diagnostic;
+                }
+            }
         } catch (SkipFile) {
         }
 

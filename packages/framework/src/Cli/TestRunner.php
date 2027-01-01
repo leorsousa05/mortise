@@ -14,6 +14,7 @@ use Mortise\Live\Node;
 use Mortise\Live\Parser;
 use Mortise\Live\Shape;
 use Mortise\Runtime\Component;
+use Mortise\Runtime\Renderer;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
@@ -29,6 +30,12 @@ final class TestRunner
     private ?Component $component = null;
     /** @var array<string, class-string> the compiled components */
     private array $classes = [];
+    /** One for the whole run, so that a component and those inside it are compiled once. */
+    private ?ComponentMap $map = null;
+    /** @var array<string, string> the source of each component, by file */
+    private array $sources = [];
+    /** @var array<string, true> the files whose class exists */
+    private array $defined = [];
     /** @var ?array<string, Component> while exploring: one of each, so that load() runs only once */
     private ?array $ready = null;
     private static int $loaded = 0;
@@ -134,17 +141,20 @@ final class TestRunner
         }
         $class = $this->classes[$name] ??= $this->compiled($name);
         $this->component = new $class($props);
+        $this->component->__attach(new Renderer(), []);
         if (method_exists($this->component, 'load')) {
             $this->component->load();
         }
         if ($this->ready !== null) {
+            // Rendered first, so that those inside are made, and load(), only once.
+            $this->page();
             $this->ready["$name $attributes"] = clone $this->component;
         }
     }
 
-    private function sources(): array
+    private function sources(string $prefix = 'Mortise_'): array
     {
-        $map = new ComponentMap();
+        $map = new ComponentMap($prefix);
         $sources = [];
         foreach (Files::all("{$this->root}/components") as $path => $full) {
             if (str_ends_with($path, '.mor')) {
@@ -159,21 +169,37 @@ final class TestRunner
 
     private function compiled(string $name): string
     {
-        [$map, $sources] = $this->sources();
-        $found = $map->get($name) ?? throw new \RuntimeException("There is no component <$name>");
-        $class = 'MortiseTest' . ++self::$loaded;
+        if ($this->map === null) {
+            [$this->map, $this->sources] = $this->sources('MortiseTest' . ++self::$loaded . '_');
+        }
+        $found = $this->map->get($name) ?? throw new \RuntimeException("There is no component <$name>");
         $config = "{$this->root}/config/site.php";
         $language = (is_file($config) ? (require $config)['language'] ?? null : null) ?: 'en';
-        $code = (new Compiler($map, $language))->compile($sources[$found['file']], $found['file'], $class);
-        if (!str_contains($code, 'function __event(')) {
+        $compiler = new Compiler($this->map, $language);
+        if (!str_contains($this->define($compiler, $found['file']), 'function __event(')) {
             throw new \RuntimeException("<$name> has no <Live> block: tests drive live components");
         }
-        $path = tempnam(sys_get_temp_dir(), 'mortise');
-        file_put_contents($path, $code);
-        require $path;
-        unlink($path);
+        // Then every live component inside it, at any depth.
+        foreach (array_keys($this->map->live) as $file) {
+            $this->define($compiler, $file);
+        }
 
-        return $class;
+        return $found['class'];
+    }
+
+    /** @return string the code of the class, when it was just made */
+    private function define(Compiler $compiler, string $file): string
+    {
+        $code = $compiler->compile($this->sources[$file], $file, $this->map->className(basename($file, '.mor')));
+        if (!isset($this->defined[$file]) && str_contains($code, 'function __event(')) {
+            $path = tempnam(sys_get_temp_dir(), 'mortise');
+            file_put_contents($path, $code);
+            require $path;
+            unlink($path);
+            $this->defined[$file] = true;
+        }
+
+        return $code;
     }
 
     /**
@@ -326,16 +352,19 @@ final class TestRunner
             $html = ob_get_clean();
         }
 
-        return self::tree($html);
+        return self::tree($html, $this->component);
     }
 
     /**
      * Reads the HTML that the compiler writes: quoted and escaped attributes, every element closed.
-     * Each element of a live list gets the rows it is in, which is what an event needs to know.
+     * Each element gets the component that printed it and the rows of its live lists it is in,
+     * which is what an event needs to know. "from" says where a component inside another sits.
      */
-    private static function tree(string $html): array
+    private static function tree(string $html, Component $component): array
     {
-        $root = ['tag' => '', 'attributes' => [], 'children' => [], 'rows' => []];
+        $root = ['tag' => '', 'attributes' => [], 'children' => [], 'rows' => [], 'component' => $component, 'from' => null];
+        // How many components inside each one were met: they are printed in the order kept.
+        $met = [];
         $open = [&$root];
         // Per depth: which {#each} is open here, and how many rows it has had.
         $lists = [];
@@ -361,7 +390,15 @@ final class TestRunner
                     $last = array_key_last($lists[$depth]);
                     $rows[] = $lists[$depth][$last]++;
                 }
-                $element = ['tag' => strtolower($token[3]), 'attributes' => $attributes, 'children' => [], 'rows' => $rows];
+                [$owner, $from] = [$open[$depth]['component'], $open[$depth]['from']];
+                if (isset($attributes['data-live'])) {
+                    $at = $met[spl_object_id($owner)] ?? 0;
+                    $met[spl_object_id($owner)] = $at + 1;
+                    $from = [$owner, $attributes['data-live'], $rows, $from];
+                    // Its own marks and rows start over.
+                    [$owner, $rows] = [array_values($owner->__children)[$at], []];
+                }
+                $element = ['tag' => strtolower($token[3]), 'attributes' => $attributes, 'children' => [], 'rows' => $rows, 'component' => $owner, 'from' => $from];
                 $at = array_push($open[$depth]['children'], $element) - 1;
                 if (!in_array($element['tag'], \Mortise\Compiler\MarkupParser::VOID, true)) {
                     $open[] = &$open[$depth]['children'][$at];
@@ -536,12 +573,30 @@ final class TestRunner
         $handled = $prevented = false;
         foreach ([$element, ...array_reverse($element['above'] ?? [])] as $one) {
             $id = $one['attributes']['data-m'] ?? null;
-            if ($id !== null && $this->component->__event("$id:$name", $one['rows'], $value)) {
+            if ($id !== null && $one['component']->__event("$id:$name", $one['rows'], $value)) {
                 $handled = true;
-                $prevented = $prevented || in_array("$id:$name", $this->component::PREVENTS, true);
+                $prevented = $prevented || in_array("$id:$name", $one['component']::PREVENTS, true);
+                // Those inside take the new values before anything else happens.
+                $this->page();
+                $this->tell($one['component'], $one['from']);
             }
         }
 
         return [$handled, $prevented];
+    }
+
+    /** Runs what the component above does for each emit(), and so on up. */
+    private function tell(Component $component, ?array $from): void
+    {
+        $told = $component->__told;
+        $component->__told = [];
+        foreach ($from === null ? [] : $told as [$name, $value]) {
+            [$holder, $id, $rows, $up] = $from;
+            // shortcut: the row is found by its place in the list, so a second emit after the first removed rows reaches the next one; find rows by key if that happens.
+            if ($holder->__event("$id:$name", $rows, $value)) {
+                $this->page();
+                $this->tell($holder, $up);
+            }
+        }
     }
 }

@@ -6,23 +6,32 @@ require __DIR__ . '/../../vendor/autoload.php';
 use Mortise\Compiler\Compiler;
 use Mortise\Compiler\ComponentMap;
 use Mortise\Live\Emitter;
+use Mortise\Runtime\Renderer;
 use Mortise\Runtime\Islands;
 
 $out = $argv[1];
 foreach (['ops.js' => Emitter::opsSource(), 'live.js' => Emitter::runtimeSource()] as $name => $code) {
     file_put_contents($out . '/' . basename(Islands::url($name, $code)), $code);
 }
+$all = json_decode(stream_get_contents(STDIN), true);
+$map = new ComponentMap();
+foreach ($all as $name => ['source' => $source]) {
+    $map->add($name, "components/$name.mor", $source);
+}
 $pages = [];
-$n = 0;
-foreach (json_decode(stream_get_contents(STDIN), true) as $name => ['source' => $source, 'props' => $props]) {
-    $class = 'Live' . ++$n;
+foreach ($all as $name => ['source' => $source]) {
+    $class = $map->className($name);
     $file = "components/$name.mor";
-    file_put_contents("$out/$class.php", (new Compiler(new ComponentMap()))->compile($source, $file, $class));
+    file_put_contents("$out/$class.php", (new Compiler($map))->compile($source, $file, $class));
     require "$out/$class.php";
-    $module = Compiler::island($source, $file);
+    $module = Compiler::island($source, $file, 'en', $map);
     file_put_contents($out . '/' . basename($module['url']), $module['code']);
-    ob_start();
-    (new $class($props))->__render();
-    $pages[$name] = ['html' => ob_get_clean(), 'module' => basename($module['url'])];
+}
+foreach ($all as $name => ['props' => $props]) {
+    // A component with a required prop is only shown inside another.
+    if ($props !== null) {
+        $module = Compiler::island($all[$name]['source'], "components/$name.mor", 'en', $map);
+        $pages[$name] = ['html' => (new Renderer())->component($map->className($name), $props, []), 'module' => basename($module['url'])];
+    }
 }
 echo json_encode($pages);

@@ -15,6 +15,7 @@ final class Renderer
     public function __construct(array $images = [], private readonly array $site = [], private readonly ?\Closure $log = null, private readonly array $modules = [])
     {
         $this->images = new Images($images);
+        $this->head = new Head($site, $this->images, $log);
     }
 
     /**
@@ -67,22 +68,31 @@ final class Renderer
         return $this->run($component, $slots, Head::COMPONENT);
     }
 
-    private function run(Component $component, array $slots, int $rank, ?\Closure $afterLoad = null): string
+    /** One inside a live component, which keeps it: load() and head() run only when it is new. */
+    public function live(Component $child, bool $new): string
+    {
+        return $this->run($child, [], Head::COMPONENT, start: $new);
+    }
+
+    private function run(Component $component, array $slots, int $rank, ?\Closure $afterLoad = null, bool $start = true): string
     {
         $component->__attach($this, $slots);
         // Only what renders sends its CSS.
-        $this->head->__style($component::class, $component::CSS, $rank);
+        // A live component inside may only appear later, in the browser.
+        foreach ([$component::class, ...$component::NESTED] as $class) {
+            $this->head->__style($class, $class::CSS, $rank);
+        }
         if ($component::ISLAND !== '') {
             $this->head->__script(Islands::runtimeUrl());
             $this->island = true;
         }
-        if (method_exists($component, 'load')) {
+        if ($start && method_exists($component, 'load')) {
             $component->load();
         }
         if ($afterLoad !== null) {
             $afterLoad($component);
         }
-        if (method_exists($component, 'head')) {
+        if ($start && method_exists($component, 'head')) {
             $this->head->rank = $rank;
             $component->head($this->head);
         }

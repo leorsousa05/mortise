@@ -124,7 +124,9 @@ final class Project
                     $blocks = BlockSplitter::split($source, $file);
                     // What PHP sends the browser, so that a page knows what to pass in.
                     $live = $blocks->live === null ? null
-                        : ['fromServer' => (object) array_map(strval(...), LiveParser::block($blocks->live, $file, $blocks->liveLine)->fromServer)];
+                        : ['fromServer' => (object) array_map(strval(...), LiveParser::block($blocks->live, $file, $blocks->liveLine)->fromServer)]
+                        // By text, so that a component that does not compile still says it.
+                        + array_filter(['emits' => preg_match_all("/\\bemit\\(\\s*'([a-z][A-Za-z]*)'/", $blocks->live . $blocks->markup, $sent) ? array_values(array_unique($sent[1])) : null]);
                     $context[$folder][] = [
                         'name' => basename($file, '.mor'),
                         'file' => $file,

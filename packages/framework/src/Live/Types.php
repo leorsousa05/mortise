@@ -15,6 +15,8 @@ final class Types
     private array $fixed = [];
     /** @var list<array{array<string, Shape>, array<string, string>}> */
     private array $outer = [];
+    /** @var array<string, Shape> what each emit() sends, complete once the markup was read */
+    public array $emits = [];
 
     private function __construct(private readonly string $file, private readonly LiveBlock $block) {}
 
@@ -51,6 +53,19 @@ final class Types
         $this->scope = $locals + $this->scope;
         $this->statement($statement);
         $this->scope = $outer;
+    }
+
+    public function has(string $name): bool
+    {
+        return isset($this->scope[$name]);
+    }
+
+    /** A value handed to a component: a record may have more fields than are read there. */
+    public function accepts(Shape $to, Shape $from, string $what, int $line): void
+    {
+        if (!self::fits($to, $from, true)) {
+            $this->problem("$what holds a $to, not $from", $line);
+        }
     }
 
     /** Adds the item of an {#each}, until leave(). */
@@ -102,6 +117,17 @@ final class Types
 
     private function statement(Node $statement): void
     {
+        if ($statement->type === 'call' && $statement->value === 'emit') {
+            [$name, $value] = $statement->args + [null, null];
+            if (count($statement->args) > 2 || $name?->type !== 'literal' || !is_string($name->value) || !preg_match('/^[a-z][A-Za-z]*$/', $name->value)) {
+                $this->problem("Write emit('name') or emit('name', value), with the name as fixed text", $statement->line);
+            } else {
+                $sent = $value === null ? new Shape('null') : $this->shape($value);
+                $this->emits[$name->value] = isset($this->emits[$name->value]) ? self::same($this->emits[$name->value], $sent) : $sent;
+            }
+
+            return;
+        }
         if ($statement->type === 'call') {
             $action = $this->block->actions[$statement->value] ?? null;
             if ($action === null) {
@@ -139,7 +165,7 @@ final class Types
         }
     }
 
-    private static function fits(Shape $to, Shape $from): bool
+    private static function fits(Shape $to, Shape $from, bool $extra = false): bool
     {
         // "null" on either side: nothing is known yet, or nothing is there.
         if (array_intersect(['any', 'null'], [$to->kind, $from->kind])) {
@@ -149,16 +175,16 @@ final class Types
             return false;
         }
         if ($to->kind === 'list') {
-            return self::fits($to->item, $from->item);
+            return self::fits($to->item, $from->item, $extra);
         }
         if ($to->kind !== 'record') {
             return true;
         }
-        if (array_diff_key($to->fields, $from->fields) || array_diff_key($from->fields, $to->fields)) {
+        if (array_diff_key($to->fields, $from->fields) || (!$extra && array_diff_key($from->fields, $to->fields))) {
             return false;
         }
         foreach ($to->fields as $name => $field) {
-            if (!self::fits($field, $from->fields[$name])) {
+            if (!self::fits($field, $from->fields[$name], $extra)) {
                 return false;
             }
         }

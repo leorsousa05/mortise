@@ -41,6 +41,16 @@ final class Emitter
     private array $rows = [];
     /** @var list<array{value: string}> the <select> elements around */
     private array $selects = [];
+    /** How many {#if} and {#each} are around: what is inside may be made in the browser. */
+    private int $changing = 0;
+    /** @var list<string> the key of each loop around, as PHP variables */
+    private array $keys = [];
+    /** @var array<string, string> module of each live component held, by its name */
+    private array $imports = [];
+    /** @var array<string, true> classes of every live component held, at any depth */
+    private array $nested = [];
+    /** Why a browser could not build this one from nothing. */
+    private ?string $needs = null;
 
     private function __construct(
         private readonly string $file,
@@ -48,12 +58,15 @@ final class Emitter
         private readonly string $language,
         private readonly ?string $mark,
         private readonly Element $root,
+        private readonly ?\Closure $find,
     ) {}
 
     /**
      * @param list<object> $nodes the markup; $root is its one element
      * @param list<string> $server names that <Server> declares
-     * @return array{render: string, members: string, module: string}
+     * @param ?\Closure(string): ?array $find a live component by its tag
+     * @return array{render: string, members: string, module: string, blank: string, fromServer: array<string, Shape>,
+     *   props: array, emits: array<string, Shape>, nested: array<string, true>, needs: ?string}
      */
     public static function compile(
         LiveBlock $block,
@@ -64,9 +77,10 @@ final class Emitter
         array $server,
         string $language = 'en',
         ?string $mark = null,
+        ?\Closure $find = null,
     ): array {
         $types = Types::of($block, $file);
-        $emitter = new self($file, $types, $language, $mark, $root);
+        $emitter = new self($file, $types, $language, $mark, $root, $find);
         foreach ($block->fromServer as $name => $shape) {
             if (!in_array($name, $server, true)) {
                 $emitter->error($blockLine, "fromServer '$name' is not a value of <Server>: declare prop $name there");
@@ -82,6 +96,11 @@ final class Emitter
         return [
             ...$emitter->php($block, $html),
             'module' => $emitter->module($block, $parts),
+            'blank' => $emitter->blank,
+            'fromServer' => $block->fromServer,
+            'emits' => $types->emits,
+            'nested' => $emitter->nested,
+            'needs' => $emitter->needs,
         ];
     }
 
@@ -102,7 +121,10 @@ final class Emitter
         $values .= $computed;
 
         $data = implode(', ', array_map(fn ($name) => "'$name' => \$l_$name", array_keys($block->fromServer)));
-        $render = $values . '$__data = [' . $data . ']; ' . $html;
+        $state = implode(', ', array_map(fn ($n) => "'$n' => \$l_$n", array_keys($block->fromServer + $block->state)));
+        // Children are kept from one render to the next; one that is not printed again is gone.
+        $render = '$this->__before = $this->__children; $this->__children = []; ' . $values . '$__data = [' . $data . ']; ' . $html
+            . " \$this->__live = [$state];";
 
         // What "mortise test" does instead of a browser: one event, on the state it keeps.
         $all = array_keys($block->fromServer + $block->state + $block->computed);
@@ -117,9 +139,9 @@ final class Emitter
         foreach ($this->events as $key => $handlers) {
             $cases .= "case '$key': {$this->finds[$key]}" . implode($computed, $handlers) . ' break; ';
         }
-        $state = implode(', ', array_map(fn ($n) => "'$n' => \$l_$n", array_keys($block->fromServer + $block->state)));
-        $members = 'public array $__live = []; public const PREVENTS = ' . var_export(array_keys($this->prevented), true) . '; '
-            . "public function __event(string \$__event, array \$__rows, ?string \$__value = null): bool { $values$actions"
+        $nested = implode(', ', array_map(fn ($class) => var_export($class, true), array_keys($this->nested)));
+        $members = "public const NESTED = [$nested]; public const PREVENTS = " . var_export(array_keys($this->prevented), true) . '; '
+            . "public function __event(string \$__event, array \$__rows, mixed \$__value = null): bool { $values$actions"
             . "switch (\$__event) { {$cases}default: return false; } "
             . "\$this->__live = [$state]; return true; } ";
 
@@ -144,12 +166,21 @@ final class Emitter
             $list = implode(', ', array_map(fn ($p) => "l_$p = null", $params));
             $code .= "  const a_$name = ($list) => { " . ToJs::statements([$statement], $this->language) . "};\n";
         }
-        $body = $code . "  const update = () => {\n$update  };\n"
-            . '  live(el, ops, context, ' . json_encode($this->file, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
+        if ($block->fromServer) {
+            // A parent passes its values again whenever it renders; a name left out keeps what it has.
+            $names = implode(', ', array_map(fn ($name) => "$name: l_$name = l_$name", array_keys($block->fromServer)));
+            $update = "    if (data) ({ $names } = data);\n$update";
+        }
+        $body = $code . "  const update = (data) => {\n$update  };\n"
+            . '  return live(el, ops, context, ' . json_encode($this->file, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
             . ", update, [\n" . implode('', array_map(fn ($part) => "    $part,\n", $parts)) . "  ]);\n";
 
         $ops = basename(Islands::url('ops.js', self::opsSource()));
         $live = basename(Islands::url('live.js', self::runtimeSource()));
+
+        foreach ($this->imports as $name => $file) {
+            $live .= "';\nimport { mount as c_$name } from './$file";
+        }
 
         return "import * as ops from './$ops';\nimport { live } from './$live';\n\nexport function mount(el, context) {\n$body}\n";
     }
@@ -239,7 +270,7 @@ final class Emitter
         $tag = $element->tag;
         $lower = strtolower($tag);
         if ($tag === 'slot' || ctype_upper($tag[0])) {
-            $this->fail($element->line, "<$tag> is not in live components yet: write its elements here, or use this component beside <$tag>");
+            return $this->component($element);
         }
         $names = array_map(fn (Attribute $a) => strtolower($a->name), $element->attributes);
         $id = $this->next + 1;
@@ -270,8 +301,8 @@ final class Emitter
                 $php .= $attr;
             } elseif (str_starts_with($name, 'bind:')) {
                 $this->fail($attribute->line, "There is no {$attribute->name}: there are bind:value and bind:checked");
-            } elseif ($name === 'data-m') {
-                $this->fail($attribute->line, 'data-m is set by the component itself');
+            } elseif ($name === 'data-m' || $name === 'data-live') {
+                $this->fail($attribute->line, "$name is set by the component itself");
             } else {
                 [$one, $part] = $this->attribute($lower, $attribute, $names, $id);
                 $php .= $one;
@@ -328,6 +359,117 @@ final class Emitter
         $this->blank = "$open>$inside";
 
         return [$php, $parts];
+    }
+
+    /** A live component inside this one: it is handed values, and says what happened with emit(). */
+    private function component(Element $element): array
+    {
+        [$tag, $line] = [$element->tag, $element->line];
+        $child = $tag === 'slot' || $this->find === null ? null : ($this->find)($tag);
+        if ($child === null) {
+            $this->fail($line, "<$tag> is not in live components yet: write its elements here, or use this component beside <$tag>");
+        }
+        if (array_filter($element->children, fn ($n) => !$n instanceof Text || trim($n->text) !== '')) {
+            $this->fail($line, "<$tag> takes nothing between the tags here: pass what it shows as a prop");
+        }
+        $id = ++$this->next;
+        $php = $js = $hears = [];
+        foreach ($element->attributes as $attribute) {
+            $name = $attribute->name;
+            $lower = strtolower($name);
+            if (str_starts_with($lower, 'on:')) {
+                $hears[substr($name, 3)] = $this->heard($tag, $child['emits'], $attribute, $id);
+            } elseif ($lower === 'client') {
+                $this->fail($attribute->line, "Leave out client= on <$tag>: the outermost live component starts it");
+            } elseif (str_starts_with($lower, 'bind:')) {
+                $field = substr($name, 5);
+                $this->fail($attribute->line, "<$tag> has no $name: pass $field={…}, and have it tell you with emit()");
+            } elseif (!isset($child['fromServer'][$name])) {
+                $this->fail($attribute->line, "'$name' is not a value <$tag> takes: name it in fromServer of <$tag>");
+            } elseif (isset($php[$name])) {
+                $this->fail($attribute->line, "'$name' is written twice");
+            } else {
+                [$one, $other, $shape] = $this->passed($attribute);
+                $this->types->accepts($child['fromServer'][$name], $shape, "'$name' of <$tag>", $attribute->line);
+                $php[$name] = "'$name' => $one";
+                $js[$name] = "$name: $other";
+            }
+        }
+        foreach ($child['props'] as $name => $prop) {
+            if ($prop->default === null && !isset($php[$name])) {
+                $this->fail($line, "<$tag> requires prop $name: pass $name={…}");
+            }
+        }
+        $left = array_keys(array_diff_key($child['fromServer'], $php));
+        if ($this->changing) {
+            if ($left) {
+                $this->fail($line, "<$tag>: pass {$left[0]}={…}: a row made in the browser has no default");
+            }
+            if ($child['needs'] !== null) {
+                $this->fail($line, "<$tag> cannot stand inside {#if} or {#each}: {$child['needs']}");
+            }
+        } else {
+            $this->needs ??= $left ? "<$tag> inside it is not passed {$left[0]}" : $child['needs'];
+        }
+        $this->imports[$tag] = basename($child['url']);
+        $this->nested += [$child['class'] => true] + $child['nested'];
+        $this->blank = preg_replace('/^<[\w:-]+/', "$0 data-live=\"$id\"", $child['blank'], 1);
+
+        return [
+            "echo \$this->__nested($id, [" . implode(', ', $this->keys) . "], " . var_export($child['class'], true) . ", [" . implode(', ', $php) . '], ' . ($child['server'] ? 'true' : 'false') . ');',
+            ["['child', $id, c_$tag, () => ({ " . implode(', ', $js) . ' }), { ' . implode(', ', array_map(fn ($name, $code) => "$name: $code", array_keys($hears), $hears)) . " }, $line]"],
+        ];
+    }
+
+    /** @return array{string, string, Shape} a value written on a component, in PHP, in JavaScript, and its shape */
+    private function passed(Attribute $attribute): array
+    {
+        $value = $attribute->value;
+        if ($value === null) {
+            return ['true', 'true', new Shape('bool')];
+        }
+        if ($value instanceof Expr) {
+            $node = $this->parse($value);
+
+            return [$this->toPhp($node), $this->toJs($node), $this->types->value($node)];
+        }
+        $pieces = array_map(function ($part) {
+            if ($part instanceof Expr) {
+                $node = $this->shown($part);
+
+                return [self::OPS . "print({$this->toPhp($node)})", "ops.print({$this->toJs($node)})"];
+            }
+            $text = html_entity_decode($part, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+            return [var_export($text, true), json_encode($text, JSON_THROW_ON_ERROR)];
+        }, $value ?: ['']);
+
+        return [implode(' . ', array_column($pieces, 0)), implode(' + ', array_column($pieces, 1)), new Shape('text')];
+    }
+
+    /** on:name on a component: runs here when it calls emit('name'), with the value as "event". */
+    private function heard(string $tag, array $emits, Attribute $attribute, int $id): string
+    {
+        [$name, $value, $line] = [substr($attribute->name, 3), $attribute->value, $attribute->line];
+        if (!isset($emits[$name])) {
+            $this->fail($line, "<$tag> does not emit '$name'" . ($emits ? ': it emits ' . implode(', ', array_keys($emits)) : ': it emits nothing'));
+        }
+        if (!$value instanceof Expr) {
+            $this->fail($line, "Write on:$name={…}, with what it does between the braces");
+        }
+        if ($this->types->has('event')) {
+            $this->fail($line, "'event' is what <$tag> sends here: rename yours");
+        }
+        $statements = Parser::statements($value->code, $this->file, $value->line);
+        foreach ($statements as $statement) {
+            $this->types->event($statement, ['event' => $emits[$name]]);
+        }
+        if (isset($this->events["$id:$name"])) {
+            $this->fail($line, "on:$name is written twice");
+        }
+        $this->handle("$id:$name", '$l_event = $__value; ' . ToPhp::statements($statements, $this->language));
+
+        return '(l_event = null) => { ' . ToJs::statements($statements, $this->language) . '}';
     }
 
     /** @param list<string> $names */
@@ -532,7 +674,9 @@ final class Emitter
                     $this->fail($line, 'A condition must be true or false: compare, such as count > 0 or name != \'\'');
                 }
             }
+            $this->changing++;
             [$inside, $parts] = $this->nodes($row);
+            $this->changing--;
             $templates[] = $this->blank;
             $branches[] = '() => [' . implode(', ', $parts) . ']';
             $inside = "echo '<!--i:$id:$i-->'; $inside";
@@ -581,7 +725,11 @@ final class Emitter
             $id = ++$this->next;
             $around = $this->rows;
             $this->rows[] = "\$l_$name = " . self::OPS . "items({$this->toPhp($list)})[\$__rows[" . count($around) . ']] ?? null; ';
+            $this->keys[] = "\$__k$id";
+            $this->changing++;
             [$php, $parts] = $this->nodes($rows);
+            $this->changing--;
+            array_pop($this->keys);
             $template = $this->blank;
             $this->rows = $around;
         } finally {
@@ -590,7 +738,7 @@ final class Emitter
         $this->blank = "<!--e:$id--><!--/e-->";
         $keys = "\$__keys$id";
         $php = "echo '<!--e:$id-->'; $keys = []; foreach (" . self::OPS . "items({$this->toPhp($list)}) as \$l_$name) { "
-            . self::LIVE . "::key($keys, {$this->toPhp($keyNode)}); $php } echo '<!--/e-->';";
+            . "\$__k$id = " . self::LIVE . "::key($keys, {$this->toPhp($keyNode)}); $php } echo '<!--/e-->';";
         $part = "['each', $id, () => {$this->toJs($list)}, (l_$name) => {$this->toJs($keyNode)}, "
             . json_encode($template, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
             . ", (l_$name) => [(value) => { l_$name = value; }, [" . implode(', ', $parts) . "]], $block->line]";

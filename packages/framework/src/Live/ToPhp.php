@@ -32,6 +32,10 @@ final class ToPhp
         foreach ($statements as $statement) {
             if ($statement->type === 'call') {
                 $args = array_map(fn (Node $n) => self::expression($n, $language), $statement->args);
+                if ($statement->value === 'emit') {
+                    $code .= '$this->__emit(' . implode(', ', $args) . '); ';
+                    continue;
+                }
                 $code .= "\$a_{$statement->value}(" . implode(', ', $args) . '); ';
                 continue;
             }

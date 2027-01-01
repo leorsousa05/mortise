@@ -16,16 +16,16 @@ use Mortise\Runtime\Head;
  */
 final class Compiler
 {
-    public function __construct(private readonly ComponentMap $map, private readonly string $language = 'en') {}
+    public function __construct(public readonly ComponentMap $map, private readonly string $language = 'en') {}
 
     /** @return ?array{url: string, code: string} the module the build writes for a file with <Client> or <Live> */
-    public static function island(string $source, string $file, string $language = 'en'): ?array
+    public static function island(string $source, string $file, string $language = 'en', ?ComponentMap $map = null): ?array
     {
         $blocks = BlockSplitter::split($source, $file);
         if ($blocks->live !== null) {
-            $code = self::live($blocks, $file, $language)['module'];
+            $live = self::live($blocks, $file, $language, $map ?? new ComponentMap());
 
-            return ['url' => Islands::url($file, $code), 'code' => $code];
+            return ['url' => $live['url'], 'code' => $live['module']];
         }
         if ($blocks->client === null) {
             return null;
@@ -62,8 +62,27 @@ final class Compiler
         return false;
     }
 
-    /** @return array{render: string, members: string, module: string} */
-    private static function live(Blocks $blocks, string $file, string $language): array
+    /** Once per file, however many components use it. */
+    private static function live(Blocks $blocks, string $file, string $language, ComponentMap $map): array
+    {
+        if (($map->live[$file] ?? null) === true) {
+            throw CompileError::at(Code::LiveSyntax, $file, $blocks->liveLine, '<' . basename($file, '.mor') . '> is inside itself, which a live component cannot be');
+        }
+        if (isset($map->live[$file])) {
+            return $map->live[$file];
+        }
+        $map->live[$file] = true;
+        try {
+            $live = self::translate($blocks, $file, $language, $map);
+        } catch (\Throwable $e) {
+            unset($map->live[$file]);
+            throw $e;
+        }
+
+        return $map->live[$file] = $live + ['url' => Islands::url($file, $live['module'])];
+    }
+
+    private static function translate(Blocks $blocks, string $file, string $language, ComponentMap $map): array
     {
         if (str_starts_with($file, 'pages/') || str_starts_with($file, 'layouts/')) {
             throw CompileError::at(Code::LiveSyntax, $file, $blocks->liveLine, '<Live> belongs in a file in components/');
@@ -78,7 +97,14 @@ final class Compiler
         }
         $root = self::root($nodes, $file, $blocks->liveLine, '<Live>');
 
-        return LiveEmitter::compile(
+        // What a live component needs to know about one it holds; null when the tag is not a live component.
+        $find = static function (string $tag) use ($map, $language): ?array {
+            $child = $map->get($tag);
+            $blocks = $child === null ? null : BlockSplitter::split($child['source'], $child['file']);
+
+            return $blocks?->live === null ? null : $child + self::live($blocks, $child['file'], $language, $map);
+        };
+        $compiled = LiveEmitter::compile(
             LiveParser::block($blocks->live, $file, $blocks->liveLine),
             $blocks->liveLine,
             [$root],
@@ -87,7 +113,13 @@ final class Compiler
             array_column([...$server->props, ...$server->state], 'name'),
             $language,
             $blocks->style === null ? null : self::mark($file),
+            $find,
         );
+        if ($server->state !== [] || $server->methods !== []) {
+            $compiled['needs'] = 'it has state or functions in <Server>';
+        }
+
+        return $compiled;
     }
 
     private static function mark(string $file): string
@@ -115,7 +147,7 @@ final class Compiler
         if (!$isPage && ($server->dynamic || $server->layout !== null)) {
             throw CompileError::at(Code::ServerSyntax, $file, $blocks->serverLine, 'Only a page can say dynamic; or layout');
         }
-        $live = $blocks->live === null ? null : self::live($blocks, $file, $this->language);
+        $live = $blocks->live === null ? null : self::live($blocks, $file, $this->language, $this->map);
         $nodes = $live !== null ? [] : MarkupParser::parse($blocks->markup, $file);
         $errors = [];
         if (str_starts_with($file, 'layouts/') && !self::hasSlot($nodes)) {
@@ -144,7 +176,7 @@ final class Compiler
         // One line, so that the CSS does not move the methods that follow off their source lines.
         $code .= 'public const CSS = ' . var_export(str_replace(["\r", "\n"], ' ', $css), true) . '; ';
 
-        $island = $live !== null ? ['url' => Islands::url($file, $live['module'])] : self::island($source, $file);
+        $island = $live ?? self::island($source, $file);
         $root = $island === null || $live !== null ? null : self::root($nodes, $file, $blocks->clientLine);
         $code .= 'public const ISLAND = ' . var_export($island['url'] ?? '', true) . '; ';
 
@@ -152,7 +184,8 @@ final class Compiler
         $variables = [];
         foreach ([...$server->props, ...$server->state] as $property) {
             $declare .= "public {$property->type} \${$property->name}; ";
-            $assign .= "\${$property->name} = \$this->{$property->name}; ";
+            // A live component reads what it was given, and a prop nobody filled cannot be read.
+            $assign .= $live === null ? "\${$property->name} = \$this->{$property->name}; " : '';
             $variables[$property->name] = true;
         }
         if ($isPage) {
@@ -175,7 +208,7 @@ final class Compiler
             throw CompileError::all($errors);
         }
 
-        return $code . '} ' . ($live['members'] ?? '') . $this->constructor($server) . '}';
+        return $code . '} ' . ($live['members'] ?? '') . $this->constructor($server, $live !== null) . '}';
     }
 
     private static function hasSlot(array $nodes): bool
@@ -217,18 +250,21 @@ final class Compiler
     }
 
     /** Defaults are assigned here, not on the property, so any expression works. */
-    private function constructor(ServerBlock $server): string
+    private function constructor(ServerBlock $server, bool $live = false): string
     {
         $names = array_fill_keys(array_column($server->props, 'name'), true);
         $body = 'if ($unknown = array_diff_key($props, ' . var_export($names, true) . ')) { '
             . "throw new \\InvalidArgumentException('Unknown prop: ' . implode(', ', array_keys(\$unknown))); } ";
 
+        // A live component's parent also hands it values to show, props or not.
+        $given = $live ? '$this->__live = $live; ' : '';
+        $body .= $given;
         foreach ($server->props as $prop) {
             $key = var_export($prop->name, true);
             $fallback = $prop->default === null
                 ? "throw new \\InvalidArgumentException('Missing prop: {$prop->name}');"
                 : "\$this->{$prop->name} = ({$prop->default});";
-            $body .= "if (array_key_exists($key, \$props)) { \$this->{$prop->name} = \$props[$key]; } else { $fallback } ";
+            $body .= "if (array_key_exists($key, \$props)) { \$this->{$prop->name} = \$props[$key]; } else" . ($live ? "if (!array_key_exists($key, \$live))" : '') . " { $fallback } ";
         }
         foreach ($server->state as $state) {
             if ($state->default !== null) {
@@ -236,6 +272,6 @@ final class Compiler
             }
         }
 
-        return "public function __construct(array \$props = []) { $body} ";
+        return 'public function __construct(array $props = []' . ($live ? ', array $live = []' : '') . ") { $body} ";
     }
 }

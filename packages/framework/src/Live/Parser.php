@@ -97,7 +97,7 @@ final class Parser
         $seen = [];
         $declare = function () use ($parser, &$seen): string {
             $name = $parser->name();
-            if (isset($seen[$name]) || isset(self::FUNCTIONS[$name])) {
+            if (isset($seen[$name]) || isset(self::FUNCTIONS[$name]) || $name === 'emit') {
                 $parser->fail(isset($seen[$name]) ? "'$name' is declared twice" : "'$name' is the name of a function");
             }
             $seen[$name] = true;

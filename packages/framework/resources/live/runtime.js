@@ -16,14 +16,22 @@ export function live(el, ops, context, file, update, parts) {
   let refresh;
   // A field in the page said something else than the state: calculate once more.
   let again = false;
-  const render = () => {
-    update();
+  const render = (data) => {
+    update(data);
     refresh();
   };
+  // What emit() said waits until this component shows what it did itself.
+  const told = [];
+  const tell = context.emit;
+  context.emit = (name, value) => told.push([name, structuredClone(value)]);
   const run = (line, action) => safely(line, () => {
+    told.length = 0;
     action();
     render();
+    for (const one of told.splice(0)) tell?.(...one);
   });
+  /** A component inside this one: it looks after its own element. */
+  const other = (node) => node !== el && node.nodeType === 1 && node.hasAttribute('data-live');
   const address = (url) => {
     if (!ops.safeUrl(url)) return '#';
     return /^\/(?![/\\])/.test(url) ? folder + url.slice(1) : url;
@@ -161,15 +169,49 @@ export function live(el, ops, context, file, update, parts) {
     };
   }
 
+  function child(fresh, node, mount, give, hears, line) {
+    let given;
+    let put;
+    return () => {
+      const next = give();
+      const changed = {};
+      for (const name of Object.keys(next)) {
+        if (!given || !ops.eq(next[name], given[name])) changed[name] = next[name];
+      }
+      given = { ...given, ...structuredClone(changed) };
+      if (put) return put(structuredClone(changed));
+      // A mount that throws is not tried again.
+      put = () => {};
+      put = mount(node, {
+        folder,
+        fresh,
+        data: { ...JSON.parse(node.getAttribute('data-props') ?? '{}'), ...structuredClone(changed) },
+        emit: (name, value) => hears[name] && run(line, () => hears[name](value)),
+      });
+    };
+  }
+
   /** Finds the marked places under one element, and gives back what rewrites them. */
   function attach(scope, list, fresh) {
-    const marked = new Map();
-    for (const node of [scope, ...scope.querySelectorAll('[data-m]')]) marked.set(Number(node.getAttribute('data-m')), node);
-    const comments = new Map();
-    const walker = doc.createTreeWalker(scope, 128);
-    while (walker.nextNode()) {
-      const found = /^[mei]:(\d+)(?::-?\d+)?$/.exec(walker.currentNode.data);
-      if (found) comments.set(Number(found[1]), walker.currentNode);
+    // Elements and comments by their number, which is unique within one component.
+    const places = new Map();
+    const note = (node) => {
+      if (other(node)) {
+        places.set(Number(node.getAttribute('data-live')), node);
+        return 2; // and nothing inside it
+      }
+      if (node.nodeType === 1) {
+        if (node.hasAttribute('data-m')) places.set(Number(node.getAttribute('data-m')), node);
+      } else {
+        const found = /^[mei]:(\d+)(?::-?\d+)?$/.exec(node.data);
+        if (found) places.set(Number(found[1]), node);
+      }
+      return 1;
+    };
+    // A row of {#each} may be a component itself.
+    if (note(scope) !== 2) {
+      const walker = doc.createTreeWalker(scope, 129, note);
+      while (walker.nextNode());
     }
     const writes = [];
     // A <select> is written after what may add its options.
@@ -177,33 +219,35 @@ export function live(el, ops, context, file, update, parts) {
     for (const [kind, id, ...rest] of list) {
       const line = rest.at(-1);
       let write = null;
-      if (kind === 'text') write = text(comments.get(id), rest[0]);
-      else if (kind === 'attr') write = attr(marked.get(id), ...rest.slice(0, 3));
+      if (kind === 'child') write = child(fresh, places.get(id), ...rest);
+      else if (kind === 'text') write = text(places.get(id), rest[0]);
+      else if (kind === 'attr') write = attr(places.get(id), ...rest.slice(0, 3));
       else if (kind === 'content') {
-        const node = marked.get(id);
+        const node = places.get(id);
         write = () => {
           const next = rest[0]();
           if (node.textContent !== next) node.textContent = next;
         };
-      } else if (kind === 'on') on(marked.get(id), ...rest);
-      else if (kind === 'bind') write = bind(fresh, marked.get(id), ...rest);
-      else if (kind === 'check') write = check(fresh, marked.get(id), ...rest);
+      } else if (kind === 'on') on(places.get(id), ...rest);
+      else if (kind === 'bind') write = bind(fresh, places.get(id), ...rest);
+      else if (kind === 'check') write = check(fresh, places.get(id), ...rest);
       else if (kind === 'if') {
         // A list of the branch that shows, or of none.
         const [which, templates, branches] = rest;
-        const served = Number(comments.get(id).data.split(':')[2]);
-        write = each(comments.get(id), () => [which()].filter((i) => i >= 0), (i) => i, (i) => templates[i],
+        const served = Number(places.get(id).data.split(':')[2]);
+        write = each(places.get(id), () => [which()].filter((i) => i >= 0), (i) => i, (i) => templates[i],
           (i) => [() => {}, branches[i]()], (i) => i === served);
       } else {
         const [list, key, template, factory] = rest;
-        write = each(comments.get(id), list, key, () => template, factory);
+        write = each(places.get(id), list, key, () => template, factory);
       }
       if (write) (kind === 'bind' ? fields : writes).push([line, write]);
     }
     return () => [...writes, ...fields].forEach(([line, write]) => safely(line, write));
   }
 
-  refresh = attach(el, parts);
+  refresh = attach(el, parts, context.fresh);
   safely(1, render);
   if (again) safely(1, render);
+  return (data) => safely(1, () => render(data));
 }

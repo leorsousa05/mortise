@@ -84,6 +84,8 @@ A component whose screen follows its state, written in a small language that loo
 <button on:click={count += 1}>Clicked {count} times</button>
 ```
 
+Live components can hold others: values go down as attributes, `emit` sends news up.
+
 ## What you get
 
 | | |
