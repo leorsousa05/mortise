@@ -22,6 +22,18 @@ final class DevServerTest extends SiteTestCase
         $this->assertSame(404, $this->get('/nope')->status);
     }
 
+    public function testWaitsForAnotherServerOfTheSameProject(): void
+    {
+        $this->get('/');
+        $holder = "\$f = fopen('{$this->root}/.mortise-cache/dev.lock', 'c'); flock(\$f, LOCK_EX); echo \"held\\n\"; usleep(700000);";
+        $process = proc_open([PHP_BINARY, '-r', $holder], [1 => ['pipe', 'w']], $pipes);
+        $this->assertSame("held\n", fgets($pipes[1]));
+        $start = microtime(true);
+        $this->assertSame(200, $this->get('/')->status);
+        $this->assertGreaterThan(0.4, microtime(true) - $start);
+        proc_close($process);
+    }
+
     public function testAnUpgradedFrameworkCompilesAgain(): void
     {
         $cache = fn () => glob("{$this->root}/.mortise-cache/dev/*");

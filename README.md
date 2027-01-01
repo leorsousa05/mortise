@@ -6,7 +6,7 @@
 ![PHP 8.3+](https://img.shields.io/badge/PHP-8.3%2B-1c1917)
 ![MIT licence](https://img.shields.io/badge/licence-MIT-1c1917)
 
-[Language reference](https://github.com/leorsousa05/mortise/blob/main/packages/framework/ai/LANGUAGE.md) · [Design](https://github.com/leorsousa05/mortise/blob/main/docs/superpowers/specs/2026-12-30-core-design.md) · [Plan and progress](https://github.com/leorsousa05/mortise/blob/main/docs/superpowers/plans/2026-12-30-core.md)
+[Language reference](https://github.com/leorsousa05/mortise/blob/main/packages/framework/ai/LANGUAGE.md) · [Roadmap](https://github.com/leorsousa05/mortise/blob/main/ROADMAP.md)
 
 </div>
 
@@ -133,7 +133,6 @@ framework/bench/run.sh          # speed targets; LIGHTHOUSE=1 adds Lighthouse
 | `packages/framework` | The compiler, command line, docs for agents and tests |
 | `packages/skeleton` | The starter site that `mortise init` copies |
 | `site` | The website of Mortise, published with GitHub Pages |
-| `docs/superpowers` | Designs and plans |
 
 `composer.json` at the root is what Packagist reads: push a tag such as `v0.1.0` to release. To try a change on a site before that, in the site:
 

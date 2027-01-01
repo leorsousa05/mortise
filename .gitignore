@@ -4,7 +4,7 @@ dist.*/
 .mortise-cache/
 .phpunit.cache/
 .phpunit.result.cache
-.claude/worktrees/
+.claude/
 node_modules/
 packages/framework/tests/apache/.work*/
 packages/framework/bench/.work*/
