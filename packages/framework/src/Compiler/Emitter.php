@@ -57,7 +57,7 @@ final class Emitter
     }
 
     /** Statements to place inside a method that begins on line $line. */
-    public static function body(array $nodes, string $file, ComponentMap $map, array $scope, int $line, ?string $mark = null, ?Element $root = null): string
+    public static function body(array $nodes, string $file, ComponentMap $map, ?array $scope, int $line, ?string $mark = null, ?Element $root = null): string
     {
         $emitter = new self($file, $map, $scope, $mark, $root);
         $emitter->code = '';

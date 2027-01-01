@@ -123,6 +123,7 @@ final class Compiler
             $language,
             $blocks->style === null ? null : self::mark($file),
             $find,
+            $map,
         );
         if ($server->state !== [] || $server->methods !== []) {
             $compiled['needs'] = 'it has state or functions in <Server>';

@@ -160,7 +160,55 @@ The form posts to the page's `submit()` as usual (see LANGUAGE.md); the componen
 | `bind:checked={gift}` | `checked={gift}` with `on:change` |
 | `count > 0 ? 'yes' : 'no'` | printing `true` or a list |
 
-Not in live components yet: plain and `<Client>` components, `<slot />`, `<Image>`.
+## Pictures, plain components and islands inside
+
+`<Image>`, a component without `<Live>`, a component with `<Client>` and `<slot />` work inside a live component. PHP prints them once and the browser leaves them as they are, so:
+
+- What you pass them cannot change: a `fromServer` value or fixed text, not state, `shared` or `computed` from them.
+- They cannot stand where the browser adds rows or branches. Loop over the **whole** `fromServer` list and hide rows with `hidden={…}`, as below; search engines then see every picture.
+- No `on:` or `bind:` on them: put it on an element around them.
+- In a `{#each}` or `{#if}`, a plain component or slot goes inside an element; `<Image>` can stand alone.
+- An island keeps its `client=`, and follows the component through `shared` and `store()`.
+
+```mor components/Badge.mor
+<Server>
+  prop string $label;
+</Server>
+
+<small>{$label}</small>
+```
+
+```mor components/Gallery.mor
+<Server>
+  prop array $pictures;
+</Server>
+
+<Live>
+  fromServer pictures: [{id: number, name: text, src: text}];
+  state query = '';
+</Live>
+
+<div>
+  <label>Search <input type="search" bind:value={query}></label>
+  <ul>
+    {#each pictures as p (p.id)}<li hidden={!toLowerCase(p.name).includes(toLowerCase(query))}>
+      <Image src={p.src} alt={p.name} />
+      <Badge label={p.name} />
+    </li>{/each}
+  </ul>
+</div>
+```
+
+```mor pages/gallery.mor
+<Server>
+  function head(Head $head): void { $head->title('Gallery'); $head->description('Our pictures, with search.'); }
+</Server>
+
+<h1>Gallery</h1>
+<Gallery pictures={[['id' => 1, 'name' => 'Rye', 'src' => '/photo.svg']]} client="load" />
+```
+
+`mortise test` shows what PHP prints, but runs no island, and slots are empty there.
 
 ## Components inside components
 

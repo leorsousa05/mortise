@@ -137,7 +137,7 @@ final class TestRunner
             $props[$one[1]] = $one[2] ?? (isset($one[3]) ? self::constant(Parser::expression($one[3], 'tests', 1)) : true);
         }
 
-        $this->renderer ??= new Renderer();
+        $this->renderer ??= new Renderer(null);
         if (isset($this->ready["$name $attributes"])) {
             $component = clone $this->ready["$name $attributes"];
             $component->__attach($this->renderer, []);
@@ -178,11 +178,16 @@ final class TestRunner
     {
         if ($this->map === null) {
             [$this->map, $this->sources] = $this->sources('MortiseTest' . ++self::$loaded . '_');
+            // Plain components inside are compiled when a render first asks for them.
+            $files = array_column($this->map->all(), 'file', 'class');
+            spl_autoload_register(function (string $class) use ($files): void {
+                if (isset($files[$class])) {
+                    $this->define($this->compiler(), $files[$class]);
+                }
+            });
         }
         $found = $this->map->get($name) ?? throw new \RuntimeException("There is no component <$name>");
-        $config = "{$this->root}/config/site.php";
-        $language = (is_file($config) ? (require $config)['language'] ?? null : null) ?: 'en';
-        $compiler = new Compiler($this->map, $language);
+        $compiler = $this->compiler();
         if (!str_contains($this->define($compiler, $found['file']), 'function __event(')) {
             throw new \RuntimeException("<$name> has no <Live> block: tests drive live components");
         }
@@ -195,10 +200,17 @@ final class TestRunner
     }
 
     /** @return string the code of the class, when it was just made */
+    private function compiler(): Compiler
+    {
+        $config = "{$this->root}/config/site.php";
+
+        return new Compiler($this->map, (is_file($config) ? (require $config)['language'] ?? null : null) ?: 'en');
+    }
+
     private function define(Compiler $compiler, string $file): string
     {
         $code = $compiler->compile($this->sources[$file], $file, $this->map->className(basename($file, '.mor')));
-        if (!isset($this->defined[$file]) && str_contains($code, 'function __event(')) {
+        if (!isset($this->defined[$file])) {
             $path = tempnam(sys_get_temp_dir(), 'mortise');
             file_put_contents($path, $code);
             require $path;
@@ -384,17 +396,28 @@ final class TestRunner
         $open = [&$root];
         // Per depth: which {#each} is open here, and how many rows it has had.
         $lists = [];
+        // How deep the tree was at each <!--s-->: what PHP printed once holds no marks of this component.
+        $still = [];
         preg_match_all('~<!--(.*?)-->|</([\w:-]+)>|<([\w:-]+)((?:\s+[^\s=/>]+(?:="[^"]*")?)*)\s*/?>|([^<]+)~s', $html, $tokens, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
         foreach ($tokens as $token) {
             $depth = count($open) - 1;
             if (isset($token[1])) {
-                if (str_starts_with($token[1], 'e:')) {
+                if ($token[1] === 's') {
+                    $still[] = count($open);
+                } elseif ($token[1] === '/s') {
+                    // {@html} may leave an element open.
+                    array_splice($open, array_pop($still) ?? count($open));
+                } elseif ($still) {
+                    continue;
+                } elseif (str_starts_with($token[1], 'e:')) {
                     $lists[$depth][] = 0;
                 } elseif ($token[1] === '/e') {
                     array_pop($lists[$depth]);
                 }
             } elseif (isset($token[2])) {
-                array_pop($open);
+                if (count($open) > (end($still) ?: 1)) {
+                    array_pop($open);
+                }
             } elseif (isset($token[3])) {
                 preg_match_all('/([^\s=]+)(?:="([^"]*)")?/', $token[4] ?? '', $found, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
                 $attributes = [];
@@ -407,6 +430,9 @@ final class TestRunner
                     $rows[] = $lists[$depth][$last]++;
                 }
                 [$owner, $from] = [$open[$depth]['component'], $open[$depth]['from']];
+                if ($still) {
+                    unset($attributes['data-m'], $attributes['data-live']);
+                }
                 if (isset($attributes['data-live'])) {
                     $at = $met[spl_object_id($owner)] ?? 0;
                     $met[spl_object_id($owner)] = $at + 1;
@@ -416,7 +442,7 @@ final class TestRunner
                 }
                 $element = ['tag' => strtolower($token[3]), 'attributes' => $attributes, 'children' => [], 'rows' => $rows, 'component' => $owner, 'from' => $from];
                 $at = array_push($open[$depth]['children'], $element) - 1;
-                if (!in_array($element['tag'], \Mortise\Compiler\MarkupParser::VOID, true)) {
+                if (!str_ends_with($token[0], '/>') && !in_array($element['tag'], \Mortise\Compiler\MarkupParser::VOID, true)) {
                     $open[] = &$open[$depth]['children'][$at];
                 }
             } elseif (isset($token[5])) {
