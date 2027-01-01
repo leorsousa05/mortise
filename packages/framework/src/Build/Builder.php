@@ -31,6 +31,8 @@ final class Builder
     private array $indexed = [];
     /** @var array<string, string> source file by compiled class */
     private array $sources = [];
+    /** @var ?list<string> compiled files still to lint; null: lint each as it is written */
+    private ?array $unlinted = null;
     /** @var ?array<string, string> the scripts in client/, read once */
     private ?array $shared = null;
     /** True for "check": dynamic pages are rendered too, and nothing is kept. */
@@ -524,6 +526,26 @@ final class Builder
      */
     private function compile(string $prefix, string $private, string $public): array
     {
+        // One "php -l" for many files: a process for each takes most of a rebuild.
+        $before = [$this->problems, $this->sources];
+        $this->unlinted = [];
+        $compiled = $this->compileEach($prefix, $private, $public);
+        // Not all at once: Windows limits the length of a command.
+        foreach (array_chunk($this->unlinted, 50) as $paths) {
+            if ($this->lintFailure(...$paths) !== null) {
+                // Something does not compile: once more, file by file, to name it and leave it out.
+                [$this->problems, $this->sources] = $before;
+                $this->unlinted = null;
+
+                return $this->compileEach($prefix, $private, $public);
+            }
+        }
+
+        return $compiled;
+    }
+
+    private function compileEach(string $prefix, string $private, string $public): array
+    {
         $map = new ComponentMap($prefix);
         $components = $this->files('components');
         foreach ($components as $file => $source) {
@@ -602,7 +624,11 @@ final class Builder
             $path = "$private/compiled/$class.php";
             file_put_contents($path, $compiler->compile($source, $file, $class, $isPage));
             $this->sources[$class] = $file;
-            $this->lint($path, $file);
+            if ($this->unlinted === null) {
+                $this->lint($path, $file);
+            } else {
+                $this->unlinted[] = $path;
+            }
 
             if ($island = Compiler::island($source, $file)) {
                 file_put_contents($public . $island['url'], $island['code']);
@@ -619,14 +645,21 @@ final class Builder
     /** Some code parses but does not compile, such as "$this = 1". PHP itself is the judge. */
     private function lint(string $path, string $file): void
     {
-        $process = proc_open([PHP_BINARY, '-d', 'display_errors=1', '-l', $path], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-        if (proc_close($process) !== 0) {
+        if (($output = $this->lintFailure($path)) !== null) {
             preg_match('/(?:Fatal|Parse) error:\s*(.*?) in .* on line (\d+)/', $output, $m);
             $this->problem($file, (int) ($m[2] ?? 1), $m[1] ?? trim($output));
             // Never loaded: including it would end the build.
             throw new SkipFile();
         }
+    }
+
+    /** What PHP says when one of the files does not compile, or null. */
+    private function lintFailure(string ...$paths): ?string
+    {
+        $process = proc_open([PHP_BINARY, '-d', 'display_errors=1', '-l', ...$paths], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+
+        return proc_close($process) === 0 ? null : $output;
     }
 
     /** Every parameter needs a prop to land in, and every required prop needs a parameter. */
