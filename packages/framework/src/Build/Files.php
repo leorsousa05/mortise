@@ -73,7 +73,9 @@ final class Files
             if ($link && str_starts_with(self::real($folder) . '/', self::real($path) . '/')) {
                 continue;
             }
-            foreach (self::all($path, $packages, $packages && $link ? self::NOT_SHIPPED : []) as $inner => $file) {
+            // Below a linked package's top, hidden files and tests stay out too; another "vendor" may be its own code.
+            $below = $skip ? ['tests'] : [];
+            foreach (self::all($path, $packages, $packages && $link ? self::NOT_SHIPPED : $below) as $inner => $file) {
                 $found["$name/$inner"] = $file;
             }
         }
