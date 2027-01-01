@@ -39,7 +39,11 @@ final class Kernel
     {
         // A warning printed by PHP would show file paths and undo the status and headers.
         set_error_handler(function (int $level, string $message, string $file, int $line): bool {
-            if (error_reporting() & $level) {
+            // A library behind a newer PHP still works: noted for the developer, and kept from $log,
+            // which fails "build".
+            if ($this->debug && (error_reporting() & $level & (E_DEPRECATED | E_USER_DEPRECATED))) {
+                error_log("Deprecated: $message in $file:$line");
+            } elseif (error_reporting() & $level) {
                 $warning = new \ErrorException($message, 0, $level, $file, $line);
                 $this->debug ? throw $warning : ($this->log)($warning);
             }
