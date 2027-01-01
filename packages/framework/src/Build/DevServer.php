@@ -39,6 +39,13 @@ final class DevServer
             return $this->send($file);
         }
 
+        // Held until the request is answered: another "dev" on this project would otherwise delete
+        // what is being compiled or read here.
+        $cache = "{$this->root}/.mortise-cache";
+        is_dir($cache) || @mkdir($cache) || is_dir($cache);
+        $lock = fopen("$cache/dev.lock", 'c');
+        flock($lock, LOCK_EX);
+
         [$folder, $problems] = $this->compiled();
         if ($problems) {
             return $this->problems($problems);
