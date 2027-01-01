@@ -49,7 +49,7 @@ final class ImageOptimizer
         $directory = new \RecursiveDirectoryIterator($public, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::FOLLOW_SYMLINKS);
         // Linked folders are followed, except a link back to a folder that holds it.
         $all = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator($directory, static fn (\SplFileInfo $file) =>
-            !($file->isDir() && $file->isLink() && str_starts_with(Files::real($file->getPath()) . '/', Files::real($file->getPathname()) . '/'))));
+            !($file->isDir() && Files::isLink($file->getPathname()) && str_starts_with(Files::real($file->getPath()) . '/', Files::real($file->getPathname()) . '/'))));
         foreach ($all as $file) {
             $url = str_replace('\\', '/', substr($file->getPathname(), strlen(rtrim($public, '/'))));
             // Our own output is not input.

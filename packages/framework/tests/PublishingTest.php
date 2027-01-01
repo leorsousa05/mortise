@@ -1,6 +1,7 @@
 <?php
 namespace Mortise\Tests;
 
+use Mortise\Build\Files;
 use Mortise\Build\Builder;
 
 /** What works while writing the site must work, and only that must show, once it is published. */
@@ -90,5 +91,39 @@ final class PublishingTest extends SiteTestCase
         $problems = (new Builder($this->root))->check();
         proc_close($process);
         $this->assertSame([], array_values(array_filter($problems, fn ($d) => $d->code[0] === 'E')));
+    }
+
+    /** Composer links a local package with a junction on Windows, which is_link() does not see. */
+    private function junction(string $target, string $link): void
+    {
+        is_dir(dirname("{$this->root}/$link")) || mkdir(dirname("{$this->root}/$link"), 0777, true);
+        if (PHP_OS_FAMILY !== 'Windows') {
+            symlink("{$this->root}/$target", "{$this->root}/$link");
+
+            return;
+        }
+        $windows = fn (string $path) => escapeshellarg(str_replace('/', '\\', "{$this->root}/$path"));
+        exec("mklink /J {$windows($link)} {$windows($target)}", $output, $status);
+        $this->assertSame(0, $status);
+    }
+
+    public function testALinkedPackageShipsOnlyWhatItRuns(): void
+    {
+        $this->write(['pkg/src/A.php' => '<?php', 'pkg/.env' => 'KEY=1', 'pkg/tests/T.php' => '<?php']);
+        $this->junction('pkg', 'vendor/acme/pkg');
+        $this->assertSame([], (new Builder($this->root))->build());
+        $package = "{$this->root}/dist/private/vendor/acme/pkg";
+        $this->assertFileExists("$package/src/A.php");
+        $this->assertFileDoesNotExist("$package/.env");
+        $this->assertFileDoesNotExist("$package/tests/T.php");
+    }
+
+    public function testDeletingAFolderKeepsWhatItsLinksPointTo(): void
+    {
+        $this->write(['kept/a.txt' => 'a']);
+        $this->junction('kept', 'gone/link');
+        Files::delete("{$this->root}/gone");
+        $this->assertDirectoryDoesNotExist("{$this->root}/gone");
+        $this->assertFileExists("{$this->root}/kept/a.txt");
     }
 }

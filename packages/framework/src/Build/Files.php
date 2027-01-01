@@ -23,6 +23,23 @@ final class Files
         return $real === false ? false : self::slashes($real);
     }
 
+    /** is_link() that also sees a Windows junction, which is how Composer links a local package there. */
+    public static function isLink(string $path): bool
+    {
+        if (is_link($path)) {
+            return true;
+        }
+        // On a junction, is_link() leaves a cached answer that makes is_dir() say false.
+        // "true" also drops cached paths: a folder may have become a junction since it was resolved.
+        clearstatcache(true);
+        $parent = self::real(dirname($path));
+        $real = self::real($path);
+
+        // Anything else that resolves to another place than its own name in its folder is a link.
+        return $parent !== false && $real !== false
+            && strcasecmp($real, rtrim($parent, '/') . '/' . basename($path)) !== 0;
+    }
+
     /** rename(), tried again: Windows refuses while a virus scanner still reads a new file. */
     public static function move(string $from, string $to): void
     {
@@ -52,10 +69,11 @@ final class Files
                 continue;
             }
             // A link back to a folder that holds it would never end.
-            if (is_link($path) && str_starts_with(self::real($folder) . '/', self::real($path) . '/')) {
+            $link = self::isLink($path);
+            if ($link && str_starts_with(self::real($folder) . '/', self::real($path) . '/')) {
                 continue;
             }
-            foreach (self::all($path, $packages, $packages && is_link($path) ? self::NOT_SHIPPED : []) as $inner => $file) {
+            foreach (self::all($path, $packages, $packages && $link ? self::NOT_SHIPPED : []) as $inner => $file) {
                 $found["$name/$inner"] = $file;
             }
         }
@@ -79,8 +97,14 @@ final class Files
     /** Removes a folder; a link inside it is removed, not what it points to. */
     public static function delete(string $path): void
     {
-        if (is_link($path) || is_file($path)) {
+        if (is_file($path)) {
             unlink($path);
+
+            return;
+        }
+        if (self::isLink($path)) {
+            // Windows removes a link to a folder as a folder; what it points to stays.
+            PHP_OS_FAMILY === 'Windows' && is_dir($path) ? rmdir($path) : unlink($path);
 
             return;
         }
