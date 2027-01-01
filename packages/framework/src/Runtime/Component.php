@@ -36,9 +36,10 @@ abstract class Component
     }
 
     /** Attributes of an island's root. Only what clientData() returns reaches the browser. */
-    protected function __island(): string
+    protected function __island(?array $data = null): string
     {
-        $data = method_exists($this, 'clientData') ? $this->clientData() : [];
+        // A live component gives what its fromServer names; an island, what clientData() returns.
+        $data ??= method_exists($this, 'clientData') ? $this->clientData() : [];
         $json = json_encode((object) $data, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         return Escape::attr('data-island', static::ISLAND)

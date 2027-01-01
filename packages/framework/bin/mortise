@@ -15,7 +15,9 @@ Usage: mortise <command>
   list [--json]           components and their props
   make:page <path>        for example about, blog/index or blog/[slug]
   make:component <Name>   for example Card or form/Input
-  sync                    update LANGUAGE.md and the skills from the framework
+  sync                    update LANGUAGE.md, LIVE.md and the skills from the framework
+  test [file] [--json]    run tests/*.test on live components
+  guide [topic]           one part of the reference; without a topic, the topics
 
 USAGE;
 
@@ -79,6 +81,20 @@ try {
         case 'make:page':
         case 'make:component':
             echo 'Wrote ', $command === 'make:page' ? $project->makePage($arguments[0] ?? '') : $project->makeComponent($arguments[0] ?? ''), "\n";
+            exit(0);
+        case 'test':
+            $problems = (new Mortise\Cli\TestRunner($root))->run($arguments[0] ?? null);
+            if ($json) {
+                $print($problems);
+            } else {
+                foreach ($problems as $p) {
+                    fwrite(STDERR, "{$p->file}:{$p->line}: {$p->code} {$p->message}\n  fix: {$p->fix}\n");
+                }
+                echo $problems ? count($problems) . " failed\n" : "Tests passed\n";
+            }
+            exit($problems ? 1 : 0);
+        case 'guide':
+            echo isset($arguments[0]) ? rtrim(Mortise\Cli\Guide::topic($arguments[0])) : implode("\n", Mortise\Cli\Guide::topics()), "\n";
             exit(0);
         case 'context':
             // exit or a fatal error in config/site.php: still one line of JSON, and nothing it printed.

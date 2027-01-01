@@ -11,6 +11,7 @@ use Mortise\Compiler\ComponentMap;
 use Mortise\Compiler\ServerBlock;
 use Mortise\Diagnostic;
 use Mortise\Http\App;
+use Mortise\Live\Emitter as LiveEmitter;
 use Mortise\Http\Kernel;
 use Mortise\Http\Request;
 use Mortise\Http\Router;
@@ -45,6 +46,9 @@ final class Builder
 
     /** The folder a static site is served from, '' at the root of a domain. */
     private string $base = '';
+    /** The site's language, and whether any component is live. */
+    private string $language = 'en';
+    private bool $live = false;
 
     /** Tenths of a second to wait for another run of this site to finish. */
     public int $patience = 600;
@@ -331,6 +335,12 @@ final class Builder
         foreach ($this->shared() as $file => $code) {
             file_put_contents($public . Islands::url($file, $code), $code);
         }
+        // Only a site with a live component gets these.
+        if ($this->live) {
+            foreach (['ops.js' => LiveEmitter::opsSource(), 'live.js' => LiveEmitter::runtimeSource()] as $file => $code) {
+                file_put_contents($public . Islands::url($file, $code), $code);
+            }
+        }
     }
 
     private function writeManifest(string $private, array $manifest): void
@@ -516,6 +526,7 @@ final class Builder
                 $site[$key] = $value;
             }
         }
+        $this->language = $site['language'] ?? 'en';
 
         return $site;
     }
@@ -551,7 +562,7 @@ final class Builder
         foreach ($components as $file => $source) {
             $this->attempt(fn () => $map->add(basename($file, '.mor'), $file, $source));
         }
-        $compiler = new Compiler($map);
+        $compiler = new Compiler($map, $this->language);
 
         $layouts = [];
         foreach ($this->files('layouts') as $file => $source) {
@@ -630,13 +641,17 @@ final class Builder
                 $this->unlinted[] = $path;
             }
 
-            if ($island = Compiler::island($source, $file)) {
+            if ($island = Compiler::island($source, $file, $this->language)) {
+                $blocks = BlockSplitter::split($source, $file);
+                $this->live = $this->live || $blocks->live !== null;
                 file_put_contents($public . $island['url'], $island['code']);
                 if ($this->checking && ($wrong = Checks::javascript($island['code']))) {
-                    $blocks = BlockSplitter::split($source, $file);
                     // The module is the block without the blank lines it starts with.
-                    $skipped = substr_count($blocks->client, "\n") - substr_count(ltrim($blocks->client), "\n");
-                    $this->problem($file, $blocks->clientLine + $skipped + $wrong[0] - 1, $wrong[1], Code::BadClient);
+                    $client = $blocks->client ?? '';
+                    $skipped = substr_count($client, "\n") - substr_count(ltrim($client), "\n");
+                    // A generated module has no lines of the source to point at.
+                    $line = $blocks->live === null ? $blocks->clientLine + $skipped + $wrong[0] - 1 : $blocks->liveLine;
+                    $this->problem($file, $line, $wrong[1], Code::BadClient);
                 }
             }
         });

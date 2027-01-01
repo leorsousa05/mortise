@@ -74,7 +74,9 @@ final class DocsTest extends SiteTestCase
     public function testSyncBringsTheReferenceAndSkills(): void
     {
         $project = new Project($this->root);
-        $this->assertSame(['LANGUAGE.md'], $project->sync(self::AI));
+        $written = $project->sync(self::AI);
+        sort($written);
+        $this->assertSame(['LANGUAGE.md', 'LIVE.md'], $written);
         $written = $project->sync(self::SKILLS, 'skills/');
         // SKILL.md names every reference file, and names no file that is not there.
         preg_match_all('~references/\w+\.md~', file_get_contents(self::SKILLS . '/mortise-website/SKILL.md'), $named);
@@ -91,7 +93,7 @@ final class DocsTest extends SiteTestCase
     public function testEveryCommandIsDocumented(): void
     {
         $reference = file_get_contents(self::AI . '/LANGUAGE.md');
-        foreach (['dev', 'check', 'build', 'list', 'make:page', 'make:component', 'sync'] as $command) {
+        foreach (['dev', 'check', 'build', 'list', 'make:page', 'make:component', 'sync', 'test', 'guide'] as $command) {
             $this->assertStringContainsString("mortise $command", $reference, $command);
         }
     }

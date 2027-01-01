@@ -31,7 +31,7 @@ final class ComponentMap
         preg_match_all('~<!--.*?-->(*SKIP)(*F)|<slot(?:\s+name\s*=\s*["\']([^"\']*)["\'])?\s*/?>~s', $blocks->markup, $found);
         $slots = array_map(fn ($slot) => $slot === '' ? 'default' : $slot, $found[1]);
         $this->components[strtolower($name)] = [
-            'class' => $this->className($name), 'name' => $name, 'file' => $file, 'props' => $props, 'slots' => $slots, 'island' => $blocks->client !== null,
+            'class' => $this->className($name), 'name' => $name, 'file' => $file, 'props' => $props, 'slots' => $slots, 'island' => $blocks->client !== null || $blocks->live !== null,
         ];
     }
 

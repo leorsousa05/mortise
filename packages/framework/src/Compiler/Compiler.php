@@ -1,6 +1,8 @@
 <?php
 namespace Mortise\Compiler;
 
+use Mortise\Live\Emitter as LiveEmitter;
+use Mortise\Live\Parser as LiveParser;
 use Mortise\Runtime\Islands;
 use Mortise\Code;
 use Mortise\CompileError;
@@ -14,12 +16,17 @@ use Mortise\Runtime\Head;
  */
 final class Compiler
 {
-    public function __construct(private readonly ComponentMap $map) {}
+    public function __construct(private readonly ComponentMap $map, private readonly string $language = 'en') {}
 
-    /** @return ?array{url: string, code: string} the module the build writes for a file with <Client> */
-    public static function island(string $source, string $file): ?array
+    /** @return ?array{url: string, code: string} the module the build writes for a file with <Client> or <Live> */
+    public static function island(string $source, string $file, string $language = 'en'): ?array
     {
         $blocks = BlockSplitter::split($source, $file);
+        if ($blocks->live !== null) {
+            $code = self::live($blocks, $file, $language)['module'];
+
+            return ['url' => Islands::url($file, $code), 'code' => $code];
+        }
         if ($blocks->client === null) {
             return null;
         }
@@ -55,13 +62,46 @@ final class Compiler
         return false;
     }
 
+    /** @return array{render: string, members: string, module: string} */
+    private static function live(Blocks $blocks, string $file, string $language): array
+    {
+        if (str_starts_with($file, 'pages/') || str_starts_with($file, 'layouts/')) {
+            throw CompileError::at(Code::LiveSyntax, $file, $blocks->liveLine, '<Live> belongs in a file in components/');
+        }
+        if ($blocks->client !== null) {
+            throw CompileError::at(Code::LiveSyntax, $file, $blocks->clientLine, 'A component has <Live> or <Client>, not both');
+        }
+        $server = ServerBlock::parse($blocks->server ?? '', $blocks->serverLine ?: 1, $file);
+        $nodes = MarkupParser::parse($blocks->markup, $file, true);
+        if (($nodes[0] ?? null) instanceof Node\Text) {
+            $nodes[0] = new Node\Text(ltrim($nodes[0]->text));
+        }
+        $root = self::root($nodes, $file, $blocks->liveLine, '<Live>');
+
+        return LiveEmitter::compile(
+            LiveParser::block($blocks->live, $file, $blocks->liveLine),
+            $blocks->liveLine,
+            [$root],
+            $root,
+            $file,
+            array_column([...$server->props, ...$server->state], 'name'),
+            $language,
+            $blocks->style === null ? null : self::mark($file),
+        );
+    }
+
+    private static function mark(string $file): string
+    {
+        return 'data-s-' . hash('crc32b', $file);
+    }
+
     /** The one HTML element of an island: the runtime mounts on it. */
-    private static function root(array $nodes, string $file, int $line): Node\Element
+    private static function root(array $nodes, string $file, int $line, string $block = '<Client>'): Node\Element
     {
         $content = array_values(array_filter($nodes, fn ($node) => !$node instanceof Node\Text || trim($node->text) !== ''));
         $root = $content[0] ?? null;
         if (count($content) !== 1 || !$root instanceof Node\Element || $root->tag === 'slot' || ctype_upper($root->tag[0])) {
-            throw CompileError::at(Code::BadClient, $file, $line, 'A file with <Client> needs exactly one HTML element around its markup');
+            throw CompileError::at(Code::BadClient, $file, $line, "A file with $block needs exactly one HTML element around its markup");
         }
 
         return $root;
@@ -75,7 +115,8 @@ final class Compiler
         if (!$isPage && ($server->dynamic || $server->layout !== null)) {
             throw CompileError::at(Code::ServerSyntax, $file, $blocks->serverLine, 'Only a page can say dynamic; or layout');
         }
-        $nodes = MarkupParser::parse($blocks->markup, $file);
+        $live = $blocks->live === null ? null : self::live($blocks, $file, $this->language);
+        $nodes = $live !== null ? [] : MarkupParser::parse($blocks->markup, $file);
         $errors = [];
         if (str_starts_with($file, 'layouts/') && !self::hasSlot($nodes)) {
             $errors[] = CompileError::at(Code::NoSlot, $file, 1, 'This layout has no <slot />, so every page using it comes out empty')->diagnostic;
@@ -98,13 +139,13 @@ final class Compiler
 
         $code .= 'public const PROPS = ' . str_replace("\n", ' ', var_export(array_column($server->props, 'type', 'name'), true)) . '; ';
 
-        $mark = $blocks->style === null ? null : 'data-s-' . hash('crc32b', $file);
+        $mark = $blocks->style === null ? null : self::mark($file);
         $css = $mark === null ? '' : CssScoper::scope($blocks->style, $mark, $file, $blocks->styleLine);
         // One line, so that the CSS does not move the methods that follow off their source lines.
         $code .= 'public const CSS = ' . var_export(str_replace(["\r", "\n"], ' ', $css), true) . '; ';
 
-        $island = self::island($source, $file);
-        $root = $island === null ? null : self::root($nodes, $file, $blocks->clientLine);
+        $island = $live !== null ? ['url' => Islands::url($file, $live['module'])] : self::island($source, $file);
+        $root = $island === null || $live !== null ? null : self::root($nodes, $file, $blocks->clientLine);
         $code .= 'public const ISLAND = ' . var_export($island['url'] ?? '', true) . '; ';
 
         $assign = $declare = '';
@@ -126,7 +167,7 @@ final class Compiler
 
         $code .= "public function __render(): void { $assign";
         try {
-            $code .= Emitter::body($nodes, $file, $this->map, $variables, substr_count($code, "\n") + 1, $mark, $root);
+            $code .= $live['render'] ?? Emitter::body($nodes, $file, $this->map, $variables, substr_count($code, "\n") + 1, $mark, $root);
         } catch (CompileError $e) {
             array_push($errors, ...$e->diagnostics);
         }
@@ -134,7 +175,7 @@ final class Compiler
             throw CompileError::all($errors);
         }
 
-        return $code . '} ' . $this->constructor($server) . '}';
+        return $code . '} ' . ($live['members'] ?? '') . $this->constructor($server) . '}';
     }
 
     private static function hasSlot(array $nodes): bool

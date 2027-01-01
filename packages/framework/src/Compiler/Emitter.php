@@ -30,7 +30,7 @@ final class Emitter
         'animatemotion' => ['values', 'to', 'from', 'by'],
     ];
 
-    private const UNSTYLED = ['head', 'meta', 'title', 'link', 'script', 'base'];
+    public const UNSTYLED = ['head', 'meta', 'title', 'link', 'script', 'base'];
 
     private string $code = '<?php ';
     private int $line = 1;
@@ -177,7 +177,7 @@ final class Emitter
 
             return;
         }
-        $url = in_array($lower, self::URL, true) || ($tag === 'object' && $lower === 'data');
+        $url = self::isUrl($tag, $lower);
         $parts = $value instanceof Expr ? [$value] : $value;
 
         if (!array_filter($parts, fn ($part) => $part instanceof Expr)) {
@@ -190,16 +190,29 @@ final class Emitter
             return;
         }
 
-        if (str_starts_with($lower, 'on')
-            || in_array($lower, self::NO_EXPRESSION, true)
-            || in_array($lower, self::NO_EXPRESSION_ON[$tag] ?? [], true)
-            || ($loads && $lower === 'href')
-            || ($tag === 'meta' && in_array('http-equiv', $names, true) && in_array($lower, ['content', 'http-equiv'], true))) {
+        if (str_starts_with($lower, 'on') || self::forbidden($tag, $lower, $names, $loads)) {
             $this->fail(Code::ForbiddenExpression, $line, "{} is not allowed in $name on <$tag>");
         }
         $php = $this->value($value);
         $method = $url ? 'url' : 'attr';
         $this->write('echo ' . self::ESCAPE . "::$method(" . var_export($name, true) . ", $php);", $line);
+    }
+
+    public static function isUrl(string $tag, string $attribute): bool
+    {
+        return in_array($attribute, self::URL, true) || ($tag === 'object' && $attribute === 'data');
+    }
+
+    /**
+     * Whether escaping cannot make a computed value of this attribute safe.
+     * @param list<string> $names lower-cased names of all attributes on the element
+     */
+    public static function forbidden(string $tag, string $attribute, array $names, bool $loads): bool
+    {
+        return in_array($attribute, self::NO_EXPRESSION, true)
+            || in_array($attribute, self::NO_EXPRESSION_ON[$tag] ?? [], true)
+            || ($loads && $attribute === 'href')
+            || ($tag === 'meta' && in_array('http-equiv', $names, true) && in_array($attribute, ['content', 'http-equiv'], true));
     }
 
     /** <Image> is built in: its size and copies are known from the build. */

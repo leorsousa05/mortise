@@ -104,7 +104,7 @@ final class LiveParserTest extends TestCase
 
     public function testParametersAreSeparateNames(): void
     {
-        foreach (['action f(x, x) = a = x;', 'action f(x y) = a = x;'] as $code) {
+        foreach (['action f(x, x) = a = x;', 'action f(x y) = a = x;', 'state n = 0; action f(n) = n = 1;', 'action f(n) = c = n; state n = 0;'] as $code) {
             try {
                 Parser::block($code, 'a.mor', 1);
                 $this->fail("$code was accepted");
