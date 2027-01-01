@@ -1,0 +1,1 @@
+Add a page /snacks with three snacks: Cola for 2 euros, Chips for 3 and Nuts for 4. Each snack is a component of its own, with a button "Add <name>" (such as "Add Cola") that shows how many of it were added. Below the list the page shows "Total: N euros" for everything added, starting at "Total: 0 euros".\n

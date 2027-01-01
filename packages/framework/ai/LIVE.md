@@ -158,7 +158,59 @@ The form posts to the page's `submit()` as usual (see LANGUAGE.md); the componen
 | `bind:checked={gift}` | `checked={gift}` with `on:change` |
 | `count > 0 ? 'yes' : 'no'` | printing `true` or a list |
 
-Not in live components yet: other components, `<slot />`, `<Image>`.
+Not in live components yet: plain and `<Client>` components, `<slot />`, `<Image>`.
+
+## Components inside components
+
+A live component can use others, also in `{#each}` and `{#if}`. Values go down as attributes, news comes up with `emit`.
+
+```mor components/SnackRow.mor
+<Server>
+  prop array $snack;
+</Server>
+
+<Live>
+  fromServer snack: {id: number, name: text, price: number};
+  state count = 0;
+</Live>
+
+<li>
+  {snack.name}: {count}
+  <button on:click={count += 1; emit('added', snack.price)}>Add {snack.name}</button>
+</li>
+```
+
+```mor components/SnackList.mor
+<Server>
+  prop array $snacks;
+</Server>
+
+<Live>
+  fromServer snacks: [{id: number, name: text, price: number}];
+  state total = 0;
+</Live>
+
+<div>
+  <ul>
+    {#each snacks as s (s.id)}<SnackRow snack={s} on:added={total += event} />{/each}
+  </ul>
+  <p>Total: {formatMoney(total, 'EUR')}</p>
+</div>
+```
+
+```mor pages/snacks.mor
+<Server>
+  function head(Head $head): void { $head->title('Snacks'); $head->description('Pick snacks and see the total.'); }
+</Server>
+
+<h1>Snacks</h1>
+<SnackList snacks={[['id' => 1, 'name' => 'Nuts', 'price' => 4]]} client="load" />
+```
+
+- Only the outermost component has `client=`; it starts the ones inside.
+- The child names what it takes in `fromServer`. The value follows the parent's; the child cannot change it, and a list or record arrives as a copy. To change the parent, `emit('name', value)`: the parent hears it with `on:name={…}`, where `event` is the value. It goes one level up.
+- Inside `{#each}` and `{#if}` pass every `fromServer` name, and use a child with no state or functions in `<Server>`: new rows are made in the browser.
+- Each child keeps its own state, by the key of its row.
 
 ## Testing
 
@@ -179,4 +231,4 @@ test "searching filters"
 
 `click` takes the button, link or checkbox with that text, label or `aria-label`; `type` takes the field with that label, `aria-label` or placeholder. `expect disabled "Sign up"` and `expect enabled "Sign up"` look at a button or checkbox. Sending a form runs no `submit()`: try that with `vendor/bin/mortise render /signup --post email=x`.
 
-`vendor/bin/mortise check` also clicks and types at random in every live component. When that breaks one (E036), the report ends with the shortest test that does it. For this it runs each live component's `load()` once, with made-up values such as `'item 1'`: keep `load()` to reading.
+`vendor/bin/mortise check` also clicks and types at random in every live component. When that breaks one (E036), the report ends with the shortest test that does it. For this it runs each live component's `load()`, also that of the ones inside and again when it fails, and the `head()` of those inside, with made-up values such as `'item 1'`: keep both to reading.

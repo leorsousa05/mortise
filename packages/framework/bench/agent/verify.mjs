@@ -106,6 +106,20 @@ const tests = {
     ok(shown.length === 1 && shown[0].includes('Rye'), `typing RY shows ${JSON.stringify(shown)}`);
     ok(window.document.body.textContent.includes('1 found'), 'no "1 found"');
   },
+  async 'live-nested'() {
+    const { window, html } = await browser('/snacks');
+    const text = () => window.document.body.textContent.replace(/\s+/g, ' ');
+    ok(html.replace(/<!--.*?-->/g, '').includes('Total: 0 euros'), 'no "Total: 0 euros" before JavaScript');
+    const click = (words) => {
+      const button = [...window.document.querySelectorAll('button')].find((b) => b.textContent.replace(/\s+/g, ' ').trim().startsWith(words));
+      ok(button, `no button "${words}"`);
+      button.click();
+    };
+    click('Add Chips');
+    click('Add Chips');
+    click('Add Nuts');
+    ok(text().includes('Total: 10 euros'), 'two Chips and one Nuts do not give Total: 10 euros');
+  },
   async 'bug-menu'() {
     const menu = await get('/menu');
     ok(menu.status === 200, `/menu is ${menu.status}`);

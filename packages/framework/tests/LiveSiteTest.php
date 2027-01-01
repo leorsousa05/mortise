@@ -74,4 +74,23 @@ final class LiveSiteTest extends SiteTestCase
         $this->assertStringContainsString('"pt-BR"', $module);
         $this->assertStringContainsString("from './ops-", $module);
     }
+
+    public function testNestedComponentsBuildStaticallyUnderAFolder(): void
+    {
+        $this->write([
+            'config/site.php' => "<?php return ['url' => 'https://site.test/shop', 'name' => 'Site', 'image' => '/share.svg'];",
+            'components/Total.mor' => self::COUNTER,
+            'components/Both.mor' => "<Live>\n  state n = 0;\n</Live>\n<div><Total />{#if n > 0}<Total />{/if}<button on:click={n += 1}>b</button></div>\n",
+            'pages/index.mor' => self::HEAD . '<Both client="load" />',
+        ]);
+
+        $this->assertSame([], (new Builder($this->root, true))->build());
+        $this->assertSame(['both', 'live', 'ops', 'runtime', 'total'], $this->scripts());
+        $html = file_get_contents("{$this->root}/dist/public/index.html");
+        $this->assertSame(1, substr_count($html, 'data-island'));
+        $this->assertStringContainsString('href="/shop/x"', $html);
+        $module = file_get_contents(glob("{$this->root}/dist/public/_mortise/both-*.js")[0]);
+        preg_match("~from '\./(total-[0-9a-f]+\.js)'~", $module, $import);
+        $this->assertFileExists("{$this->root}/dist/public/_mortise/{$import[1]}");
+    }
 }

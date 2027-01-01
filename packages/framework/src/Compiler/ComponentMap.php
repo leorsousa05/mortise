@@ -10,6 +10,9 @@ final class ComponentMap
     /** @var array<string, array{class: string, name: string, file: string, props: array<string, Declaration>, slots: list<string>, island: bool}> by lower-cased name */
     private array $components = [];
 
+    /** @var array<string, array|true> what each live file compiles to; true while it is being compiled */
+    public array $live = [];
+
     public function __construct(private readonly string $prefix = 'Mortise_') {}
 
     public function add(string $name, string $file, string $source): void
@@ -32,6 +35,7 @@ final class ComponentMap
         $slots = array_map(fn ($slot) => $slot === '' ? 'default' : $slot, $found[1]);
         $this->components[strtolower($name)] = [
             'class' => $this->className($name), 'name' => $name, 'file' => $file, 'props' => $props, 'slots' => $slots, 'island' => $blocks->client !== null || $blocks->live !== null,
+            'source' => $source, 'server' => $server->state !== [] || $server->methods !== [],
         ];
     }
 
