@@ -401,7 +401,7 @@ final class Builder
         foreach (['app', 'config'] as $folder) {
             foreach (Files::all("{$this->root}/$folder") as $name => $path) {
                 // A .env left beside the code must not travel to the host.
-                if (!preg_match(DevServer::HIDDEN, $name) && !str_starts_with(basename((string) realpath($path)), '.')) {
+                if (!preg_match(DevServer::HIDDEN, $name) && !str_starts_with(basename((string) Files::real($path)), '.')) {
                     Files::copy($path, "$private/$folder/$name");
                 }
             }

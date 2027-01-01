@@ -44,7 +44,7 @@ final class CssScoperTest extends TestCase
         return array_map(fn ($css) => [$css], [
             'p { c: "</style><script>" }', '/* </STYLE> */', 'p { c: d', 'p { } }', 'p { c: "x }', 'p { c: f( }',
             '@import "a.css";', '@charset "utf-8";',
-            'p{a:b} <', '/style><img src=x>', 'p{a:b}\\', 'junk; p{a:b}', 'p{x:)(}', 'p)({x:y}', 'a,{x:y}',
+            'p{a:b} <', '/style><img src=x>', 'a{--x:<//**/style>}', 'p{a:b}\\', 'junk; p{a:b}', 'p{x:)(}', 'p)({x:y}', 'a,{x:y}',
             str_repeat('a{', 40) . str_repeat('}', 40),
         ]);
     }
