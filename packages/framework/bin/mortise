@@ -62,7 +62,12 @@ try {
         case 'render':
             $address = '';
             $post = null;
+            // Git Bash hands "/about" over as "C:/Program Files/Git/about".
+            $git = getenv('MSYSTEM') ? preg_replace('~/(usr/)?(bin/?)?$~', '', str_replace('\\', '/', (string) getenv('EXEPATH'))) : '';
             for ($i = 2; $i < count($argv); $i++) {
+                if ($git !== '' && str_starts_with($argv[$i], "$git/")) {
+                    $argv[$i] = substr($argv[$i], strlen($git));
+                }
                 if ($argv[$i] === '--post' || str_starts_with($argv[$i], '--post=')) {
                     [$name, $value] = [...explode('=', $argv[$i] === '--post' ? $argv[++$i] ?? '' : substr($argv[$i], 7), 2), ''];
                     $post[$name] = $value;

@@ -108,4 +108,16 @@ final class ContextTest extends SiteTestCase
         $this->assertSame(1, substr_count($out, "\n"));
         $this->assertArrayHasKey('pages', json_decode($out, true));
     }
+
+    public function testRenderTakesAPathThatGitBashRewrote(): void
+    {
+        $bin = var_export(dirname(__DIR__) . '/bin/mortise', true);
+        $this->write(['run.php' => "<?php \$_composer_autoload_path = " . var_export(dirname(__DIR__) . '/vendor/autoload.php', true) . "; require $bin;"]);
+        $env = ['MSYSTEM' => 'MINGW64', 'EXEPATH' => 'C:\\Program Files\\Git\\bin'] + getenv();
+        $process = proc_open([PHP_BINARY, 'run.php', 'render', 'C:/Program Files/Git/', '--json'], [1 => ['pipe', 'w']], $pipes, $this->root, $env);
+        $answer = json_decode(stream_get_contents($pipes[1]), true);
+        proc_close($process);
+
+        $this->assertSame(200, $answer['status']);
+    }
 }

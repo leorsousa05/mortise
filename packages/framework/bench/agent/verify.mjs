@@ -15,7 +15,9 @@ const ok = (value, what) => { if (!value) throw new Error(what); };
 const get = async (path) => { const r = await fetch(base + path, { redirect: 'manual' }); return { status: r.status, body: await r.text() }; };
 const post = (path, data) => fetch(base + path, { method: 'POST', redirect: 'manual', headers: { Origin: base }, body: new URLSearchParams(data) });
 const items = (html) => [...html.matchAll(/<li(?:\s[^>]*)?>([\s\S]*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
-const mortise = (...args) => execFileSync('vendor/bin/mortise', args, { cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+// Through php, as Windows cannot start the shell script in vendor/bin.
+const bin = 'vendor/mortise/framework/bin/mortise';
+const mortise = (...args) => execFileSync('php', [bin, ...args], { cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 // The page as a browser runs it: its markup, then the runtime and whatever the modules import.
 async function browser(path) {
@@ -182,7 +184,8 @@ const tests = {
   },
 };
 
-const server = spawn('vendor/bin/mortise', ['dev', `--port=${port}`], { cwd: project, stdio: 'ignore', detached: true });
+const windows = process.platform === 'win32';
+const server = spawn('php', [bin, 'dev', `--port=${port}`], { cwd: project, stdio: 'ignore', detached: !windows });
 let result = 'pass';
 try {
   for (let i = 0; i < 50; i++) { try { await fetch(base); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
@@ -193,7 +196,11 @@ try {
 } catch (error) {
   result = `FAIL ${String(error.message).split('\n')[0]}`;
 } finally {
-  try { process.kill(-server.pid); } catch { /* it already stopped */ }
+  // The whole tree: on Windows "dev" serves from a child of its own.
+  try {
+    if (windows) execFileSync('taskkill', ['/pid', String(server.pid), '/t', '/f'], { stdio: 'ignore' });
+    else process.kill(-server.pid);
+  } catch { /* it already stopped */ }
 }
 console.log(result);
 process.exit(0);
