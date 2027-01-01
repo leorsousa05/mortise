@@ -12,7 +12,7 @@ final class ReviewRegressionTest extends TestCase
 {
     public function testByteOrderMarkDoesNotPublishTheServerBlock(): void
     {
-        $blocks = BlockSplitter::split("\xEF\xBB\xBF<server>\nprop string \$a;\n</server>", 'a.mor');
+        $blocks = BlockSplitter::split("\xEF\xBB\xBF<Server>\nprop string \$a;\n</Server>", 'a.mor');
         $this->assertNotNull($blocks->server);
         $this->assertStringNotContainsString('prop', $blocks->markup);
     }
@@ -20,8 +20,8 @@ final class ReviewRegressionTest extends TestCase
     public static function markup(): array
     {
         return [
-            'indented server' => ["  <server>secret</server>", 'E007', 1],
-            'indented client' => ["<p>\n <client>x</client></p>", 'E007', 2],
+            'indented server' => ["  <Server>secret</Server>", 'E007', 1],
+            'indented client' => ["<p>\n <Client>x</Client></p>", 'E007', 2],
             'php tag' => ["\n<?= 1 ?>", 'E007', 2],
             'php tag in attribute' => ['<p title="<?php f() ?>"></p>', 'E007', 1],
             'php tag in declaration' => ['<!x <?php f() ?>>', 'E007', 1],

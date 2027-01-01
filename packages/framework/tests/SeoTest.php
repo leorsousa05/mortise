@@ -21,7 +21,7 @@ final class SeoTest extends SiteTestCase
     /** head() is on line 2, so that is where wrong input is reported. */
     private static function page(string $title, string $head = '', string $declare = '', string $markup = ''): string
     {
-        return "<server>\n$declare function head(Head \$head): void { \$head->title('$title'); \$head->description('About $title'); $head }\n</server>\n<p>x</p>$markup";
+        return "<Server>\n$declare function head(Head \$head): void { \$head->title('$title'); \$head->description('About $title'); $head }\n</Server>\n<p>x</p>$markup";
     }
 
     private function get(string $path, array $query = []): string
@@ -233,7 +233,7 @@ final class SeoTest extends SiteTestCase
     public function testProductAndThePageBeatsAComponent(): void
     {
         $this->build([
-            'components/Card.mor' => "<server>\nfunction head(Head \$head): void { \$head->product(price: 9, currency: 'USD'); \$head->faq(['2024' => 'Yes']); }\n</server>\n<i></i>",
+            'components/Card.mor' => "<Server>\nfunction head(Head \$head): void { \$head->product(price: 9, currency: 'USD'); \$head->faq(['2024' => 'Yes']); }\n</Server>\n<i></i>",
             'pages/a.mor' => self::page('Bread', "\$head->product(price: 4.5, currency: 'EUR', availability: 'InStock', brand: 'Us'); \$head->faq(['Fresh?' => 'Daily']);", '', '<Card />'),
         ]);
         $data = $this->ld($this->get('/a'));

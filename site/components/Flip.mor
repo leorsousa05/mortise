@@ -1,6 +1,6 @@
-<server>
+<Server>
   prop string $file;
-</server>
+</Server>
 
 <div class="flip">
   <div class="flip-bar">
@@ -11,7 +11,7 @@
   <pre tabindex="0" hidden><code>{@html \Site::highlight(\Site::source($file))}</code></pre>
 </div>
 
-<client>
+<Client>
 export function mount(el, { on }) {
   const button = el.querySelector('.flip-bar button');
   const face = el.querySelector('.face');
@@ -36,4 +36,4 @@ export function mount(el, { on }) {
     };
   });
 }
-</client>
+</Client>

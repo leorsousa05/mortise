@@ -1,11 +1,11 @@
-<server>
+<Server>
   prop string $name;
 
   function clientData(): array
   {
       return ['name' => $this->name];
   }
-</server>
+</Server>
 
 <div class="hello">
   <h3>{$name}</h3>
@@ -13,10 +13,10 @@
   <output></output>
 </div>
 
-<client>
+<Client>
 export function mount(el, { data, on }) {
   on('click', 'button', () => {
     el.querySelector('output').textContent = `Hello, ${data.name}`;
   });
 }
-</client>
+</Client>

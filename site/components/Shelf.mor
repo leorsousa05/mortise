@@ -5,7 +5,7 @@
   <button type="button" data-add="focaccia" disabled>Add focaccia</button>
 </div>
 
-<client>
+<Client>
 export function mount(el, { on, store }) {
   const basket = store('basket', {});
   el.querySelectorAll('button').forEach((button) => { button.disabled = false; });
@@ -13,4 +13,4 @@ export function mount(el, { on, store }) {
     basket[button.dataset.add] = (basket[button.dataset.add] ?? 0) + 1;
   });
 }
-</client>
+</Client>

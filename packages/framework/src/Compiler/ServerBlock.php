@@ -69,7 +69,7 @@ final class ServerBlock
                 $this->claim($methods, $method->name, $token);
                 $this->methods[] = $method;
             } else {
-                $this->fail(Code::ServerSyntax, $token, "Unexpected '{$token->text}' in <server>");
+                $this->fail(Code::ServerSyntax, $token, "Unexpected '{$token->text}' in <Server>");
             }
         }
     }
@@ -191,7 +191,7 @@ final class ServerBlock
     private function next(): \PhpToken
     {
         if (!isset($this->tokens[$this->i])) {
-            $this->fail(Code::ServerSyntax, end($this->tokens) ?: $this->all[0], '<server> ends too early');
+            $this->fail(Code::ServerSyntax, end($this->tokens) ?: $this->all[0], '<Server> ends too early');
         }
 
         return $this->tokens[$this->i++];

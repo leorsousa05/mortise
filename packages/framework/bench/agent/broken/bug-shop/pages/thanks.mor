@@ -1,4 +1,4 @@
-<server>
+<Server>
   function head(Head $head): void { $head->title('Thanks'); $head->description('We have your order.'); }
-</server>
+</Server>
 <p>Thank you for your order.</p>

@@ -16,7 +16,7 @@ final class CleanMeansWorksTest extends SiteTestCase
 
     private function page(string $server, string $markup = 'x'): void
     {
-        $this->write(['pages/p.mor' => "<server>\nfunction head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n$server</server>\n$markup\n"]);
+        $this->write(['pages/p.mor' => "<Server>\nfunction head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n$server</Server>\n$markup\n"]);
     }
 
     /** @return iterable<string, array{string, string}> */
@@ -93,7 +93,7 @@ final class CleanMeansWorksTest extends SiteTestCase
 
     public function testAPageHookInAComponentNeverRuns(): void
     {
-        $this->write(['components/Card.mor' => "<server>\nfunction submit() {}\n</server>\n<p>c</p>"]);
+        $this->write(['components/Card.mor' => "<Server>\nfunction submit() {}\n</Server>\n<p>c</p>"]);
         $this->assertSame([['E031', 'components/Card.mor', 2]], $this->problems());
     }
 
@@ -102,7 +102,7 @@ final class CleanMeansWorksTest extends SiteTestCase
         if (trim((string) shell_exec('node --version')) === '') {
             $this->markTestSkipped('node is not installed');
         }
-        $this->write(['components/Bad.mor' => "<div></div>\n<client>\nexport function mount(el { nonsense ((\n</client>\n"]);
+        $this->write(['components/Bad.mor' => "<div></div>\n<Client>\nexport function mount(el { nonsense ((\n</Client>\n"]);
         $this->assertSame([['E015', 'components/Bad.mor', 3]], $this->problems());
     }
 

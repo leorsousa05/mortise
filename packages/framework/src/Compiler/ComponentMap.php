@@ -18,6 +18,9 @@ final class ComponentMap
         if (!preg_match('/^[A-Z]\w*$/', $name) || strcasecmp($name, 'Image') === 0 || isset($this->components[strtolower($name)])) {
             throw CompileError::at(Code::ReservedName, $file, 1, "Component name '$name' is not PascalCase or is taken");
         }
+        if (in_array(strtolower($name), ['server', 'live', 'client'], true)) {
+            throw CompileError::at(Code::ReservedName, $file, 1, "Component name '$name' is a block name");
+        }
         $blocks = BlockSplitter::split($source, $file);
         $server = ServerBlock::parse($blocks->server ?? '', $blocks->serverLine ?: 1, $file);
         $props = [];

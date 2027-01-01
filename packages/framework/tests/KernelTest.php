@@ -14,13 +14,13 @@ final class KernelTest extends TestCase
     private const LAYOUT = '<html><head></head><body><slot /></body></html>';
 
     private const CONTACT = <<<'M'
-    <server>
+    <Server>
       function submit(Request $request) {
           $name = $request->post['name'] ?? '';
           if ($name === '') { return invalid(['name' => 'Required']); }
           return redirect('/thanks');
       }
-    </server>
+    </Server>
     <form method="post">{$errors['name'] ?? 'no errors'}|<input name="city" value={$old['city'] ?? ''}></form>
     M;
 
@@ -33,21 +33,21 @@ final class KernelTest extends TestCase
         $pages = [
             'index' => '<p>home</p>',
             'contact' => self::CONTACT,
-            'blog/[slug]' => "<server>prop string \$slug; function load() { if (\$this->slug === 'gone') { notFound(); } }</server><h1>{\$slug}</h1>",
-            'news/[slug]' => '<server>prop string $slug;</server>{$slug}',
-            'search' => "<server>dynamic;</server><p>{request()->query['q'] ?? ''}</p>",
+            'blog/[slug]' => "<Server>prop string \$slug; function load() { if (\$this->slug === 'gone') { notFound(); } }</Server><h1>{\$slug}</h1>",
+            'news/[slug]' => '<Server>prop string $slug;</Server>{$slug}',
+            'search' => "<Server>dynamic;</Server><p>{request()->query['q'] ?? ''}</p>",
             'leak' => '<p>{request()->path}</p>',
-            'old' => "<server>function load() { redirect('/new'); }</server>",
-            'boom' => "<server>function load() { throw new \\RuntimeException('secret detail'); }</server>",
-            'item/[id]' => '<server>prop int $id;</server><p>{$id + 1}</p>',
-            'careful' => '<server>function submit(Request $request) { try { redirect("/ok"); } catch (\\Exception $e) { invalid(["x" => "failed"]); } }</server>',
-            'account' => '<server>dynamic; function load() { notFound(); }</server>',
-            'sloppy' => '<server>dynamic; function load() { echo "stray"; $a = []; echo $a["missing"]; }</server><p>ok</p>',
-            'dated' => '<server>dynamic; function load() { trigger_error("gone soon", E_USER_DEPRECATED); }</server><p>ok</p>',
-            'jump' =>"<server>dynamic; function load() { \$to = request()->param('to'); request()->param('out') ? redirect(\$to, external: true) : redirect(\$to); }</server>",
-            'mute' => '<server>function submit(Request $request) {}</server>',
-            '404' => '<server>function load() {}</server><h1>Lost</h1>',
-            'vanish' => '<server>dynamic; function load() { notFound(); }</server>',
+            'old' => "<Server>function load() { redirect('/new'); }</Server>",
+            'boom' => "<Server>function load() { throw new \\RuntimeException('secret detail'); }</Server>",
+            'item/[id]' => '<Server>prop int $id;</Server><p>{$id + 1}</p>',
+            'careful' => '<Server>function submit(Request $request) { try { redirect("/ok"); } catch (\\Exception $e) { invalid(["x" => "failed"]); } }</Server>',
+            'account' => '<Server>dynamic; function load() { notFound(); }</Server>',
+            'sloppy' => '<Server>dynamic; function load() { echo "stray"; $a = []; echo $a["missing"]; }</Server><p>ok</p>',
+            'dated' => '<Server>dynamic; function load() { trigger_error("gone soon", E_USER_DEPRECATED); }</Server><p>ok</p>',
+            'jump' =>"<Server>dynamic; function load() { \$to = request()->param('to'); request()->param('out') ? redirect(\$to, external: true) : redirect(\$to); }</Server>",
+            'mute' => '<Server>function submit(Request $request) {}</Server>',
+            '404' => '<Server>function load() {}</Server><h1>Lost</h1>',
+            'vanish' => '<Server>dynamic; function load() { notFound(); }</Server>',
         ];
 
         $dir = sys_get_temp_dir() . '/mortise-kernel-' . getmypid();

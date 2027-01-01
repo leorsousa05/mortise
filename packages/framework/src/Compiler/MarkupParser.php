@@ -78,7 +78,7 @@ final class MarkupParser
             $this->fail('<style> belongs at the start of a line, outside the markup');
         }
         if ($lower === 'server' || $lower === 'client') {
-            $this->fail("<$lower> must start at the beginning of a line", $line);
+            $this->fail('Write <' . ucfirst($lower) . '> at the start of a line, outside the markup', $line);
         }
         $attributes = $this->attributes();
         if ($this->take('/>') || (in_array($lower, self::VOID, true) && $tag === $lower && $this->take('>'))) {
@@ -89,7 +89,7 @@ final class MarkupParser
         }
         if ($lower === 'script') {
             if (!$this->match('~\G\s*</script\s*>~i')) {
-                $this->fail('Inline <script> is not allowed; use <client> or a file in public/');
+                $this->fail('Inline <script> is not allowed; use <Client> or a file in public/');
             }
 
             return new Element($tag, $attributes, [], $line);

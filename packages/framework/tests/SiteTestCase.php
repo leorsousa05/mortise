@@ -6,7 +6,7 @@ use PHPUnit\Framework\TestCase;
 /** A throwaway project on disk, clean until a test writes something broken into it. */
 abstract class SiteTestCase extends TestCase
 {
-    protected const HEAD = "<server>\n  function head(Head \$head): void { \$head->title(self::class); \$head->description(self::class); }\n</server>\n";
+    protected const HEAD = "<Server>\n  function head(Head \$head): void { \$head->title(self::class); \$head->description(self::class); }\n</Server>\n";
 
     protected string $root;
 

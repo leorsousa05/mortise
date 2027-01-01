@@ -10,14 +10,14 @@ use Mortise\Http\Request;
 final class SiteCodeTest extends SiteTestCase
 {
     private const PAGE = <<<'MOR'
-    <server>
+    <Server>
       function submit(Request $request)
       {
           invalid(['name' => \Shop\Greeting::text() . $request->ip()], (int) ($request->input('status') ?: 422));
       }
 
       function head(Head $head): void { $head->title('Form'); $head->description('A form.'); }
-    </server>
+    </Server>
     <p>{\Shop\Greeting::text()}</p><p>{$errors['name'] ?? ''}</p>
     MOR;
 

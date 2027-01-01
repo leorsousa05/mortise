@@ -9,7 +9,7 @@ final class ProjectTest extends SiteTestCase
 {
     public function testListsComponentsWithTheirProps(): void
     {
-        $this->write(['components/form/Input.mor' => "<server>\nprop string \$name;\nprop int \$max = 10;\n</server>\n<label><slot /><slot name=\"hint\" /></label>\n<client>\nexport function mount() {}\n</client>\n"]);
+        $this->write(['components/form/Input.mor' => "<Server>\nprop string \$name;\nprop int \$max = 10;\n</Server>\n<label><slot /><slot name=\"hint\" /></label>\n<Client>\nexport function mount() {}\n</Client>\n"]);
         $this->assertSame([[
             'name' => 'Input', 'file' => 'components/form/Input.mor',
             'props' => [

@@ -6,8 +6,8 @@ final class Site
     public static function highlight(string $code): string
     {
         $html = '';
-        // Keywords only count inside <server> and <client>; in markup they are ordinary words.
-        foreach (preg_split('~(<(?:server|client)>.*?</(?:server|client)>)~s', $code, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$code] as $i => $part) {
+        // Keywords only count inside <Server> and <Client>; in markup they are ordinary words.
+        foreach (preg_split('~(<(?:Server|Client)>.*?</(?:Server|Client)>)~s', $code, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$code] as $i => $part) {
             $words = $i % 2 ? '|(?<k>\b(?:as|async|await|catch|class|const|else|export|for|foreach|function|if|let|new|of|prop|public|return|state|static|string|try)\b)' : '';
             $pattern = '~(?<c><!--.*?-->|/\*.*?\*/|(?<![:\\\\])//[^\n]*)'
                 . '|(?<s>(?<![A-Za-z])(?:"[^"\n]*"|\'[^\'\n]*\'|`[^`]*`))'
@@ -79,7 +79,7 @@ final class Site
     public const MISTAKES = [
         'A picture without alt text' => ['<img src="/site.css">', 'E019', 'An <img> has no alt: /site.css', 'Add alt="..." saying what the picture shows, or alt="" if it is decoration.'],
         'A link to a page that is not there' => ['<a href="/menu">Menu</a>', 'E020', "'/menu' is neither a page nor a file in public/", 'Point it at a page or at a file in public/.'],
-        'A variable nobody declared' => ['<p>{$price}</p>', 'E013', 'Unknown variable $price', 'Declare it as a prop or state in <server>, or fix the spelling.'],
+        'A variable nobody declared' => ['<p>{$price}</p>', 'E013', 'Unknown variable $price', 'Declare it as a prop or state in <Server>, or fix the spelling.'],
         'A component that does not exist' => ['<Card />', 'E011', 'Unknown component <Card>', 'Create components/<Name>.mor, or use a lower-case HTML tag.'],
         'Reading visitor input the unsafe way' => ['<p>{$_GET["q"]}</p>', 'E004', '$_GET is not allowed', 'Use request() instead of PHP superglobals.'],
     ];

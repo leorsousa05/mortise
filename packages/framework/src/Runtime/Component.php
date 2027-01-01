@@ -7,7 +7,7 @@ abstract class Component
     public const LAYOUT = 'main';
     public const DYNAMIC = false;
     public const CSS = '';
-    /** URL of the browser module, when the file has <client>. */
+    /** URL of the browser module, when the file has <Client>. */
     public const ISLAND = '';
 
     public array $__errors = [];

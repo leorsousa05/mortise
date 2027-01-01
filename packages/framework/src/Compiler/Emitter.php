@@ -246,7 +246,7 @@ final class Emitter
             if ($name === 'client') {
                 $when = $this->staticAttribute($element, 'client');
                 if (!$component['island'] || !in_array($when, ['load', 'idle', 'visible'], true)) {
-                    $this->fail(Code::BadClient, $attribute->line, "client=\"load|idle|visible\" is for components with <client>");
+                    $this->fail(Code::BadClient, $attribute->line, "client=\"load|idle|visible\" is for components with <Client>");
                 }
                 continue;
             }

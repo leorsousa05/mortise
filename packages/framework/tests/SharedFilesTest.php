@@ -9,7 +9,7 @@ use Mortise\Http\Request;
 /** client/*.js: written under its hash, found through an import map, and checked for. */
 final class SharedFilesTest extends SiteTestCase
 {
-    private const ISLAND = "<i></i>\n<client>\nimport { a } from 'client/shop/money.js';\nexport function mount() { a(); }\n</client>\n";
+    private const ISLAND = "<i></i>\n<Client>\nimport { a } from 'client/shop/money.js';\nexport function mount() { a(); }\n</Client>\n";
 
     protected function setUp(): void
     {
@@ -20,8 +20,8 @@ final class SharedFilesTest extends SiteTestCase
             'layouts/main.mor' => '<!doctype html><html lang="en"><head><script type="module" src="/own.js"></script></head><body><slot /></body></html>',
             'public/own.js' => '',
             'pages/index.mor' => self::HEAD . '<Price />',
-            'pages/live.mor' => "<server>dynamic; function head(Head \$head): void { \$head->title('L'); \$head->description('L'); }</server>\n<Price />",
-            'pages/plain.mor' => "<server>function head(Head \$head): void { \$head->title('P'); \$head->description('P'); }</server>\n<p>no island</p>",
+            'pages/live.mor' => "<Server>dynamic; function head(Head \$head): void { \$head->title('L'); \$head->description('L'); }</Server>\n<Price />",
+            'pages/plain.mor' => "<Server>function head(Head \$head): void { \$head->title('P'); \$head->description('P'); }</Server>\n<p>no island</p>",
         ]);
     }
 
@@ -52,7 +52,7 @@ final class SharedFilesTest extends SiteTestCase
     public function testNoMapWithoutSharedFiles(): void
     {
         unlink("{$this->root}/client/shop/money.js");
-        $this->write(['components/Price.mor' => "<i></i>\n<client>\nexport function mount() {}\n</client>\n"]);
+        $this->write(['components/Price.mor' => "<i></i>\n<Client>\nexport function mount() {}\n</Client>\n"]);
         $this->assertSame([], (new Builder($this->root))->build());
         $this->assertStringNotContainsString('importmap', file_get_contents(glob("{$this->root}/dist/public/_html/*/index.html")[0]));
     }
@@ -90,7 +90,7 @@ final class SharedFilesTest extends SiteTestCase
     public function testCheckReportsAnImportThatNamesNoFile(): void
     {
         $this->write([
-            'components/Price.mor' => "<i></i>\n<client>\nimport {\n  a,\n} from 'client/nope.js';\nimport \"client/two.js\";\nexport function mount() { import('client/three.js'); }\n</client>\n",
+            'components/Price.mor' => "<i></i>\n<Client>\nimport {\n  a,\n} from 'client/nope.js';\nimport \"client/two.js\";\nexport function mount() { import('client/three.js'); }\n</Client>\n",
             'client/x.js' => "// ok\nexport * from 'client/four.js';\nimport b from './shop/money.js';\n",
         ]);
         $found = array_map(fn ($d) => [$d->code, $d->file, $d->line], (new Builder($this->root))->check());

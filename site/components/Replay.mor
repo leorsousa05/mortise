@@ -26,7 +26,7 @@
   <button type="button" hidden>Play it again</button>
 </div>
 
-<client>
+<Client>
 export function mount(el, { on }) {
   const lines = [...el.querySelectorAll('.term li')];
   const result = el.querySelector('.result');
@@ -44,4 +44,4 @@ export function mount(el, { on }) {
   on('click', 'button', play);
   play();
 }
-</client>
+</Client>

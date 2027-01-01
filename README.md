@@ -44,14 +44,14 @@ For a host without PHP, such as GitHub Pages, run `vendor/bin/mortise build --st
 ## One file, one component
 
 ```
-<server>
+<Server>
   prop string $name;
 
   function clientData(): array
   {
       return ['name' => $this->name];
   }
-</server>
+</Server>
 
 <div>
   <h2>{$name}</h2>
@@ -61,13 +61,13 @@ For a host without PHP, such as GitHub Pages, run `vendor/bin/mortise build --st
 
 <style> h2 { color: #d97706; } </style>
 
-<client>
+<Client>
 export function mount(el, { data, on }) {
   on('click', 'button', () => {
     el.querySelector('output').textContent = `Hello, ${data.name}`;
   });
 }
-</client>
+</Client>
 ```
 
 Save it as `components/Hello.mor` and use it as `<Hello name="Ana" />`. CSS stays inside the component, and the script loads only on pages that use it.
@@ -96,6 +96,10 @@ Save it as `components/Hello.mor` and use it as `<Hello name="Ana" />`. CSS stay
 | `mortise sync` | Updates the docs for agents in your project |
 
 Run them as `vendor/bin/mortise`.
+
+## Upgrading to 0.7
+
+The blocks are now written `<Server>` and `<Client>`. In your site, rename them in every `.mor` file by hand (`sync` never edits your files), rename any component called `Server`, `Live` or `Client`, then run `composer require mortise/framework:^0.7` and `vendor/bin/mortise sync`.
 
 ## Deploying
 

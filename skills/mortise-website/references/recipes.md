@@ -7,9 +7,9 @@ Each passes `check`. Take the part you need and change names, words and look to 
 A page says which section it is with `layoutProps()`. No JavaScript: on a narrow screen the links wrap.
 
 ```mor layouts/main.mor
-<server>
+<Server>
   prop string $section = '';
-</server>
+</Server>
 
 <!doctype html>
 <html lang="en">
@@ -58,7 +58,7 @@ final class Articles
 ```
 
 ```mor pages/blog/index.mor
-<server>
+<Server>
   function head(Head $head): void
   {
       $head->title('Blog');
@@ -69,7 +69,7 @@ final class Articles
   {
       return ['section' => 'blog'];
   }
-</server>
+</Server>
 
 <h1>Blog</h1>
 <ul>
@@ -80,7 +80,7 @@ final class Articles
 ```
 
 ```mor pages/blog/[slug].mor
-<server>
+<Server>
   prop string $slug;
   state array $article;
 
@@ -104,7 +104,7 @@ final class Articles
   {
       return ['section' => 'blog'];
   }
-</server>
+</Server>
 
 <h1>{$article['title']}</h1>
 <p>{$article['summary']}</p>
@@ -132,7 +132,7 @@ final class Messages
 ```
 
 ```mor pages/contact.mor
-<server>
+<Server>
   function submit(Request $request)
   {
       if ($request->input('website') !== '') {
@@ -164,7 +164,7 @@ final class Messages
   {
       return ['section' => 'contact'];
   }
-</server>
+</Server>
 
 <h1>Contact us</h1>
 <form method="post">
@@ -192,13 +192,13 @@ input, textarea { width: min(100%, 32rem); box-sizing: border-box; }
 ```
 
 ```mor pages/thanks.mor
-<server>
+<Server>
   function head(Head $head): void
   {
       $head->title('Thank you');
       $head->meta('robots', 'noindex');
   }
-</server>
+</Server>
 
 <h1>Thank you</h1>
 <p><a href="/">Back to the home page</a></p>
@@ -209,13 +209,13 @@ input, textarea { width: min(100%, 32rem); box-sizing: border-box; }
 The text is readable without JavaScript; the button appears once it works. `name@example.com` above is a placeholder: use the real address.
 
 ```mor components/CopyText.mor
-<server>
+<Server>
   prop string $text;
-</server>
+</Server>
 
 <p><span>{$text}</span> <button type="button" hidden>Copy</button> <output></output></p>
 
-<client>
+<Client>
 export function mount(el, { on }) {
   el.querySelector('button').hidden = false;
   on('click', 'button', async () => {
@@ -228,5 +228,5 @@ export function mount(el, { on }) {
     el.querySelector('output').textContent = said;
   });
 }
-</client>
+</Client>
 ```

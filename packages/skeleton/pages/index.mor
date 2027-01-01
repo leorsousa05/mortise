@@ -1,10 +1,10 @@
-<server>
+<Server>
   function head(Head $head): void
   {
       $head->title('My new site');
       $head->description('Say in one sentence what this site offers, and to whom.');
   }
-</server>
+</Server>
 
 <h1>My new site</h1>
 <p>Edit <code>pages/index.mor</code> to begin.</p>

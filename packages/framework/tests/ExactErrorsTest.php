@@ -23,7 +23,7 @@ final class ExactErrorsTest extends SiteTestCase
 
     private function page(string $server, string $markup = '<p>x</p>', string $name = 'p'): void
     {
-        $this->write(["pages/$name.mor" => "<server>\n$server" . self::HEAD_FN . "</server>\n$markup\n"]);
+        $this->write(["pages/$name.mor" => "<Server>\n$server" . self::HEAD_FN . "</Server>\n$markup\n"]);
     }
 
     public function testEveryMistakeInAFileIsReportedAtOnce(): void
@@ -68,7 +68,7 @@ final class ExactErrorsTest extends SiteTestCase
 
     public function testDevNamesTheSourceLine(): void
     {
-        $this->write(['pages/p.mor' => "<server>\ndynamic;\nfunction load(): void {\n    intdiv(1, 0);\n}\n</server>\n<p>x</p>"]);
+        $this->write(['pages/p.mor' => "<Server>\ndynamic;\nfunction load(): void {\n    intdiv(1, 0);\n}\n</Server>\n<p>x</p>"]);
         $response = (new DevServer($this->root, 'http://127.0.0.1:8000'))->handle(new Request('GET', '/p', headers: ['host' => '127.0.0.1:8000']));
         $this->assertSame(500, $response->status);
         $this->assertStringContainsString('pages/p.mor:4', $response->body);
@@ -76,7 +76,7 @@ final class ExactErrorsTest extends SiteTestCase
 
     public function testDevNamesThePageForABadLayoutProp(): void
     {
-        $this->write(['pages/p.mor' => "<server>\nfunction layoutProps(): array { return ['titel' => 'x']; }\n" . self::HEAD_FN . "</server>\n<p>x</p>"]);
+        $this->write(['pages/p.mor' => "<Server>\nfunction layoutProps(): array { return ['titel' => 'x']; }\n" . self::HEAD_FN . "</Server>\n<p>x</p>"]);
         $response = (new DevServer($this->root, 'http://127.0.0.1:8000'))->handle(new Request('GET', '/p', headers: ['host' => '127.0.0.1:8000']));
         $this->assertStringContainsString('pages/p.mor:2', $response->body);
     }

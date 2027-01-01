@@ -12,9 +12,9 @@ final class StaticBuildTest extends SiteTestCase
         $this->write([
             'config/site.php' => "<?php return ['url' => 'https://me.test/proj', 'name' => 'Site', 'image' => '/share.svg'];",
             'client/a.js' => "export const a = 1;\n",
-            'components/I.mor' => "<i></i>\n<client>\nimport 'client/a.js';\nexport function mount() {}\n</client>\n",
+            'components/I.mor' => "<i></i>\n<Client>\nimport 'client/a.js';\nexport function mount() {}\n</Client>\n",
             'pages/index.mor' => self::HEAD . '<a href="/about">a</a><I />',
-            'pages/about.mor' => "<server>\nfunction head(Head \$head): void { \$head->title('A'); \$head->description('A'); }\n</server>\n<a href=\"/\">h</a><a href=\"about\">relative</a><pre>&lt;a href=\"/x\"&gt;</pre>",
+            'pages/about.mor' => "<Server>\nfunction head(Head \$head): void { \$head->title('A'); \$head->description('A'); }\n</Server>\n<a href=\"/\">h</a><a href=\"about\">relative</a><pre>&lt;a href=\"/x\"&gt;</pre>",
             'pages/404.mor' => self::HEAD . '<a href="/">home</a>',
         ]);
     }
@@ -63,8 +63,8 @@ final class StaticBuildTest extends SiteTestCase
     {
         $head = "function head(Head \$head): void { \$head->title('F'); \$head->description('F'); }";
         $this->write([
-            'pages/live.mor' => "<server>\ndynamic;\n$head\n</server>\nx",
-            'pages/form.mor' => "<server>\nfunction submit(Request \$r) { redirect('/'); }\n$head\n</server>\nx",
+            'pages/live.mor' => "<Server>\ndynamic;\n$head\n</Server>\nx",
+            'pages/form.mor' => "<Server>\nfunction submit(Request \$r) { redirect('/'); }\n$head\n</Server>\nx",
         ]);
         $expected = [['E029', 'pages/form.mor'], ['E029', 'pages/live.mor']];
         $this->assertSame($expected, $this->codes((new Builder($this->root, true))->check()));
@@ -106,12 +106,12 @@ final class StaticBuildTest extends SiteTestCase
             $this->assertSame($code, html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
             $this->assertStringNotContainsString('<', preg_replace('~</?span( class="[a-z]")?>~', '', $html));
         }
-        $this->assertStringContainsString('<span class="k">const</span>', \Site::highlight('<client>const a = 1;</client>'));
+        $this->assertStringContainsString('<span class="k">const</span>', \Site::highlight('<Client>const a = 1;</Client>'));
         $this->assertStringNotContainsString('class="k"', \Site::highlight('<p>ready for const</p>'));
         // The arrows of PHP and JavaScript do not end a tag.
         $this->assertStringNotContainsString('class="t"', \Site::highlight('$this->name; (x) => x;'));
         // Too large to split into blocks: still shown, not lost.
-        $long = '<client>' . str_repeat('a ', 1_500_000) . '</client>';
+        $long = '<Client>' . str_repeat('a ', 1_500_000) . '</Client>';
         $this->assertSame($long, html_entity_decode(strip_tags(\Site::highlight($long)), ENT_QUOTES | ENT_HTML5));
     }
 

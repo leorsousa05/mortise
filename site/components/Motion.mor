@@ -1,6 +1,6 @@
 <span class="motion-island" hidden></span>
 
-<client>
+<Client>
 export function mount() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || typeof IntersectionObserver === 'undefined') return;
   const seen = new IntersectionObserver((entries) => {
@@ -17,4 +17,4 @@ export function mount() {
     seen.observe(part);
   }
 }
-</client>
+</Client>
