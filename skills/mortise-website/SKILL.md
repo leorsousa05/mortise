@@ -22,6 +22,7 @@ A component that no page renders is not checked for runtime errors. Try a form w
 - Never invent a name, price, address, review, statistic or date: ask, or leave a marked gap. A visitor cannot tell invented from real.
 - Choose a look that fits this business. A default that would suit any business suits none.
 - Design for a 360px screen first.
+- A screen that follows state (counter, search, filter, cart) is a `<Live>` component, not `<Client>`: read `LIVE.md` first and cover it with `mortise test`.
 - Try HTML and CSS before an island. Never put secrets in `clientData()`: the visitor can read it.
 
 ## Read what the task needs

@@ -38,6 +38,7 @@ enum Code: string
     case PageFailed = 'E032';
     case LiveSyntax = 'E033';
     case LiveType = 'E034';
+    case TestFailed = 'E035';
     /** A code starting with W is a warning. */
     case NoSample = 'W001';
     case DuplicateDescription = 'W002';
@@ -81,6 +82,7 @@ enum Code: string
             self::NoSiteName => 'Add \'name\' => ... to config/site.php. Ask the user if you do not know it.',
             self::LiveSyntax => 'Use the live language: values, operators and the built-in functions; the message names what to write.',
             self::LiveType => 'Make the types match the declared shapes; the message names what to write.',
+            self::TestFailed => 'Make the component and the test agree, then run it again',
             self::NoSample => 'Add static function sample(): array with one value per [parameter], so check can render the page.',
             self::Build => 'Fix the file named here and build again.',
             self::BadImage => 'Put a valid JPEG, PNG, WebP, GIF or SVG in public/, at most 60 megapixels.',

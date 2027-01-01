@@ -1,0 +1,1 @@
+Add a page /breads that lists Sourdough, Rye, Focaccia and Baguette, with a search field labelled "Search" that filters the list as the visitor types, whatever the capitals, and says how many are shown, as in "4 found". All four must be in the page before any JavaScript runs.

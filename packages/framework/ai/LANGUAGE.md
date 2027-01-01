@@ -28,16 +28,16 @@ vendor/bin/mortise build --static          # plain files, no PHP on the host; no
 vendor/bin/mortise make:page blog/[slug]   # a page that passes check
 vendor/bin/mortise make:component Card
 vendor/bin/mortise list --json             # components, their props and slots
-vendor/bin/mortise sync                    # updates this file and the skills
+vendor/bin/mortise sync                    # updates this file, LIVE.md and the skills
+vendor/bin/mortise test                    # runs tests/*.test on live components
+vendor/bin/mortise guide live              # one part of the reference; no topic lists them
 ```
 
-A report is `{"code","file","line","message","fix"}`. Codes starting with `W` are warnings.
-
-`check` renders every page and also reads what did not run (`submit()`, untaken branches) for names that do not exist: variables without `$`, `$this->` members, classes, `Class::method()`, `$request->` and `$head->` methods. A function that nothing calls and is not a hook is an error. It parses `<Client>` and `client/` when Node is installed. It does not run that code: a wrong argument or a wrong method on your own object shows only when run, so try pages and forms with `render`.
+A report is `{"code","file","line","message","fix"}`. Codes starting with `W` are warnings. `check` renders every page and also reads what did not run (`submit()`, untaken branches) for names that do not exist: variables without `$`, `$this->` members, classes, `Class::method()`, `$request->` and `$head->` methods. A function that nothing calls and is not a hook is an error. It parses `<Client>` and `client/` when Node is installed. It does not run that code: a wrong argument or a wrong method on your own object shows only when run, so try pages and forms with `render`.
 
 ## A file
 
-Up to four parts. `<Server>`, `<style>` and `<Client>` must start at the beginning of a line. Put `<Server>` first. The rest is markup. A component cannot be named `Server`, `Live` or `Client`.
+`<Server>`, `<style>`, `<Live>` and `<Client>` start at the beginning of a line; `<Server>` goes first and the rest is markup. A component cannot be named `Server`, `Live` or `Client`. **A screen that follows state (counter, search, cart) is a `<Live>` component: read [LIVE.md](LIVE.md).**
 
 ```mor components/Card.mor
 <Server>

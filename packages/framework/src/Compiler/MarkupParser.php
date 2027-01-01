@@ -17,11 +17,12 @@ final class MarkupParser
     private int $pos = 0;
     private int $closerLine = 0;
 
-    private function __construct(private readonly string $src, private readonly string $file) {}
+    private function __construct(private readonly string $src, private readonly string $file, private readonly bool $live) {}
 
-    public static function parse(string $markup, string $file): array
+    /** In live markup the braces hold the live language, which is kept as written and read later. */
+    public static function parse(string $markup, string $file, bool $live = false): array
     {
-        $parser = new self($markup, $file);
+        $parser = new self($markup, $file, $live);
         [$nodes, $end] = $parser->nodes();
         if ($end !== null) {
             $parser->fail("'$end' closes nothing");
@@ -193,7 +194,9 @@ final class MarkupParser
 
     private function expression(int $start, int $line): string
     {
-        return ExprScanner::check($this->braceContent($start), $this->file, $line);
+        $code = $this->braceContent($start);
+
+        return $this->live ? trim($code) : ExprScanner::check($code, $this->file, $line);
     }
 
     private function ifBlock(int $line, string $condition): IfBlock
@@ -210,7 +213,7 @@ final class MarkupParser
                 $condition = null;
             } elseif ($condition !== null && preg_match('~^(\{:else\s+if\b)(.*)\}$~s', (string) $end, $m)) {
                 $branchLine = $this->closerLine + substr_count($m[1], "\n");
-                $condition = ExprScanner::check($m[2], $this->file, $branchLine);
+                $condition = $this->live ? trim($m[2]) : ExprScanner::check($m[2], $this->file, $branchLine);
             } else {
                 $this->fail($end === null ? '{#if} is never closed' : "Expected {/if}, found $end", $end === null ? $line : null);
             }
@@ -219,6 +222,13 @@ final class MarkupParser
 
     private function eachBlock(int $line, string $content): EachBlock
     {
+        if ($this->live) {
+            if (!preg_match('~^(.+?)\sas\s+([A-Za-z_]\w*)\s*\((.+)\)\s*$~s', $content, $m)) {
+                $this->fail('Write {#each items as item (item.id)}, with what tells the rows apart in the brackets', $line);
+            }
+
+            return $this->rows(trim($m[1]), trim($m[3]), $m[2], $line);
+        }
         if (!preg_match('~^(.+)\sas\s+(?:(\$[A-Za-z_]\w*)\s*=>\s*)?(\$[A-Za-z_]\w*)\s*$~s', $content, $m)) {
             $this->fail('Write {#each $items as $item}', $line);
         }
@@ -228,12 +238,18 @@ final class MarkupParser
                 $this->fail("$variable cannot be a loop variable", $line);
             }
         }
+
+        return $this->rows($items, $m[2] ?: null, $m[3], $line);
+    }
+
+    private function rows(string $items, ?string $key, string $value, int $line): EachBlock
+    {
         [$children, $end] = $this->nodes();
         if ($end !== '{/each}') {
             $this->fail($end === null ? '{#each} is never closed' : "Expected {/each}, found $end", $end === null ? $line : null);
         }
 
-        return new EachBlock($items, $m[2] ?: null, $m[3], $children, $line);
+        return new EachBlock($items, $key, $value, $children, $line);
     }
 
     /** Template text must never be able to open a PHP tag in the compiled file. */

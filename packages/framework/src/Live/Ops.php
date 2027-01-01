@@ -197,7 +197,7 @@ final class Ops
         return (float) (is_array($of) ? count($of) : (is_string($of) ? count(self::characters($of)) : 0));
     }
 
-    private static function items(mixed $list): array
+    public static function items(mixed $list): array
     {
         return is_array($list) ? array_values($list) : [];
     }

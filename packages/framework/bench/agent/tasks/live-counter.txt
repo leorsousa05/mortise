@@ -1,0 +1,1 @@
+Add a page /counter with a counter that starts at 5 and shows "Total: 5". A button "Add one" raises it by one and a button "Reset" puts it back to 5, without reloading the page. The number must be in the page before any JavaScript runs.

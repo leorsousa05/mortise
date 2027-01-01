@@ -15,7 +15,7 @@ final class BlockSplitter
         $blocks = new Blocks();
         $done = 0;
         // Blocks open at the very start of a line; an indented tag is markup.
-        while (preg_match('/^<(Server|style|Client)>/m', $src, $m, PREG_OFFSET_CAPTURE, $done)) {
+        while (preg_match('/^<(Server|style|Live|Client)>/m', $src, $m, PREG_OFFSET_CAPTURE, $done)) {
             [$open, $start] = $m[0];
             $tag = $m[1][0];
             $name = strtolower($tag);
@@ -38,14 +38,14 @@ final class BlockSplitter
 
         // "<style scoped>" from other tools: left in the markup, it would be reported as something else.
         // A line inside a comment or a quoted attribute is not a tag.
-        $markup = preg_replace_callback('/<!--.*?-->|="[^"<>]*+(?:<(?:[Ss]erver|style|[Cc]lient)[^"]*+)?"/s', static fn (array $m) => str_repeat("\n", substr_count($m[0], "\n")), $blocks->markup);
-        if (preg_match('/^<(server|client)[ \t>]/m', $markup, $m, PREG_OFFSET_CAPTURE)) {
+        $markup = preg_replace_callback('/<!--.*?-->|="[^"<>]*+(?:<(?:[Ss]erver|style|[Ll]ive|[Cc]lient)[^"]*+)?"/s', static fn (array $m) => str_repeat("\n", substr_count($m[0], "\n")), $blocks->markup);
+        if (preg_match('/^<(server|live|client)[ \t>]/m', $markup, $m, PREG_OFFSET_CAPTURE)) {
             $old = $m[1][0];
-            throw CompileError::at($old === 'server' ? Code::ServerSyntax : Code::BadClient, $file, substr_count($markup, "\n", 0, $m[0][1]) + 1, "<$old> is now written <" . ucfirst($old) . '>');
+            throw CompileError::at(['server' => Code::ServerSyntax, 'live' => Code::LiveSyntax, 'client' => Code::BadClient][$old], $file, substr_count($markup, "\n", 0, $m[0][1]) + 1, "<$old> is now written <" . ucfirst($old) . '>');
         }
-        if (preg_match('/^<(Server|style|Client)[ \t][^>\n]*>/m', $markup, $m, PREG_OFFSET_CAPTURE)) {
+        if (preg_match('/^<(Server|style|Live|Client)[ \t][^>\n]*>/m', $markup, $m, PREG_OFFSET_CAPTURE)) {
             $name = $m[1][0];
-            $code = ['Server' => Code::ServerSyntax, 'style' => Code::BadStyle, 'Client' => Code::BadClient][$name];
+            $code = ['Server' => Code::ServerSyntax, 'style' => Code::BadStyle, 'Live' => Code::LiveSyntax, 'Client' => Code::BadClient][$name];
             throw CompileError::at($code, $file, substr_count($markup, "\n", 0, $m[0][1]) + 1, "<$name> takes no attributes: write just <$name>"
                 . ($name === 'style' ? '; its rules already apply to this file only' : ''));
         }
@@ -58,7 +58,7 @@ final class BlockSplitter
         if ($name === 'Server') {
             return self::closingServer($src, $from);
         }
-        $pattern = $name === 'style' ? '~</style>~' : '~</Client>(?=[ \t\r]*$)~m';
+        $pattern = $name === 'style' ? '~</style>~' : "~</$name>(?=[ \\t\\r]*$)~m";
 
         return preg_match($pattern, $src, $m, PREG_OFFSET_CAPTURE, $from) ? $m[0][1] : null;
     }

@@ -145,6 +145,12 @@ final class Parser
                 $parser->expect(';');
             }
         }
+        // Also what is declared further down.
+        foreach ($block->actions as $name => [$params]) {
+            if ($taken = array_intersect($params, array_keys($seen))) {
+                $parser->fail("action $name cannot call its parameter '" . reset($taken) . "': that name is declared already");
+            }
+        }
 
         return $block;
     }

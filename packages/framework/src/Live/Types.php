@@ -13,16 +13,60 @@ final class Types
     private array $scope = [];
     /** @var array<string, string> why a name cannot be changed */
     private array $fixed = [];
+    /** @var list<array{array<string, Shape>, array<string, string>}> */
+    private array $outer = [];
 
     private function __construct(private readonly string $file, private readonly LiveBlock $block) {}
 
     /** @return list<Diagnostic> */
     public static function check(LiveBlock $block, string $file = 'a.mor'): array
     {
+        return self::of($block, $file)->problems();
+    }
+
+    /** Read once, then asked about each expression of the markup. */
+    public static function of(LiveBlock $block, string $file = 'a.mor'): self
+    {
         $types = new self($file, $block);
         $types->read();
 
-        return $types->problems;
+        return $types;
+    }
+
+    /** @return list<Diagnostic> */
+    public function problems(): array
+    {
+        return $this->problems;
+    }
+
+    public function value(Node $node): Shape
+    {
+        return $this->shape($node);
+    }
+
+    /** @param array<string, Shape> $locals */
+    public function event(Node $statement, array $locals = []): void
+    {
+        $outer = $this->scope;
+        $this->scope = $locals + $this->scope;
+        $this->statement($statement);
+        $this->scope = $outer;
+    }
+
+    /** Adds the item of an {#each}, until leave(). */
+    public function enter(string $name, Shape $shape, int $line): void
+    {
+        $this->outer[] = [$this->scope, $this->fixed];
+        if (isset($this->scope[$name]) || isset(Parser::FUNCTIONS[$name])) {
+            $this->problem("'$name' is already a name here: call the item something else", $line);
+        }
+        $this->scope[$name] = $shape;
+        $this->fixed[$name] = 'is a row of {#each}';
+    }
+
+    public function leave(): void
+    {
+        [$this->scope, $this->fixed] = array_pop($this->outer);
     }
 
     private function read(): void
@@ -32,7 +76,7 @@ final class Types
             $this->fixed[$name] = 'comes from the server';
         }
         foreach ($this->block->state as $name => [$value, $shape]) {
-            $found = $this->of($value);
+            $found = $this->shape($value);
             if ($shape !== null) {
                 $this->expect($shape, $found, "'$name'", $value->line);
             } elseif ($found->kind === 'null' || ($found->kind === 'list' && $found->item->kind === 'null')) {
@@ -42,7 +86,7 @@ final class Types
             $this->scope[$name] = $shape ?? $found;
         }
         foreach ($this->block->computed as $name => $value) {
-            $this->scope[$name] = $this->of($value);
+            $this->scope[$name] = $this->shape($value);
             $this->fixed[$name] = 'is computed';
         }
         foreach ($this->block->actions as [$params, $statement]) {
@@ -65,13 +109,15 @@ final class Types
             } elseif (count($action[0]) !== count($statement->args)) {
                 $this->problem("{$statement->value} takes " . count($action[0]) . ' value(s)', $statement->line);
             }
-            array_map($this->of(...), $statement->args);
+            array_map($this->shape(...), $statement->args);
 
             return;
         }
         [$target, $value] = $statement->args;
         $name = $target->type === 'name' ? $target->value : $target->args[0]->value;
-        if (isset($this->fixed[$name])) {
+        // A field of a row or of a parameter can be changed, the name itself cannot.
+        $inside = $target->type !== 'name' && in_array($this->fixed[$name] ?? null, ['is a parameter', 'is a row of {#each}'], true);
+        if (isset($this->fixed[$name]) && !$inside) {
             $this->problem("'$name' {$this->fixed[$name]}, so it cannot be changed: change a state value", $statement->line);
 
             return;
@@ -86,8 +132,8 @@ final class Types
             return;
         }
         $before = count($this->problems);
-        $holds = $this->of($target);
-        $found = $this->of($value);
+        $holds = $this->shape($target);
+        $found = $this->shape($value);
         if (count($this->problems) === $before) {
             $this->expect($holds, $found, "'$name'", $statement->line);
         }
@@ -135,7 +181,7 @@ final class Types
 
     private function condition(Node $node): Shape
     {
-        $shape = $this->of($node);
+        $shape = $this->shape($node);
         if (!self::is($shape, ['bool'])) {
             $name = self::written($node);
             $write = match ($shape->kind) {
@@ -169,7 +215,7 @@ final class Types
         };
     }
 
-    private function of(Node $node): Shape
+    private function shape(Node $node): Shape
     {
         switch ($node->type) {
             case 'literal':
@@ -189,23 +235,23 @@ final class Types
             case 'list':
                 $item = new Shape('null');
                 foreach ($node->args as $one) {
-                    $item = self::same($item, $this->of($one));
+                    $item = self::same($item, $this->shape($one));
                 }
 
                 return new Shape('list', $item);
             case 'record':
-                return new Shape('record', fields: array_combine($node->value, array_map($this->of(...), $node->args)));
+                return new Shape('record', fields: array_combine($node->value, array_map($this->shape(...), $node->args)));
             case 'and':
             case 'or':
                 array_map($this->condition(...), $node->args);
 
                 return new Shape('bool');
             case 'coalesce':
-                return self::same($this->of($node->args[0]), $this->of($node->args[1]));
+                return self::same($this->shape($node->args[0]), $this->shape($node->args[1]));
             case 'cond':
                 $this->condition($node->args[0]);
 
-                return self::same($this->of($node->args[1]), $this->of($node->args[2]));
+                return self::same($this->shape($node->args[1]), $this->shape($node->args[2]));
             case 'lambda':
                 $this->problem('x => … stands only inside filter, map, find, some, every, sum or sort', $node->line);
 
@@ -226,7 +272,7 @@ final class Types
         $operator = ['sub' => '-', 'mul' => '*', 'div' => '/', 'mod' => '%', 'neg' => '-'][$name] ?? null;
         if ($operator !== null) {
             foreach ($node->args as $arg) {
-                $shape = $this->of($arg);
+                $shape = $this->shape($arg);
                 if (!self::is($shape, ['number'])) {
                     $this->problem("'$operator' needs numbers, not {$shape->kind}", $node->line);
                 }
@@ -241,7 +287,7 @@ final class Types
             return $this->field($node);
         }
         // add, eq, lt and lte are left.
-        [$a, $b] = array_map($this->of(...), $node->args);
+        [$a, $b] = array_map($this->shape(...), $node->args);
         if (!self::is($a, [$b->kind]) && !in_array($b->kind, ['any', 'null'], true)) {
             if ($name === 'add' && self::is($a, ['number', 'text']) && self::is($b, ['number', 'text'])) {
                 return $text;
@@ -272,7 +318,7 @@ final class Types
             $this->problem(isset($this->block->actions[$name])
                 ? "'$name' is an action: it runs in an event, not in a value"
                 : "There is no function '$name'" . $this->close($name, array_keys(Parser::FUNCTIONS)), $node->line);
-            array_map($this->of(...), $node->args);
+            array_map($this->shape(...), $node->args);
 
             return $any;
         }
@@ -294,7 +340,7 @@ final class Types
         $number = new Shape('number');
         $text = new Shape('text');
         $need = function (Node $arg, array $kinds, ?Shape $shape = null) use ($name): Shape {
-            $shape ??= $this->of($arg);
+            $shape ??= $this->shape($arg);
             if (!self::is($shape, $kinds)) {
                 $this->problem("$name needs " . implode(' or ', $kinds) . ", not {$shape->kind}", $arg->line);
             }
@@ -315,7 +361,7 @@ final class Types
                 $outer = [$this->scope, $this->fixed];
                 $this->scope[$args[1]->value] = $item;
                 $this->fixed[$args[1]->value] = 'is a parameter';
-                $result = in_array($name, ['filter', 'find', 'some', 'every'], true) ? $this->condition($args[1]->args[0]) : $this->of($args[1]->args[0]);
+                $result = in_array($name, ['filter', 'find', 'some', 'every'], true) ? $this->condition($args[1]->args[0]) : $this->shape($args[1]->args[0]);
                 [$this->scope, $this->fixed] = $outer;
             }
             if ($name === 'sum') {
@@ -330,7 +376,7 @@ final class Types
                 default => new Shape('list', $item),
             };
         }
-        $shapes = array_map($this->of(...), $args);
+        $shapes = array_map($this->shape(...), $args);
         switch ($name) {
             case 'length':
                 $need($args[0], ['list', 'text'], $shapes[0]);
@@ -391,8 +437,8 @@ final class Types
     private function field(Node $node): Shape
     {
         [$of, $key] = $node->args;
-        $shape = $this->of($of);
-        $kind = $this->of($key);
+        $shape = $this->shape($of);
+        $kind = $this->shape($key);
         if (!self::is($kind, ['number', 'text'])) {
             $this->problem("A key is a number or text, not {$kind->kind}", $node->line);
         }

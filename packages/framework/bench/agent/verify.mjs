@@ -17,7 +17,70 @@ const post = (path, data) => fetch(base + path, { method: 'POST', redirect: 'man
 const items = (html) => [...html.matchAll(/<li(?:\s[^>]*)?>([\s\S]*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
 const mortise = (...args) => execFileSync('vendor/bin/mortise', args, { cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
+// The page as a browser runs it: its markup, then the runtime and whatever the modules import.
+async function browser(path) {
+  const { JSDOM } = await import(pathToFileURL(join(framework, 'tests/js/node_modules/jsdom/lib/api.js')));
+  const page = await get(path);
+  ok(page.status === 200, `${path} is ${page.status}`);
+  const { window } = new JSDOM(page.body, { url: base + path });
+  Object.assign(globalThis, { window, document: window.document, matchMedia: () => ({ matches: false }), addEventListener: window.addEventListener.bind(window) });
+  window.matchMedia = globalThis.matchMedia;
+  window.IntersectionObserver = window.requestIdleCallback = undefined;
+  const dir = mkdtempSync(join(tmpdir(), 'bench-'));
+  writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
+  const fetched = new Set();
+  const save = async (pathname) => {
+    const name = pathname.split('/').pop();
+    if (fetched.has(name)) return;
+    fetched.add(name);
+    const code = (await get(pathname)).body;
+    for (const [, other] of code.matchAll(/\bfrom\s+'\.\/([\w-]+\.js)'/g)) await save(new URL(other, base + pathname).pathname);
+    writeFileSync(join(dir, name), code);
+  };
+  const load = async (url) => {
+    const { pathname } = new URL(url, base);
+    await save(pathname);
+    return import(pathToFileURL(join(dir, pathname.split('/').pop())));
+  };
+  const { run } = await import(pathToFileURL(join(framework, 'resources/runtime.js')));
+  run(window, load, '/_mortise/');
+  await new Promise((r) => setTimeout(r, 400));
+  return { window, html: page.body };
+}
+const shownItems = (window, selector) => [...window.document.querySelectorAll(selector)].filter((li) => !li.closest('[hidden]')).map((li) => li.textContent.trim());
+const type = async (window, input, value) => {
+  input.value = value;
+  for (const name of ['input', 'keyup']) input.dispatchEvent(new window.Event(name, { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 100));
+};
+
 const tests = {
+  async 'live-counter'() {
+    const { window, html } = await browser('/counter');
+    const text = () => window.document.body.textContent.replace(/\s+/g, ' ').replace(/<!--.*?-->/g, '');
+    ok(html.replace(/<!--.*?-->/g, '').includes('Total: 5'), 'no "Total: 5" before JavaScript');
+    const click = (words) => {
+      const button = [...window.document.querySelectorAll('button')].find((b) => b.textContent.trim() === words);
+      ok(button, `no button "${words}"`);
+      button.click();
+    };
+    click('Add one');
+    click('Add one');
+    ok(text().includes('Total: 7'), 'two clicks do not give Total: 7');
+    click('Reset');
+    ok(text().includes('Total: 5'), 'Reset does not give Total: 5');
+  },
+  async 'live-list'() {
+    const { window, html } = await browser('/breads');
+    const all = /Sourdough|Rye|Focaccia|Baguette/;
+    ok(items(html).filter((t) => all.test(t)).length === 4, 'the list is not whole without JavaScript');
+    const input = window.document.querySelector('input');
+    ok(input, 'no search field');
+    await type(window, input, 'RY');
+    const shown = shownItems(window, 'li').filter((t) => all.test(t));
+    ok(shown.length === 1 && shown[0].includes('Rye'), `typing RY shows ${JSON.stringify(shown)}`);
+    ok(window.document.body.textContent.includes('1 found'), 'no "1 found"');
+  },
   async 'bug-menu'() {
     const menu = await get('/menu');
     ok(menu.status === 200, `/menu is ${menu.status}`);
@@ -88,23 +151,8 @@ const tests = {
     ok((await get('/thanks')).status === 200, 'no /thanks page');
   },
   async filter() {
-    const { JSDOM } = await import(join(framework, 'tests/js/node_modules/jsdom/lib/api.js'));
-    const page = await get('/breads');
-    ok(items(page.body).filter((t) => /Sourdough|Rye|Focaccia|Baguette/.test(t)).length === 4, 'the list is not whole without JavaScript');
-    const { window } = new JSDOM(page.body, { url: base + '/breads' });
-    Object.assign(globalThis, { window, document: window.document, matchMedia: () => ({ matches: false }), addEventListener: window.addEventListener.bind(window) });
-    window.matchMedia = globalThis.matchMedia;
-    window.IntersectionObserver = window.requestIdleCallback = undefined;
-    const dir = mkdtempSync(join(tmpdir(), 'bench-'));
-    const load = async (url) => {
-      const { pathname } = new URL(url, base);
-      const file = join(dir, pathname.split('/').pop().replace(/\.js$/, '.mjs'));
-      writeFileSync(file, (await get(pathname)).body);
-      return import(pathToFileURL(file));
-    };
-    const { run } = await import(join(framework, 'resources/runtime.js'));
-    run(window, load, '/_mortise/');
-    await new Promise((r) => setTimeout(r, 400));
+    const { window, html } = await browser('/breads');
+    ok(items(html).filter((t) => /Sourdough|Rye|Focaccia|Baguette/.test(t)).length === 4, 'the list is not whole without JavaScript');
     const input = window.document.getElementById('filter');
     ok(input, 'no #filter');
     input.value = 'RY';

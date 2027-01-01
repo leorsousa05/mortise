@@ -9,6 +9,7 @@ use Mortise\Compiler\ComponentMap;
 use Mortise\Compiler\ServerBlock;
 use Mortise\Diagnostic;
 use Mortise\Http\Router;
+use Mortise\Live\Parser as LiveParser;
 
 /** The commands that read or add files in a project. */
 final class Project
@@ -120,12 +121,16 @@ final class Project
                     $names->add($folder === 'layouts' ? 'Layout' : basename($file, '.mor'), $file, $source);
                     $all = $names->all();
                     $found = end($all);
+                    $blocks = BlockSplitter::split($source, $file);
+                    // What PHP sends the browser, so that a page knows what to pass in.
+                    $live = $blocks->live === null ? null
+                        : ['fromServer' => (object) array_map(strval(...), LiveParser::block($blocks->live, $file, $blocks->liveLine)->fromServer)];
                     $context[$folder][] = [
                         'name' => basename($file, '.mor'),
                         'file' => $file,
                         'props' => $props($found['props']),
                         'slots' => array_values(array_unique($found['slots'])),
-                    ] + array_filter(['island' => $found['island']]);
+                    ] + array_filter(['island' => $found['island'], 'live' => $live]);
                 });
             }
         }
