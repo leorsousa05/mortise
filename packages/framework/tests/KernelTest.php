@@ -43,7 +43,8 @@ final class KernelTest extends TestCase
             'careful' => '<server>function submit(Request $request) { try { redirect("/ok"); } catch (\\Exception $e) { invalid(["x" => "failed"]); } }</server>',
             'account' => '<server>dynamic; function load() { notFound(); }</server>',
             'sloppy' => '<server>dynamic; function load() { echo "stray"; $a = []; echo $a["missing"]; }</server><p>ok</p>',
-            'jump' => "<server>dynamic; function load() { \$to = request()->param('to'); request()->param('out') ? redirect(\$to, external: true) : redirect(\$to); }</server>",
+            'dated' => '<server>dynamic; function load() { trigger_error("gone soon", E_USER_DEPRECATED); }</server><p>ok</p>',
+            'jump' =>"<server>dynamic; function load() { \$to = request()->param('to'); request()->param('out') ? redirect(\$to, external: true) : redirect(\$to); }</server>",
             'mute' => '<server>function submit(Request $request) {}</server>',
             '404' => '<server>function load() {}</server><h1>Lost</h1>',
             'vanish' => '<server>dynamic; function load() { notFound(); }</server>',
@@ -219,6 +220,27 @@ final class KernelTest extends TestCase
         $response = $kernel->handle(new Request('GET', '/sloppy'));
         $this->assertSame(500, $response->status);
         $this->assertStringContainsString('missing', $response->body);
+    }
+
+    public function testDebugOnlyNotesADeprecation(): void
+    {
+        $router = new Router();
+        $router->add('/dated', 'K_dated');
+        // What reaches $log fails "build" and "check", so a deprecation must not.
+        $seen = [];
+        $kernel = new Kernel($router, ['main' => 'K_layout'], 'https://site.test', debug: true, log: function (\Throwable $e) use (&$seen) {
+            $seen[] = $e;
+        });
+        $file = tempnam(sys_get_temp_dir(), 'mortise');
+        $before = ini_set('error_log', $file);
+        try {
+            $response = $kernel->handle(new Request('GET', '/dated'));
+        } finally {
+            ini_set('error_log', (string) $before);
+        }
+        $this->assertSame([200, []], [$response->status, $seen]);
+        $this->assertStringContainsString('Deprecated: gone soon', file_get_contents($file));
+        unlink($file);
     }
 
     public function testRedirectStaysOnTheSiteUnlessAskedTo(): void
