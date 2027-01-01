@@ -40,7 +40,7 @@ final class ProjectTest extends SiteTestCase
         $bin = var_export(dirname(__DIR__) . '/bin/mortise', true);
         $this->write(['run.php' => "<?php \$_composer_autoload_path = __DIR__ . '/vendor/autoload.php'; require $bin;"]);
         $port = random_int(20000, 60000);
-        $null = ['file', '/dev/null', 'w'];
+        $null = ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'];
         $process = proc_open([PHP_BINARY, 'run.php', 'dev', "--port=$port"], [1 => $null, 2 => $null], $pipes, $this->root);
         $listening = static fn () => (bool) @fsockopen('127.0.0.1', $port);
         for ($i = 0; $i < 50 && !$listening(); $i++) {

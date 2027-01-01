@@ -1,3 +1,6 @@
+# The docs tests read examples line by line.
+* text=auto eol=lf
+
 # Left out of what Composer downloads.
 /.gitattributes export-ignore
 /.gitignore export-ignore

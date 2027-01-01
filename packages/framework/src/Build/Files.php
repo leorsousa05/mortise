@@ -7,6 +7,34 @@ final class Files
     /** Not part of a package installed as a link to its own working folder. */
     private const NOT_SHIPPED = ['vendor', 'tests', 'node_modules', '.git', '.claude', 'docker'];
 
+    /** With "/" on every system, so that paths can be compared. */
+    public static function slashes(string $path): string
+    {
+        return str_replace(DIRECTORY_SEPARATOR, '/', $path);
+    }
+
+    /** realpath() with "/", or false when nothing is there. */
+    public static function real(string $path): string|false
+    {
+        $real = realpath($path);
+
+        return $real === false ? false : self::slashes($real);
+    }
+
+    /** rename(), tried again: Windows refuses while a virus scanner still reads a new file. */
+    public static function move(string $from, string $to): void
+    {
+        // shortcut: two seconds in all, raise it if a slower scanner still gets in the way.
+        for ($tries = 0; $tries < 20; $tries++) {
+            if (@rename($from, $to)) {
+                return;
+            }
+            usleep(100_000);
+        }
+        // Once more, to report why.
+        rename($from, $to);
+    }
+
     /** @return array<string, string> path by name relative to the folder, sorted; linked folders are followed */
     public static function all(string $folder, bool $packages = false, array $skip = []): array
     {
@@ -22,7 +50,7 @@ final class Files
                 continue;
             }
             // A link back to a folder that holds it would never end.
-            if (is_link($path) && str_starts_with(realpath($folder) . '/', realpath($path) . '/')) {
+            if (is_link($path) && str_starts_with(self::real($folder) . '/', self::real($path) . '/')) {
                 continue;
             }
             foreach (self::all($path, $packages, $packages && is_link($path) ? self::NOT_SHIPPED : []) as $inner => $file) {

@@ -167,7 +167,7 @@ register_shutdown_function(static function () use (&$done, $report): void {
         $error = error_get_last();
         $code = $report([new Mortise\Diagnostic(
             Mortise\Code::Build->value,
-            str_replace(getcwd() . '/', '', $error['file'] ?? 'dist'),
+            str_replace(Mortise\Build\Files::slashes(getcwd()) . '/', '', Mortise\Build\Files::slashes($error['file'] ?? 'dist')),
             $error['line'] ?? 1,
             $error['message'] ?? 'Stopped by exit or die in the site\'s code',
             Mortise\Code::Build->fix()

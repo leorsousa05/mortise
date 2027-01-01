@@ -71,6 +71,9 @@ final class ContextTest extends SiteTestCase
 
     public function testClashesAndUnreadableFilesAreProblems(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('Windows makes no link to nothing');
+        }
         $this->write([
             'components/Card.mor' => '<p></p>', 'components/form/Card.mor' => '<p></p>',
             'pages/blog.mor' => self::HEAD . '<p></p>', 'pages/blog/index.mor' => self::HEAD . '<p></p>',
