@@ -30,8 +30,10 @@ final class Emitter
     private string $blank = '';
     /** @var array<string, \Mortise\Diagnostic> */
     private array $errors = [];
-    /** @var array<string, string> PHP of each event, by "id:name" */
+    /** @var array<string, list<string>> PHP of each handler of an event, by "id:name" */
     private array $events = [];
+    /** @var array<string, string> PHP that finds the rows of an event's element */
+    private array $finds = [];
     /** @var array<string, true> the events written with on:, and those with .prevent */
     private array $written = [];
     private array $prevented = [];
@@ -93,9 +95,11 @@ final class Emitter
         foreach ($block->state as $name => [$value]) {
             $values .= "\$l_$name = array_key_exists('$name', \$this->__live) ? \$this->__live['$name'] : " . $this->toPhp($value) . '; ';
         }
+        $computed = '';
         foreach ($block->computed as $name => $value) {
-            $values .= "\$l_$name = " . $this->toPhp($value) . '; ';
+            $computed .= "\$l_$name = " . $this->toPhp($value) . '; ';
         }
+        $values .= $computed;
 
         $data = implode(', ', array_map(fn ($name) => "'$name' => \$l_$name", array_keys($block->fromServer)));
         $render = $values . '$__data = [' . $data . ']; ' . $html;
@@ -110,8 +114,8 @@ final class Emitter
             $actions .= "\$a_$name = function ($list)$use { " . ToPhp::statements([$statement], $this->language) . '}; ';
         }
         $cases = '';
-        foreach ($this->events as $key => $code) {
-            $cases .= "case '$key': $code break; ";
+        foreach ($this->events as $key => $handlers) {
+            $cases .= "case '$key': {$this->finds[$key]}" . implode($computed, $handlers) . ' break; ';
         }
         $state = implode(', ', array_map(fn ($n) => "'$n' => \$l_$n", array_keys($block->fromServer + $block->state)));
         $members = 'public array $__live = []; public const PREVENTS = ' . var_export(array_keys($this->prevented), true) . '; '
@@ -166,7 +170,7 @@ final class Emitter
                     $node instanceof Expr => $this->text($node),
                     $node instanceof Element => $this->element($node),
                     $node instanceof EachBlock => $this->each($node),
-                    $node instanceof IfBlock => $this->fail($node->line, '{#if} is not in live components yet: hide the element instead, with hidden={…}'),
+                    $node instanceof IfBlock => $this->if($node),
                 };
                 $php .= $one;
                 $blank .= $this->blank;
@@ -242,8 +246,8 @@ final class Emitter
         $parts = [];
         $open = "<$tag" . ($this->mark !== null && !in_array($lower, Markup::UNSTYLED, true) ? " $this->mark" : '');
         $php = $this->literal($open);
-        if (in_array($lower, ['table', 'svg', 'g'], true) && array_filter($element->children, fn ($n) => $n instanceof EachBlock)) {
-            $this->fail($element->line, "{#each} cannot sit directly in <$tag>" . ($lower === 'table' ? ': put the rows in <tbody>' : ''));
+        if (in_array($lower, ['table', 'svg', 'g'], true) && array_filter($element->children, fn ($n) => $n instanceof EachBlock || $n instanceof IfBlock)) {
+            $this->fail($element->line, "{#each} and {#if} cannot sit directly in <$tag>" . ($lower === 'table' ? ': put the rows in <tbody>' : ''));
         }
         $content = null;
         if ($element === $this->root) {
@@ -260,8 +264,12 @@ final class Emitter
                 [$bind, $attr, $content] = $this->bind($element, $attribute, $id);
                 $parts[] = $bind;
                 $php .= $attr;
+            } elseif ($name === 'bind:checked') {
+                [$bind, $attr] = $this->check($element, $attribute, $id);
+                $parts[] = $bind;
+                $php .= $attr;
             } elseif (str_starts_with($name, 'bind:')) {
-                $this->fail($attribute->line, "{$attribute->name} is not there yet: only bind:value");
+                $this->fail($attribute->line, "There is no {$attribute->name}: there are bind:value and bind:checked");
             } elseif ($name === 'data-m') {
                 $this->fail($attribute->line, 'data-m is set by the component itself');
             } else {
@@ -402,7 +410,7 @@ final class Emitter
             $this->prevented[$key] = true;
         }
         // After a bind:value of the same field, in the order of the attributes, as the browser runs them.
-        $this->events[$key] = ($this->events[$key] ?? '') . implode('', $this->rows) . ToPhp::statements($statements, $this->language);
+        $this->handle($key, ToPhp::statements($statements, $this->language));
 
         return "['on', $id, '$event', " . json_encode($mods) . ', () => { ' . ToJs::statements($statements, $this->language) . "}, $attribute->line]";
     }
@@ -420,22 +428,14 @@ final class Emitter
                 $this->fail($other->line, 'bind:value sets the value itself, of text and number fields');
             }
         }
-        $target = $this->parse($value);
-        $field = $target->type === 'op' && $target->value === 'get' && $target->args[0]->type === 'name' && $target->args[1]->type === 'literal';
-        if ($target->type !== 'name' && !$field) {
-            $this->fail($attribute->line, 'bind:value takes a state value, or a field of one such as item.qty');
-        }
+        $target = $this->target($attribute);
         $kind = $this->types->value($target)->kind;
         if (!in_array($kind, ['text', 'number', 'any'], true)) {
             $this->fail($attribute->line, "bind:value needs a text or a number, not $kind");
         }
-        $written = new Node('name', '__value', line: $attribute->line);
-        $this->types->event(new Node('assign', '=', [$target, $written], $attribute->line), ['__value' => new Shape('any')]);
-
-        $assign = new Node('assign', '=', [$target, $written], $attribute->line);
-        $this->events["$id:input"] = ($this->events["$id:input"] ?? '') . implode('', $this->rows)
-            . ($kind === 'number' ? '$l___value = is_numeric($__value) ? (float) $__value : null; ' : '$l___value = $__value; ')
-            . ToPhp::statements([$assign], $this->language);
+        $assign = $this->written($target, $attribute->line);
+        $this->handle("$id:input", ($kind === 'number' ? '$l___value = is_numeric($__value) ? (float) $__value : null; ' : '$l___value = $__value; ')
+            . ToPhp::statements([$assign], $this->language));
         $number = $kind === 'number' ? 'true' : 'false';
         $part = "['bind', $id, $number, () => {$this->toJs($target)}, (l___value) => { " . ToJs::statements([$assign], $this->language) . "}, $attribute->line]";
 
@@ -452,6 +452,58 @@ final class Emitter
         return [$part, "echo \\" . Escape::class . "::attr('value', $printed);", null];
     }
 
+    private function handle(string $key, string $code): void
+    {
+        $this->finds[$key] = implode('', $this->rows);
+        $this->events[$key][] = $code;
+    }
+
+    /** @return array{string, string} the part, and the attribute PHP prints */
+    private function check(Element $element, Attribute $attribute, int $id): array
+    {
+        $types = array_filter($element->attributes, fn ($a) => strtolower($a->name) === 'type' && $a->value === ['checkbox']);
+        if (strtolower($element->tag) !== 'input' || !$types || !$attribute->value instanceof Expr) {
+            $this->fail($attribute->line, 'Write bind:checked={name} on <input type="checkbox">');
+        }
+        foreach ($element->attributes as $other) {
+            if (strtolower($other->name) === 'checked') {
+                $this->fail($other->line, 'bind:checked ticks the box itself');
+            }
+        }
+        $target = $this->target($attribute);
+        $kind = $this->types->value($target)->kind;
+        if (!in_array($kind, ['bool', 'any'], true)) {
+            $this->fail($attribute->line, "bind:checked needs true or false, not $kind");
+        }
+        $assign = $this->written($target, $attribute->line);
+        $this->handle("$id:change", '$l___value = $__value === \'1\'; ' . ToPhp::statements([$assign], $this->language));
+
+        return [
+            "['check', $id, () => {$this->toJs($target)}, (l___value) => { " . ToJs::statements([$assign], $this->language) . "}, $attribute->line]",
+            "if ({$this->toPhp($target)} === true) { echo ' checked'; }",
+        ];
+    }
+
+    /** What a bind: writes to. */
+    private function target(Attribute $attribute): Node
+    {
+        $target = $this->parse($attribute->value);
+        $field = $target->type === 'op' && $target->value === 'get' && $target->args[0]->type === 'name' && $target->args[1]->type === 'literal';
+        if ($target->type !== 'name' && !$field) {
+            $this->fail($attribute->line, "{$attribute->name} takes a state value, or a field of one such as item.qty");
+        }
+
+        return $target;
+    }
+
+    private function written(Node $target, int $line): Node
+    {
+        $assign = new Node('assign', '=', [$target, new Node('name', '__value', line: $line)], $line);
+        $this->types->event($assign, ['__value' => new Shape('any')]);
+
+        return $assign;
+    }
+
     /** Which option of a bound <select> the first view shows. */
     private function selected(Element $option): string
     {
@@ -465,12 +517,54 @@ final class Emitter
         $this->fail($option->line, 'An <option> of a bound <select> needs a fixed value="…"');
     }
 
+    /** A branch is a row that is there or not; the marker says which one PHP printed. */
+    private function if(IfBlock $block): array
+    {
+        $id = ++$this->next;
+        $php = $js = '';
+        $templates = $branches = [];
+        $otherwise = "echo '<!--i:$id:-1-->'; ";
+        foreach ($block->branches as $i => [$code, $children, $line]) {
+            $row = $this->one($children, $line, '{#if} in a live component holds one element: wrap what it shows in it');
+            if ($code !== null) {
+                $condition = Parser::expression($code, $this->file, $line);
+                if (!in_array($this->types->value($condition)->kind, ['bool', 'any'], true)) {
+                    $this->fail($line, 'A condition must be true or false: compare, such as count > 0 or name != \'\'');
+                }
+            }
+            [$inside, $parts] = $this->nodes($row);
+            $templates[] = $this->blank;
+            $branches[] = '() => [' . implode(', ', $parts) . ']';
+            $inside = "echo '<!--i:$id:$i-->'; $inside";
+            if ($code === null) {
+                $otherwise = $inside;
+            } else {
+                $php .= ($i ? 'elseif' : 'if') . " ({$this->toPhp($condition)}) { $inside } ";
+                $js .= "{$this->toJs($condition)} ? $i : ";
+            }
+        }
+        $last = end($block->branches)[0] === null ? count($block->branches) - 1 : -1;
+        $this->blank = "<!--i:$id--><!--/i-->";
+        $part = "['if', $id, () => $js$last, " . json_encode($templates, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
+            . ', [' . implode(', ', $branches) . "], $block->line]";
+
+        return [$php . "else { $otherwise } echo '<!--/i-->';", [$part]];
+    }
+
+    /** @return array{Element} the one element between the braces of a block */
+    private function one(array $children, int $line, string $advice): array
+    {
+        $found = array_values(array_filter($children, fn ($n) => !$n instanceof Text || trim($n->text) !== ''));
+        if (count($found) !== 1 || !$found[0] instanceof Element) {
+            $this->fail($line, $advice);
+        }
+
+        return $found;
+    }
+
     private function each(EachBlock $block): array
     {
-        $rows = array_values(array_filter($block->children, fn ($n) => !$n instanceof Text || trim($n->text) !== ''));
-        if (count($rows) !== 1 || !$rows[0] instanceof Element) {
-            $this->fail($block->line, '{#each} in a live component repeats one element: wrap the rows in it');
-        }
+        $rows = $this->one($block->children, $block->line, '{#each} in a live component repeats one element: wrap the rows in it');
         [$items, $name, $key] = [$block->items, $block->value, $block->key];
         $list = Parser::expression($items, $this->file, $block->line);
         $shape = $this->types->value($list);
@@ -514,6 +608,45 @@ final class Emitter
 
         return $value instanceof Expr || array_filter($value, fn ($p) => $p instanceof Expr) ? ''
             : Escape::attr($attribute->name, html_entity_decode(implode('', $value), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    /** @return list<int> the lines of each {#if} that keeps a heading or a long text out of the first view */
+    public static function unseen(LiveBlock $block, array $nodes): array
+    {
+        $lines = [];
+        foreach ($nodes as $node) {
+            if ($node instanceof IfBlock) {
+                [$code, $children, $line] = $node->branches[0];
+                $not = str_starts_with($code, '!');
+                $state = $block->state[ltrim($code, '! ')] ?? null;
+                // Only what is sure: one state value, or its opposite, that starts the other way.
+                if ($state !== null && $state[0]->type === 'literal' && $state[0]->value === $not && self::matters($children)) {
+                    $lines[] = $line;
+                }
+            }
+            $inside = match (true) {
+                $node instanceof IfBlock => array_merge(...array_column($node->branches, 1)),
+                $node instanceof Element, $node instanceof EachBlock => $node->children,
+                default => [],
+            };
+            array_push($lines, ...self::unseen($block, $inside));
+        }
+
+        return $lines;
+    }
+
+    private static function matters(array $nodes): bool
+    {
+        foreach ($nodes as $node) {
+            if ($node instanceof Element && (preg_match('/^h[1-6]$/i', $node->tag) || self::matters($node->children))) {
+                return true;
+            }
+            if ($node instanceof Text && mb_strlen(trim($node->text)) > 100) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function opsSource(): string

@@ -645,6 +645,12 @@ final class Builder
                 $blocks = BlockSplitter::split($source, $file);
                 $this->live = $this->live || $blocks->live !== null;
                 file_put_contents($public . $island['url'], $island['code']);
+                if ($this->checking && $blocks->live !== null) {
+                    $block = \Mortise\Live\Parser::block($blocks->live, $file, $blocks->liveLine);
+                    foreach (\Mortise\Live\Emitter::unseen($block, \Mortise\Compiler\MarkupParser::parse($blocks->markup, $file, true)) as $hidden) {
+                        $this->problem($file, $hidden, 'This {#if} starts false, so what is inside is not in the page', Code::HiddenContent);
+                    }
+                }
                 if ($this->checking && ($wrong = Checks::javascript($island['code']))) {
                     // The module is the block without the blank lines it starts with.
                     $client = $blocks->client ?? '';

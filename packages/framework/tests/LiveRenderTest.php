@@ -85,6 +85,23 @@ final class LiveRenderTest extends TestCase
         $this->assertStringContainsString('<textarea data-m="1">n is 1</textarea>', $html);
     }
 
+    public function testIfRendersTheBranchThatIsTrue(): void
+    {
+        $html = self::render("<Live>\n  state n = 1;\n</Live>\n<div>{#if n > 1}<b>many</b>{:else if n == 1}\n  <i>{n} only</i>\n{:else}<u>none</u>{/if}{#if n == 0}<s>zero</s>{/if}</div>\n");
+
+        $this->assertStringContainsString('<!--i:1:1--><i><!--m:2-->1<!--/m--> only</i><!--/i-->', $html);
+        $this->assertStringContainsString('<!--i:3:-1--><!--/i-->', $html);
+        $this->assertStringNotContainsString('many', $html);
+    }
+
+    public function testACheckboxIsBoundBothWays(): void
+    {
+        $html = self::render("<Live>\n  state ok = true;\n  state no = false;\n</Live>\n<div><input type=\"checkbox\" bind:checked={ok}><input type=\"checkbox\" bind:checked={no}></div>\n");
+
+        $this->assertStringContainsString('<input type="checkbox" checked data-m="1">', $html);
+        $this->assertStringContainsString('<input type="checkbox" data-m="2">', $html);
+    }
+
     public static function mistakes(): array
     {
         $live = "<Live>\n  state n = 0;\n  state list = [1];\n</Live>\n";
@@ -97,7 +114,10 @@ final class LiveRenderTest extends TestCase
             [$live . '<p>{list}</p>', 'cannot be printed'],
             [$live . '<p>{nope}</p>', "no 'nope'"],
             [$live . '<p style={n}>x</p>', 'style'],
-            [$live . '<div>{#if n > 0}<p>x</p>{/if}</div>', 'hidden='],
+            [$live . '<div>{#if n}<p>x</p>{/if}</div>', 'true or false'],
+            [$live . '<div>{#if n > 0}<p>x</p><p>y</p>{/if}</div>', 'one element'],
+            [$live . '<div>{#if n > 0}x{/if}</div>', 'one element'],
+            [$live . '<table>{#if n > 0}<tr><td>x</td></tr>{/if}</table>', '<tbody>'],
             [$live . '<ul>{#each list as i}<li>{i}</li>{/each}</ul>', '(item.id)'],
             [$live . '<ul>{#each list as i (i)}x{/each}</ul>', 'one element'],
             [$live . '<ul>{#each list as i (i > 0)}<li>x</li>{/each}</ul>', 'a number or a text'],
@@ -106,6 +126,7 @@ final class LiveRenderTest extends TestCase
             [$live . '<div><slot /></div>', '<slot>'],
             [$live . '<p bind:value={n}>x</p>', 'bind:value'],
             [$live . '<input bind:checked={n}>', 'bind:checked'],
+            [$live . '<input type="checkbox" bind:checked={n}>', 'true or false'],
             [$live . '<button on:keydown.nope={n = 1}>x</button>', '.nope'],
             [$live . '<p>a</p><p>b</p>', 'one HTML element'],
             [$live . "<p>a</p>\n<Client>\nexport function mount() {}\n</Client>\n", 'not both'],

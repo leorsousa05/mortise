@@ -219,5 +219,9 @@ if ($command === 'render') {
     exit($answer['problems'] ? 1 : 0);
 }
 $problems = $command === 'build' ? $builder->build() : $builder->check();
+// A site that compiles is also used: live components are clicked and typed into at random.
+if ($command === 'check' && !array_filter($problems, static fn ($p) => !str_starts_with($p->code, 'W'))) {
+    array_push($problems, ...(new Mortise\Cli\TestRunner($root))->explore());
+}
 $done = true;
 exit($report($problems));

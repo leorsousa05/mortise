@@ -4,13 +4,18 @@ namespace Mortise\Cli;
 use Mortise\Build\Files;
 use Mortise\Code;
 use Mortise\CompileError;
+use Mortise\Compiler\BlockSplitter;
 use Mortise\Compiler\Compiler;
 use Mortise\Compiler\ComponentMap;
+use Mortise\Compiler\ServerBlock;
 use Mortise\Diagnostic;
 use Mortise\Http\App;
 use Mortise\Live\Node;
 use Mortise\Live\Parser;
+use Mortise\Live\Shape;
 use Mortise\Runtime\Component;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 
 /**
  * "mortise test": renders a live component, clicks and types as a visitor would, and looks at the
@@ -18,10 +23,14 @@ use Mortise\Runtime\Component;
  */
 final class TestRunner
 {
-    private const STEPS = 'Write render <Name />, click "…", type "…" into "…", expect text "…" or expect no text "…"';
+    private const STEPS = 'Write render <Name />, click "…", type "…" into "…", expect [no] text "…" or expect disabled "…" (or enabled)';
     private const BLOCKS = ['address', 'article', 'aside', 'br', 'button', 'dd', 'div', 'dl', 'dt', 'fieldset', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'label', 'li', 'main', 'nav', 'ol', 'option', 'p', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul'];
 
     private ?Component $component = null;
+    /** @var array<string, class-string> the compiled components */
+    private array $classes = [];
+    /** @var ?array<string, Component> while exploring: one of each, so that load() runs only once */
+    private ?array $ready = null;
     private static int $loaded = 0;
 
     public function __construct(private readonly string $root) {}
@@ -58,6 +67,8 @@ final class TestRunner
                 if ($failed) {
                     continue;
                 }
+                // A warning is a failure, as it is for "mortise check".
+                set_error_handler(self::asError(...));
                 try {
                     $this->step($line);
                 } catch (CompileError $e) {
@@ -66,11 +77,18 @@ final class TestRunner
                 } catch (\Throwable $e) {
                     $problems[] = $this->problem($file, $i + 1, $e->getMessage());
                     $failed = true;
+                } finally {
+                    restore_error_handler();
                 }
             }
         }
 
         return $problems;
+    }
+
+    private static function asError(int $level, string $message): bool
+    {
+        return error_reporting() & $level ? throw new \ErrorException($message, 0, $level) : false;
     }
 
     private function problem(string $file, int $line, string $message): Diagnostic
@@ -86,6 +104,11 @@ final class TestRunner
             $this->click($m[1]);
         } elseif (preg_match('/^type "(.*)" into "(.*)"$/', $line, $m)) {
             $this->type($m[1], $m[2]);
+        } elseif (preg_match('/^expect (disabled|enabled) "(.*)"$/', $line, $m)) {
+            $is = self::disabled($this->clickable($m[2])) ? 'disabled' : 'enabled';
+            if ($is !== $m[1]) {
+                throw new \RuntimeException("\"{$m[2]}\" is $is");
+            }
         } elseif (preg_match('/^expect (no )?text "(.*)"$/', $line, $m)) {
             $shown = self::text($this->page());
             if (str_contains($shown, $m[2]) === ($m[1] !== '')) {
@@ -98,6 +121,29 @@ final class TestRunner
 
     private function render(string $name, string $attributes): void
     {
+        $props = [];
+        preg_match_all('/\s*(\w+)(?:=(?:"([^"]*)"|\{((?:[^{}]|\{(?3)\})*)\}))?/', $attributes, $all, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
+        foreach ($all as $one) {
+            $props[$one[1]] = $one[2] ?? (isset($one[3]) ? self::constant(Parser::expression($one[3], 'tests', 1)) : true);
+        }
+
+        if (isset($this->ready["$name $attributes"])) {
+            $this->component = clone $this->ready["$name $attributes"];
+
+            return;
+        }
+        $class = $this->classes[$name] ??= $this->compiled($name);
+        $this->component = new $class($props);
+        if (method_exists($this->component, 'load')) {
+            $this->component->load();
+        }
+        if ($this->ready !== null) {
+            $this->ready["$name $attributes"] = clone $this->component;
+        }
+    }
+
+    private function sources(): array
+    {
         $map = new ComponentMap();
         $sources = [];
         foreach (Files::all("{$this->root}/components") as $path => $full) {
@@ -107,14 +153,14 @@ final class TestRunner
                 $sources["components/$path"] = $source;
             }
         }
+
+        return [$map, $sources];
+    }
+
+    private function compiled(string $name): string
+    {
+        [$map, $sources] = $this->sources();
         $found = $map->get($name) ?? throw new \RuntimeException("There is no component <$name>");
-
-        $props = [];
-        preg_match_all('/\s*(\w+)(?:=(?:"([^"]*)"|\{((?:[^{}]|\{(?3)\})*)\}))?/', $attributes, $all, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
-        foreach ($all as $one) {
-            $props[$one[1]] = $one[2] ?? (isset($one[3]) ? self::constant(Parser::expression($one[3], 'tests', 1)) : true);
-        }
-
         $class = 'MortiseTest' . ++self::$loaded;
         $config = "{$this->root}/config/site.php";
         $language = (is_file($config) ? (require $config)['language'] ?? null : null) ?: 'en';
@@ -127,10 +173,133 @@ final class TestRunner
         require $path;
         unlink($path);
 
-        $this->component = new $class($props);
-        if (method_exists($this->component, 'load')) {
-            $this->component->load();
+        return $class;
+    }
+
+    /**
+     * Clicks and types at random in every live component, with the same steps every time.
+     * @return list<Diagnostic> one for each component that broke, with the fewest steps that still break it
+     */
+    public function explore(int $runs = 5, int $length = 30): array
+    {
+        App::classes("{$this->root}/app");
+        $this->ready = [];
+        $problems = [];
+        foreach ($this->sources()[1] as $file => $source) {
+            $blocks = BlockSplitter::split($source, $file);
+            if ($blocks->live === null) {
+                continue;
+            }
+            $name = basename($file, '.mor');
+            $render = "render <$name";
+            // Only a prop can be given, not a state of <Server>; one with no default must be.
+            $shapes = Parser::block($blocks->live, $file, $blocks->liveLine)->fromServer;
+            foreach (ServerBlock::parse($blocks->server ?? '', $blocks->serverLine ?: 1, $file)->props as $prop) {
+                $value = isset($shapes[$prop->name]) ? self::sample($shapes[$prop->name]) : ($prop->default !== null ? null : match (ltrim($prop->type, '?')) {
+                    'int', 'float' => '1',
+                    'bool' => 'true',
+                    'array' => '[]',
+                    default => "'item 1'",
+                });
+                $render .= $value === null ? '' : " {$prop->name}={{$value}}";
+            }
+            $render .= ' />';
+            for ($seed = 1; $seed <= $runs; $seed++) {
+                $random = new Randomizer(new Mt19937($seed));
+                $steps = [$render];
+                $wrong = $this->replay($steps);
+                if ($this->component === null || $wrong !== null) {
+                    break; // Made-up values cannot render it: nothing is known about using it.
+                }
+                for ($i = 0; $wrong === null && $i < $length; $i++) {
+                    if (($step = $this->anyStep($random)) === null) {
+                        break;
+                    }
+                    $steps[] = $step;
+                    // On the state so far, not from the start again.
+                    $wrong = $this->replay([$step], false);
+                }
+                if ($wrong === null) {
+                    continue;
+                }
+                for ($i = count($steps) - 1; $i > 0; $i--) {
+                    $fewer = $steps;
+                    array_splice($fewer, $i, 1);
+                    if ($this->replay($fewer) === $wrong) {
+                        $steps = $fewer;
+                    }
+                }
+                $test = "test \"$name\"\n  " . implode("\n  ", $steps) . "\n  expect no text \"(replayed)\"\n";
+                $problems[] = new Diagnostic(Code::BrokenByUse->value, $file, $blocks->liveLine, "Using <$name> breaks it: $wrong", Code::BrokenByUse->fix() . ":\n$test");
+                break;
+            }
         }
+
+        return $problems;
+    }
+
+    /** What goes wrong in these steps, or null. A step the page cannot take is not a break. */
+    private function replay(array $steps, bool $fresh = true): ?string
+    {
+        if ($fresh) {
+            $this->component = null;
+        }
+        set_error_handler(self::asError(...));
+        try {
+            foreach ($steps as $step) {
+                $this->step($step);
+            }
+            $this->page();
+        } catch (\RuntimeException | CompileError) {
+            return null;
+        } catch (\Throwable $e) {
+            return $e->getMessage();
+        } finally {
+            restore_error_handler();
+        }
+
+        return null;
+    }
+
+    private function anyStep(Randomizer $random): ?string
+    {
+        $elements = self::visible($this->page());
+        $steps = [];
+        foreach ($elements as $element) {
+            $type = $element['attributes']['type'] ?? '';
+            if (in_array($element['tag'], ['button', 'a'], true) || ($element['tag'] === 'input' && in_array($type, ['button', 'submit'], true))) {
+                $name = $element['attributes']['aria-label'] ?? ($element['tag'] === 'input' ? $element['attributes']['value'] ?? '' : self::text($element));
+                $steps[] = "click \"$name\"";
+            }
+        }
+        foreach (self::fields($elements, '') as [$name, $element]) {
+            if (in_array($element['attributes']['type'] ?? '', ['checkbox', 'radio'], true)) {
+                $steps[] = "click \"$name\"";
+                continue;
+            }
+            $values = ['', 'a', 'É', '0', '-1', '2.5', '1e9', '<b>'];
+            if ($element['tag'] === 'select') {
+                $values = array_map(self::text(...), array_values(array_filter(self::visible($element), fn ($o) => $o['tag'] === 'option')));
+            }
+            if ($values) {
+                $steps[] = 'type "' . $values[$random->getInt(0, count($values) - 1)] . "\" into \"$name\"";
+            }
+        }
+
+        return $steps ? $steps[$random->getInt(0, count($steps) - 1)] : null;
+    }
+
+    /** A value of this shape, as a test writes it. */
+    private static function sample(Shape $shape, int $row = 1): string
+    {
+        return match ($shape->kind) {
+            'number' => (string) $row,
+            'text' => "'item $row'",
+            'bool' => $row === 1 ? 'true' : 'false',
+            'list' => '[' . self::sample($shape->item ?? new Shape('any'), 1) . ', ' . self::sample($shape->item ?? new Shape('any'), 2) . ']',
+            'record' => '{' . implode(', ', array_map(fn ($name, $field) => "$name: " . self::sample($field, $row), array_keys($shape->fields), $shape->fields)) . '}',
+            default => 'null',
+        };
     }
 
     /** A value written in a test: no names, so nothing is evaluated. */
@@ -239,51 +408,16 @@ final class TestRunner
         return $found;
     }
 
-    private function click(string $words): void
+    /** @return list<array{string, array}> the visible fields, each with what a visitor calls it */
+    private static function fields(array $elements, string $label): array
     {
-        $buttons = [];
-        foreach (self::visible($this->page()) as $element) {
-            $type = $element['attributes']['type'] ?? '';
-            if (in_array($element['tag'], ['button', 'a'], true) || ($element['tag'] === 'input' && in_array($type, ['button', 'submit'], true))) {
-                $name = $element['attributes']['aria-label'] ?? ($element['tag'] === 'input' ? $element['attributes']['value'] ?? '' : self::text($element));
-                $buttons[] = [$name, $element];
-            }
-        }
-        $matches = array_values(array_filter($buttons, fn ($button) => $button[0] === $words));
-        if (count($matches) !== 1) {
-            $all = $buttons ? '"' . implode('", "', array_column($buttons, 0)) . '"' : 'none';
-            throw new \RuntimeException((count($matches) ? count($matches) . " buttons or links say \"$words\": give each an aria-label" : "Nothing to click says \"$words\"") . ". There are: $all");
-        }
-        $element = $matches[0][1];
-        if (isset($element['attributes']['disabled'])) {
-            throw new \RuntimeException("\"$words\" is disabled");
-        }
-        [$handled, $prevented] = $this->dispatch($element, 'click');
-        // A button in a form also sends it, unless its click says .prevent.
-        if (!$prevented && $element['tag'] !== 'a' && ($element['attributes']['type'] ?? 'submit') === 'submit') {
-            foreach (array_reverse($element['above']) as $parent) {
-                if ($parent['tag'] === 'form') {
-                    $handled = $this->dispatch($parent, 'submit')[0] || $handled;
-                    break;
-                }
-            }
-        }
-        if (!$handled) {
-            throw new \RuntimeException("Nothing happens on \"$words\": it has no on:click");
-        }
-    }
-
-    private function type(string $value, string $label): void
-    {
-        $elements = self::visible($this->page());
         $ids = [];
         foreach ($elements as $element) {
             if ($element['tag'] === 'label' && isset($element['attributes']['for']) && self::text($element) === $label) {
                 $ids[] = $element['attributes']['for'];
             }
         }
-        $names = [];
-        $matches = [];
+        $fields = [];
         foreach ($elements as $element) {
             if (!in_array($element['tag'], ['input', 'textarea', 'select'], true)) {
                 continue;
@@ -295,16 +429,86 @@ final class TestRunner
                 $name ??= $parent['tag'] === 'label' ? self::text(['children' => array_filter($parent['children'], fn ($c) => is_string($c) || !in_array($c['tag'], ['input', 'textarea', 'select'], true)), 'tag' => '', 'attributes' => []]) : null;
             }
             $name ??= in_array($attributes['id'] ?? null, $ids, true) ? $label : ($attributes['placeholder'] ?? '');
-            $names[] = $name;
-            if ($name === $label) {
-                $matches[] = $element;
+            $fields[] = [$name, $element];
+        }
+
+        return $fields;
+    }
+
+    /** Itself, or a <fieldset> around it. */
+    private static function disabled(array $element): bool
+    {
+        return isset($element['attributes']['disabled'])
+            || array_filter($element['above'], fn ($one) => $one['tag'] === 'fieldset' && isset($one['attributes']['disabled'])) !== [];
+    }
+
+    /** The one button, link, checkbox or radio with these words. */
+    private function clickable(string $words): array
+    {
+        $buttons = [];
+        $elements = self::visible($this->page());
+        foreach (self::fields($elements, $words) as [$name, $element]) {
+            if (in_array($element['attributes']['type'] ?? '', ['checkbox', 'radio'], true)) {
+                $buttons[] = [$name, $element];
             }
         }
+        foreach ($elements as $element) {
+            $type = $element['attributes']['type'] ?? '';
+            if (in_array($element['tag'], ['button', 'a'], true) || ($element['tag'] === 'input' && in_array($type, ['button', 'submit'], true))) {
+                $name = $element['attributes']['aria-label'] ?? ($element['tag'] === 'input' ? $element['attributes']['value'] ?? '' : self::text($element));
+                $buttons[] = [$name, $element];
+            }
+        }
+        $matches = array_values(array_filter($buttons, fn ($button) => $button[0] === $words));
+        if (count($matches) !== 1) {
+            $all = $buttons ? '"' . implode('", "', array_column($buttons, 0)) . '"' : 'none';
+            throw new \RuntimeException((count($matches) ? count($matches) . " buttons or links say \"$words\": give each an aria-label" : "Nothing to click says \"$words\"") . ". There are: $all");
+        }
+
+        return $matches[0][1];
+    }
+
+    private function click(string $words): void
+    {
+        $element = $this->clickable($words);
+        if (self::disabled($element)) {
+            throw new \RuntimeException("\"$words\" is disabled");
+        }
+        $type = $element['attributes']['type'] ?? '';
+        $box = $type === 'checkbox' || $type === 'radio';
+        $checked = isset($element['attributes']['checked']);
+        $value = $box ? ($type === 'checkbox' && $checked ? '' : '1') : null;
+        [$handled, $prevented] = $this->dispatch($element, 'click', $value);
+        if ($box) {
+            // A radio that is picked already changes nothing.
+            foreach ($type === 'radio' && $checked ? [] : ['input', 'change'] as $event) {
+                $handled = $this->dispatch($element, $event, $value)[0] || $handled;
+            }
+        } elseif (!$prevented && $element['tag'] !== 'a' && ($element['attributes']['type'] ?? 'submit') === 'submit') {
+            // A button in a form also sends it, unless its click says .prevent.
+            foreach (array_reverse($element['above']) as $parent) {
+                if ($parent['tag'] === 'form') {
+                    // With method="post" it goes to submit() of the page, which "mortise render --post" runs.
+                    $handled = $this->dispatch($parent, 'submit')[0] || $handled || strtolower($parent['attributes']['method'] ?? '') === 'post';
+                    break;
+                }
+            }
+        }
+        if (!$handled) {
+            throw new \RuntimeException("Nothing happens on \"$words\": it has no on:click");
+        }
+    }
+
+    private function type(string $value, string $label): void
+    {
+        $fields = self::fields(self::visible($this->page()), $label);
+        $names = array_column($fields, 0);
+        $matches = array_column(array_filter($fields, fn ($field) => $field[0] === $label), 1);
         if (count($matches) !== 1) {
             throw new \RuntimeException((count($matches) ? "Several fields are called \"$label\"" : "No field is called \"$label\"") . '. There are: ' . ($names ? '"' . implode('", "', $names) . '"' : 'none'));
         }
         $field = $matches[0];
-        if (isset($field['attributes']['disabled']) || isset($field['attributes']['readonly'])) {
+        if (self::disabled($field) || isset($field['attributes']['readonly'])) {
             throw new \RuntimeException("\"$label\" is disabled or read-only");
         }
         if ($field['tag'] === 'select') {

@@ -57,6 +57,29 @@ const type = async (window, input, value) => {
 };
 
 const tests = {
+  async 'live-order'() {
+    const { window, html } = await browser('/tickets');
+    const doc = window.document;
+    const field = (words) => {
+      const label = [...doc.querySelectorAll('label')].find((l) => l.textContent.replace(/\s+/g, ' ').trim().startsWith(words));
+      const input = label && (label.control ?? label.querySelector('input'));
+      ok(input, `no field labelled "${words}"`);
+      return input;
+    };
+    const send = () => [...doc.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Book');
+    ok(html.includes('Tickets'), 'no page');
+    ok(send()?.disabled, '"Book" is not disabled before the terms are accepted');
+    ok(!doc.querySelector('[name=company]') || doc.querySelector('[name=company]').closest('[hidden]'), 'the company field shows before "Group booking"');
+    field('Group booking').click();
+    ok(doc.querySelector('[name=company]') && !doc.querySelector('[name=company]').closest('[hidden]'), 'ticking "Group booking" does not show the company field');
+    await type(window, field('Quantity'), '3');
+    ok(doc.body.textContent.includes('36'), 'three tickets do not show 36');
+    field('I accept the terms').click();
+    ok(!send().disabled, '"Book" stays disabled after the terms are accepted');
+    const post = (body) => fetch(base + '/tickets', { method: 'POST', redirect: 'manual', headers: { origin: base, 'content-type': 'application/x-www-form-urlencoded' }, body });
+    ok((await post('quantity=0')).status === 422, 'submit() takes a quantity of 0');
+    ok((await post('quantity=2&terms=on')).status === 303, 'a good booking is not redirected');
+  },
   async 'live-counter'() {
     const { window, html } = await browser('/counter');
     const text = () => window.document.body.textContent.replace(/\s+/g, ' ').replace(/<!--.*?-->/g, '');
