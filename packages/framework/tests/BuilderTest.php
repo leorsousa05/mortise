@@ -192,6 +192,9 @@ final class BuilderTest extends TestCase
 
     public function testRefusesADistThatIsALink(): void
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('Windows makes no link to nothing');
+        }
         symlink('nowhere', "{$this->root}/dist");
         $this->assertSame('dist', $this->build()[0]->file ?? null);
         $this->assertTrue(is_link("{$this->root}/dist"));
@@ -245,7 +248,7 @@ final class BuilderTest extends TestCase
     {
         $bin = var_export(dirname(__DIR__) . '/bin/mortise', true);
         $this->write(['run.php' => "<?php \$_composer_autoload_path = __DIR__ . '/vendor/autoload.php'; require $bin;"]);
-        $null = ['file', '/dev/null', 'w'];
+        $null = ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'];
         $process = proc_open([PHP_BINARY, 'run.php', 'build', '--json'], [1 => ['pipe', 'w'], 2 => $null], $pipes, $this->root);
         $out = stream_get_contents($pipes[1]);
 

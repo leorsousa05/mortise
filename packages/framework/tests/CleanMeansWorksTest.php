@@ -99,7 +99,7 @@ final class CleanMeansWorksTest extends SiteTestCase
 
     public function testBrokenBrowserCodeIsFound(): void
     {
-        if (trim((string) shell_exec('command -v node')) === '') {
+        if (trim((string) shell_exec('node --version')) === '') {
             $this->markTestSkipped('node is not installed');
         }
         $this->write(['components/Bad.mor' => "<div></div>\n<client>\nexport function mount(el { nonsense ((\n</client>\n"]);

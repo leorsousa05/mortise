@@ -223,11 +223,11 @@ final class Builder
                 return;
             }
             $old = "{$this->root}/dist.old-$id";
-            file_exists($dist) && rename($dist, $old);
+            file_exists($dist) && Files::move($dist, $old);
             try {
-                rename($work, $dist);
+                Files::move($work, $dist);
             } catch (\Throwable $e) {
-                file_exists($old) && rename($old, $dist);
+                file_exists($old) && Files::move($old, $dist);
                 throw $e;
             }
             // The new site is in place; a leftover is not worth failing for.
@@ -463,8 +463,8 @@ final class Builder
             if (preg_match($hidden, $name)) {
                 continue;
             }
-            $real = (string) realpath($path);
-            $base = realpath($root) . '/';
+            $real = (string) Files::real($path);
+            $base = Files::real($root) . '/';
             if (!str_starts_with($real, $base) || preg_match($hidden, substr($real, strlen($base)))) {
                 $this->problem("$folder/$name", 1, "$folder/$name links outside $folder/ or to a hidden file; copy the file there instead");
                 continue;
@@ -845,11 +845,13 @@ final class Builder
         // app/ classes are not compiled: PHP's own file and line are the ones to open.
         // A wrong argument is the exception: it is fixed where it was passed, not in the class that refused it.
         $passed = $e instanceof \TypeError && preg_match('/, called in (.+?) on line (\d+)/', $e->getMessage(), $from) ? $from : null;
-        if ($passed && str_starts_with($passed[1], "{$this->root}/app/")) {
-            [$file, $line] = [substr($passed[1], strlen($this->root) + 1), (int) $passed[2]];
-        } elseif (!$passed && str_starts_with($e->getFile(), "{$this->root}/app/")) {
-            $message .= " (called from $file:$line)";
-            [$file, $line] = [substr($e->getFile(), strlen($this->root) + 1), $e->getLine()];
+        $app = Files::slashes($this->root) . '/app/';
+        $thrown = Files::slashes($passed[1] ?? $e->getFile());
+        if (str_starts_with($thrown, $app)) {
+            if (!$passed) {
+                $message .= " (called from $file:$line)";
+            }
+            [$file, $line] = [substr($thrown, strlen($this->root) + 1), $passed ? (int) $passed[2] : $e->getLine()];
         }
 
         // A key that the layout's constructor refused can only come from the page's layoutProps().
@@ -862,7 +864,7 @@ final class Builder
             $fix = 'Rename the key to a prop of the layout, or declare that prop in the layout.';
         }
 
-        return new Diagnostic($code->value, $file, $line, $folder === '' ? $message : str_replace($folder, '', $message), $fix);
+        return new Diagnostic($code->value, $file, $line, $folder === '' ? $message : str_replace([$folder, str_replace('/', DIRECTORY_SEPARATOR, $folder)], '', $message), $fix);
     }
 
     /** A file in public/ with a page's address would be served in its place. */

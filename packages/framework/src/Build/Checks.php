@@ -213,7 +213,9 @@ final class Checks
     public static function javascript(string $code): ?array
     {
         static $node;
-        $node ??= function_exists('shell_exec') ? trim((string) shell_exec('command -v node 2>/dev/null')) : '';
+        $find = PHP_OS_FAMILY === 'Windows' ? 'where $PATH:node 2>NUL' : 'command -v node 2>/dev/null';
+        // "where" can name several, one to a line.
+        $node ??= function_exists('shell_exec') ? trim(explode("\n", (string) shell_exec($find))[0]) : '';
         if ($node === '') {
             return null;
         }

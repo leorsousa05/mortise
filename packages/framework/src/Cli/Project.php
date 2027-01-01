@@ -370,7 +370,7 @@ final class Project
         $to = "{$this->root}/$name";
         for ($parent = dirname($to); !file_exists($parent) && !is_link($parent); $parent = dirname($parent)) {
         }
-        if (!str_starts_with(realpath($parent) . '/', realpath($this->root) . '/')) {
+        if (!str_starts_with(Files::real($parent) . '/', Files::real($this->root) . '/')) {
             throw new \InvalidArgumentException("$name leads out of the project through a link; remove the link");
         }
 

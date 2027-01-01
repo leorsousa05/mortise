@@ -109,7 +109,7 @@ final class DevServerTest extends SiteTestCase
         foreach ($scripts[0] as $url) {
             $this->assertSame([200, 'text/javascript; charset=utf-8'], [$this->get($url)->status, $this->get($url)->headers['Content-Type']]);
         }
-        foreach (['/.env', '/alias.txt', '/link.txt', '/../secret.txt', '/%2e%2e/secret.txt', '/_mortise/../../secret.txt'] as $path) {
+        foreach (['/.env', '/alias.txt', '/link.txt', '/../secret.txt', '/%2e%2e/secret.txt', '/_mortise/../../secret.txt', '/..%5Csecret.txt', '/x%5C..%5C.env', '/_mortise/x%5C..%5C..%5C..%5Csecret.txt'] as $path) {
             $this->assertStringNotContainsString('SECRET', $this->get($path)->body, $path);
         }
     }

@@ -123,6 +123,8 @@ final class DevServer
     /** A file inside the folder that may be shown: nothing hidden, and no link out. */
     public static function file(string $folder, string $path): ?string
     {
+        // Windows takes "\" for a separator, so it must count as one here too.
+        $path = Files::slashes($path);
         if (preg_match(self::HIDDEN, $path) || str_contains($path, "\0")) {
             return null;
         }
@@ -130,8 +132,8 @@ final class DevServer
         if (is_dir($file)) {
             $file .= '/index.html';
         }
-        $real = realpath($file);
-        $base = realpath($folder);
+        $real = Files::real($file);
+        $base = Files::real($folder);
 
         if ($real === false || $base === false || !is_file($real) || !str_starts_with($real, "$base/")) {
             return null;
