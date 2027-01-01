@@ -107,10 +107,10 @@ final class Compiler
         };
         $block = LiveParser::block($blocks->live, $file, $blocks->liveLine);
         foreach ($block->shared as $name => [$value, $shape]) {
-            $written = "$shape = " . ToJs::expression($value, $language);
+            $written = (isset($block->saved[$name]) ? 'saved' : 'shared') . " $shape = " . ToJs::expression($value, $language);
             [$first, $where] = $map->shared[$name] ??= [$written, $file];
             if ($first !== $written) {
-                throw CompileError::at(Code::LiveType, $file, $blocks->liveLine, "shared $name is $first in $where and $written here: make them the same");
+                throw CompileError::at(Code::LiveType, $file, $blocks->liveLine, "$name is $first in $where and $written here: make them the same");
             }
         }
         $compiled = LiveEmitter::compile(
