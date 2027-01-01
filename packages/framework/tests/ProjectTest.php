@@ -100,7 +100,7 @@ final class ProjectTest extends SiteTestCase
     public function testSyncDoesNotWriteThroughALink(): void
     {
         $this->write(['from/LANGUAGE.md' => 'new', 'elsewhere' => 'keep']);
-        symlink('elsewhere', "{$this->root}/LANGUAGE.md");
+        symlink("{$this->root}/elsewhere", "{$this->root}/LANGUAGE.md");
         (new Project($this->root))->sync("{$this->root}/from");
         $this->assertSame('keep', file_get_contents("{$this->root}/elsewhere"));
         $this->assertSame('new', file_get_contents("{$this->root}/LANGUAGE.md"));

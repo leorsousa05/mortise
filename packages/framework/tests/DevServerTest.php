@@ -98,8 +98,8 @@ final class DevServerTest extends SiteTestCase
             'components/I.mor' => "<i></i>\n<client>\nexport function mount() {}\n</client>\n",
             'pages/index.mor' => self::HEAD . '<I client="load" />',
         ]);
-        symlink('../secret.txt', "{$this->root}/public/link.txt");
-        symlink('.env', "{$this->root}/public/alias.txt");
+        symlink("{$this->root}/secret.txt", "{$this->root}/public/link.txt");
+        symlink("{$this->root}/public/.env", "{$this->root}/public/alias.txt");
 
         $css = $this->get('/app.css');
         $this->assertSame(['body{}', 'text/css; charset=utf-8'], [$css->body, $css->headers['Content-Type']]);

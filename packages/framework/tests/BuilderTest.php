@@ -146,7 +146,8 @@ final class BuilderTest extends TestCase
     public function testRefusesALinkThatWouldPublishSomethingElse(string $target): void
     {
         $this->write(['public/.env' => 'SECRET']);
-        symlink($target, "{$this->root}/public/notes.txt");
+        // Absolute: Windows makes no relative link from another folder.
+        symlink("{$this->root}/public/$target", "{$this->root}/public/notes.txt");
         $found = $this->build();
         $this->assertSame('public/notes.txt', $found[0]->file ?? null, json_encode($found));
     }
@@ -213,7 +214,7 @@ final class BuilderTest extends TestCase
     public function testLinkedFolderInPublicKeepsEveryName(): void
     {
         $this->write(['public/real/vendor/jq.js' => 'j', 'public/real/tests/a.txt' => 'a']);
-        symlink('real', "{$this->root}/public/assets");
+        symlink("{$this->root}/public/real", "{$this->root}/public/assets");
         $this->assertSame([], $this->build());
         $this->assertFileExists("{$this->root}/dist/public/assets/vendor/jq.js");
         $this->assertFileExists("{$this->root}/dist/public/assets/tests/a.txt");

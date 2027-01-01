@@ -34,7 +34,7 @@ final class PublishingTest extends SiteTestCase
     {
         $this->write(['config/.env' => 'KEY=1', 'app/.env.local' => 'KEY=1', 'app/.cache/a.php' => '<?php', 'app/Shop.php' => '<?php final class Shop {}']);
         $this->write(['.env' => 'KEY=1']);
-        symlink('../.env', "{$this->root}/config/local.php");
+        symlink("{$this->root}/.env", "{$this->root}/config/local.php");
         $this->assertSame([], (new Builder($this->root))->build());
         $private = "{$this->root}/dist/private";
         $this->assertFileDoesNotExist("$private/config/local.php");

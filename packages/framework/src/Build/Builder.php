@@ -845,13 +845,14 @@ final class Builder
         // app/ classes are not compiled: PHP's own file and line are the ones to open.
         // A wrong argument is the exception: it is fixed where it was passed, not in the class that refused it.
         $passed = $e instanceof \TypeError && preg_match('/, called in (.+?) on line (\d+)/', $e->getMessage(), $from) ? $from : null;
-        $app = Files::slashes($this->root) . '/app/';
-        $thrown = Files::slashes($passed[1] ?? $e->getFile());
-        if (str_starts_with($thrown, $app)) {
+        // Both resolved: the root may be given with short Windows names, PHP's files are not.
+        $app = Files::real("{$this->root}/app");
+        $thrown = (string) Files::real($passed[1] ?? $e->getFile());
+        if ($app !== false && str_starts_with($thrown, "$app/")) {
             if (!$passed) {
                 $message .= " (called from $file:$line)";
             }
-            [$file, $line] = [substr($thrown, strlen($this->root) + 1), $passed ? (int) $passed[2] : $e->getLine()];
+            [$file, $line] = ['app' . substr($thrown, strlen($app)), $passed ? (int) $passed[2] : $e->getLine()];
         }
 
         // A key that the layout's constructor refused can only come from the page's layoutProps().
