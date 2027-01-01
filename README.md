@@ -99,7 +99,7 @@ Run them as `vendor/bin/mortise`.
 
 ## Deploying
 
-Run `check`, then `build`. Upload the content of `dist/public/` to the web root and put `dist/private/` beside it, not inside it. On later uploads, keep `private/storage/` on the host: it holds what visitors sent, so deleting or replacing `private/` loses it. The host needs PHP 8.3+ and Apache 2.4 with `mod_rewrite` and `.htaccess` allowed. `<Image>` needs the GD extension where you build.
+Run `composer install --no-dev`, since `build` copies all of `vendor/`, dev packages included. Then run `check` and `build`, and `composer install` to get your dev packages back. Upload the content of `dist/public/` to the web root and put `dist/private/` beside it, not inside it. On later uploads, keep `private/storage/` on the host: it holds what visitors sent, so deleting or replacing `private/` loses it. The host needs PHP 8.3+ and Apache 2.4 with `mod_rewrite` and `.htaccess` allowed. `<Image>` needs the GD extension where you build.
 
 ## Speed
 

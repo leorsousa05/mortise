@@ -35,7 +35,13 @@ final class CssScoper
             throw CompileError::at(Code::BadStyle, $file, $line + substr_count($code, "\n", 0, $m[0][1]), 'CSS has no // comments; write /* */');
         }
 
-        return $scoper->rules($scoper->withoutComments($css), false);
+        $scoped = $scoper->rules($scoper->withoutComments($css), false);
+        // Again: taking a comment out can put the two halves together.
+        if (stripos($scoped, '</style') !== false) {
+            $scoper->fail('</style is not allowed');
+        }
+
+        return $scoped;
     }
 
     /** @param bool $declarations whether this block belongs to a style rule, so may hold "name: value" */
