@@ -10,7 +10,7 @@
 
 </div>
 
-Mortise is a PHP frontend framework built to be used with a coding agent: server components with a small template language of its own, opt-in JavaScript islands, static pages by default, and errors an agent can act on. It needs no Node, database or third-party runtime dependencies.
+Mortise is a PHP frontend framework built to be used with a coding agent: server components with a small template language of its own, live components and opt-in JavaScript islands, static pages by default, and errors an agent can act on. It needs no Node, database or third-party runtime dependencies.
 
 > [!WARNING]
 > Early version (0.x). The language can still change between releases, and it has not been tried on a real shared host.
@@ -74,7 +74,7 @@ Save it as `components/Hello.mor` and use it as `<Hello name="Ana" />`. CSS stay
 
 ## Live components
 
-A component whose screen follows its state, written in a small language that looks like JavaScript. PHP renders the first view, so the content is in the HTML. `mortise test` drives it without a browser, and `mortise check` clicks and types in it at random. See [the reference](packages/framework/ai/LIVE.md).
+A component whose screen follows its state, written in a small language that looks like JavaScript. PHP renders the first view, so the content is in the HTML. `mortise test` drives it without a browser, and `mortise check` clicks and types in it at random. See [the reference](https://github.com/leorsousa05/mortise/blob/main/packages/framework/ai/LIVE.md).
 
 ```
 <Live>
@@ -84,7 +84,7 @@ A component whose screen follows its state, written in a small language that loo
 <button on:click={count += 1}>Clicked {count} times</button>
 ```
 
-Live components can hold others: values go down as attributes, `emit` sends news up.
+From 0.8, not yet released, live components can hold others: values go down as attributes, `emit` sends news up. They cannot yet share values across components, or hold plain or `<Client>` components, `<slot />` or `<Image>`.
 
 ## What you get
 
@@ -92,7 +92,7 @@ Live components can hold others: values go down as attributes, `emit` sends news
 | --- | --- |
 | **Pages** | Routes from file names, layouts, components with typed props, slots, forms with cross-site protection |
 | **SEO** | `sitemap.xml`, `robots.txt`, `llms.txt`, canonical and share tags, breadcrumbs, `article()`, `product()`, `faq()`, `localBusiness()` |
-| **Browser** | Islands that load on demand, shared files in `client/`, a small shared `store`; runtime under 3 KB gzip |
+| **Browser** | Islands that load on demand, shared files in `client/`, a small shared `store`; island runtime under 3 KB gzip. A page with live components also loads about 7 KB gzip of shared script, plus a module for each component |
 | **Speed** | Static pages served without starting PHP, `<Image>` with WebP copies and lazy loading |
 | **Agents** | One language reference, a [website-building skill](skills/mortise-website/SKILL.md) for any agent, `check --json` with a fix for each problem |
 
@@ -104,7 +104,9 @@ Live components can hold others: values go down as attributes, `emit` sends news
 | `mortise dev` | Serves the site and recompiles on change |
 | `mortise check` | Renders every page, tries live components and reports problems (`--json`) |
 | `mortise test` | Runs `tests/*.test` on live components (`--json`) |
-| `mortise guide live` | Prints one topic of the reference |
+| `mortise render /about` | Prints one page and its problems; `--post name=value` sends its form (`--json`) |
+| `mortise context` | Prints the pages, layouts, components and classes of the site as JSON, for agents |
+| `mortise guide live` | Prints one topic of the reference; without a topic, lists them |
 | `mortise build` | Writes `dist/` (`--json`); `--static` writes plain files for hosts without PHP |
 | `mortise make:page about` | New page |
 | `mortise make:component Card` | New component |
@@ -145,6 +147,8 @@ docker run --rm -v "$PWD":/packages -w /packages/framework -u "$(id -u):$(id -g)
 framework/tests/apache/run.sh   # builds a site and serves it with Apache
 framework/bench/run.sh          # speed targets; LIGHTHOUSE=1 adds Lighthouse
 ```
+
+The browser side of live components is tested separately and needs Node and PHP on your machine: in `packages/framework/tests/js`, run `npm install` once, then `node --test`.
 
 ## Working on Mortise
 
