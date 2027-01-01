@@ -109,13 +109,20 @@ final class PublishingTest extends SiteTestCase
 
     public function testALinkedPackageShipsOnlyWhatItRuns(): void
     {
-        $this->write(['pkg/src/A.php' => '<?php', 'pkg/.env' => 'KEY=1', 'pkg/tests/T.php' => '<?php']);
+        $this->write([
+            'pkg/src/A.php' => '<?php', 'pkg/.env' => 'KEY=1', 'pkg/tests/T.php' => '<?php',
+            'pkg/src/.env' => 'KEY=1', 'pkg/src/tests/T.php' => '<?php', 'pkg/views/vendor/a.php' => '<?php',
+        ]);
         $this->junction('pkg', 'vendor/acme/pkg');
         $this->assertSame([], (new Builder($this->root))->build());
         $package = "{$this->root}/dist/private/vendor/acme/pkg";
         $this->assertFileExists("$package/src/A.php");
         $this->assertFileDoesNotExist("$package/.env");
         $this->assertFileDoesNotExist("$package/tests/T.php");
+        $this->assertFileDoesNotExist("$package/src/.env");
+        $this->assertFileDoesNotExist("$package/src/tests/T.php");
+        // Only at the top is "vendor" the package's own dependencies.
+        $this->assertFileExists("$package/views/vendor/a.php");
     }
 
     public function testDeletingAFolderKeepsWhatItsLinksPointTo(): void
