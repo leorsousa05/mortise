@@ -14,6 +14,8 @@ export function live(el, ops, context, file, update, parts) {
     }
   };
   let refresh;
+  // A field in the page said something else than the state: calculate once more.
+  let again = false;
   const render = () => {
     update();
     refresh();
@@ -36,13 +38,18 @@ export function live(el, ops, context, file, update, parts) {
     };
   }
 
-  const attr = (node, name, isUrl, value) => () => {
+  const attr = (node, name, isUrl, value) => {
+    let seen;
+    return () => {
     let next = value();
     if (typeof next === 'boolean' && name.toLowerCase().startsWith('aria-')) next = String(next);
     const gone = next === null || next === undefined || next === false;
     // Once a visitor has touched a field, its attribute no longer moves what it shows.
-    if (name === 'checked') node.checked = !gone;
-    if (name === 'value' && 'value' in node) {
+    // Only when the state changed: a render between a click and its change must not undo the click.
+    const changed = next !== seen;
+    seen = next;
+    if (changed && name === 'checked') node.checked = !gone;
+    if (changed && name === 'value' && 'value' in node) {
       const shown = gone || next === true ? '' : ops.print(next);
       if (node.value !== shown) node.value = shown;
     }
@@ -53,6 +60,7 @@ export function live(el, ops, context, file, update, parts) {
     if (next !== true) next = isUrl ? address(ops.print(next)) : ops.print(next);
     else next = '';
     if (node.getAttribute(name) !== next) node.setAttribute(name, next);
+    };
   };
 
   function on(node, event, mods, handler, line) {
@@ -64,7 +72,7 @@ export function live(el, ops, context, file, update, parts) {
     });
   }
 
-  function bind(node, number, get, set, line) {
+  function bind(fresh, node, number, get, set, line) {
     const read = () => {
       if (!number) return node.value;
       const value = Number(node.value);
@@ -74,21 +82,41 @@ export function live(el, ops, context, file, update, parts) {
       ? (Array.from(node.options).find((option) => option.defaultSelected) ?? node.options[0])?.value
       : node.defaultValue;
     // What the visitor typed before this module arrived is kept.
-    if (node.value !== written) safely(line, () => set(read()));
+    // A field made just now holds nothing of the visitor's.
+    if (!fresh && node.value !== written) {
+      again = true;
+      safely(line, () => set(read()));
+    }
     node.addEventListener('input', () => run(line, () => set(read())));
+    let seen;
     return () => {
       const next = get();
+      if (next === seen) return;
       // No option says this: the field keeps showing what PHP showed.
       if (node.options && !Array.from(node.options).some((option) => option.value === ops.print(next))) return;
+      seen = next;
       // Compared as a value, so that "1." stays as it is being typed.
       if (read() !== next) node.value = ops.print(next);
     };
   }
 
-  function each(start, list, key, template, factory) {
+  function check(fresh, node, get, set, line) {
+    if (!fresh && node.checked !== node.defaultChecked) {
+      again = true;
+      safely(line, () => set(node.checked));
+    }
+    node.addEventListener('change', () => run(line, () => set(node.checked)));
+    let seen;
+    return () => {
+      const next = get() === true;
+      if (next !== seen) node.checked = seen = next;
+    };
+  }
+
+  function each(start, list, key, template, factory, adopt = () => true) {
     let end = start.nextSibling;
     let adopted = [];
-    while (!(end.nodeType === 8 && end.data === '/e')) {
+    while (!(end.nodeType === 8 && (end.data === '/e' || end.data === '/i'))) {
       adopted.push(end);
       end = end.nextSibling;
     }
@@ -98,7 +126,7 @@ export function live(el, ops, context, file, update, parts) {
       if (!row) {
         // Only what the .mor file itself says: values are written afterwards, as text.
         const holder = doc.createElement('template');
-        holder.innerHTML = template;
+        holder.innerHTML = template(item);
         row = holder.content.firstElementChild;
         const urls = ['href', 'src', 'action', 'formaction', 'poster', 'cite'];
         for (const one of [row, ...row.querySelectorAll(urls.map((name) => `[${name}]`).join())]) {
@@ -108,7 +136,7 @@ export function live(el, ops, context, file, update, parts) {
         }
       }
       const [set, inner] = factory(item);
-      return { node: row, set, refresh: attach(row, inner) };
+      return { node: row, set, refresh: attach(row, inner, !node) };
     };
     return () => {
       const next = new Map();
@@ -116,7 +144,7 @@ export function live(el, ops, context, file, update, parts) {
       (list() ?? []).forEach((item, i) => {
         const id = ops.print(key(item));
         if (next.has(id)) throw new Error(`two rows of {#each} have the key '${id}'`);
-        const row = rows.get(id) ?? make(item, adopted[i]);
+        const row = rows.get(id) ?? make(item, adopt(item) ? adopted[i] : undefined);
         row.set(item);
         next.set(id, row);
         if (row.node === at) at = at.nextSibling;
@@ -134,16 +162,18 @@ export function live(el, ops, context, file, update, parts) {
   }
 
   /** Finds the marked places under one element, and gives back what rewrites them. */
-  function attach(scope, list) {
+  function attach(scope, list, fresh) {
     const marked = new Map();
     for (const node of [scope, ...scope.querySelectorAll('[data-m]')]) marked.set(Number(node.getAttribute('data-m')), node);
     const comments = new Map();
     const walker = doc.createTreeWalker(scope, 128);
     while (walker.nextNode()) {
-      const found = /^[me]:(\d+)$/.exec(walker.currentNode.data);
+      const found = /^[mei]:(\d+)(?::-?\d+)?$/.exec(walker.currentNode.data);
       if (found) comments.set(Number(found[1]), walker.currentNode);
     }
     const writes = [];
+    // A <select> is written after what may add its options.
+    const fields = [];
     for (const [kind, id, ...rest] of list) {
       const line = rest.at(-1);
       let write = null;
@@ -156,13 +186,24 @@ export function live(el, ops, context, file, update, parts) {
           if (node.textContent !== next) node.textContent = next;
         };
       } else if (kind === 'on') on(marked.get(id), ...rest);
-      else if (kind === 'bind') write = bind(marked.get(id), ...rest);
-      else write = each(comments.get(id), ...rest.slice(0, 4));
-      if (write) writes.push([line, write]);
+      else if (kind === 'bind') write = bind(fresh, marked.get(id), ...rest);
+      else if (kind === 'check') write = check(fresh, marked.get(id), ...rest);
+      else if (kind === 'if') {
+        // A list of the branch that shows, or of none.
+        const [which, templates, branches] = rest;
+        const served = Number(comments.get(id).data.split(':')[2]);
+        write = each(comments.get(id), () => [which()].filter((i) => i >= 0), (i) => i, (i) => templates[i],
+          (i) => [() => {}, branches[i]()], (i) => i === served);
+      } else {
+        const [list, key, template, factory] = rest;
+        write = each(comments.get(id), list, key, () => template, factory);
+      }
+      if (write) (kind === 'bind' ? fields : writes).push([line, write]);
     }
-    return () => writes.forEach(([line, write]) => safely(line, write));
+    return () => [...writes, ...fields].forEach(([line, write]) => safely(line, write));
   }
 
   refresh = attach(el, parts);
   safely(1, render);
+  if (again) safely(1, render);
 }

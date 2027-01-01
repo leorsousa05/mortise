@@ -38,6 +38,29 @@ components.Form = component(
 );
 components.Added = component('state rows = [1];', '<div><button on:click={rows = addItem(rows, 2)}>+</button>{#each rows as r (r)}<form action="/send"><img src="/a.png" alt=""></form>{/each}</div>');
 
+components.Panel = component(
+  "state tab = 'a';\nstate rows = [{id: 1, open: false}];",
+  '<div><button id="b" on:click={tab = \'b\'}>B</button><button id="none" on:click={tab = \'\'}>None</button>'
+    + '{#if tab == \'a\'}<p class="a">first {tab}</p>{:else if tab == \'b\'}<section><input aria-label="T" bind:value={tab}><a href="/x">{tab}</a></section>{/if}'
+    + '<ul>{#each rows as r (r.id)}<li><button class="t" on:click={r.open = !r.open}>t</button>{#if r.open}<em>open {r.id}</em>{/if}</li>{/each}</ul></div>',
+);
+components.Early = component("state q = '';", '<div><input bind:value={q} aria-label="Q">{#if q == \'\'}<p>empty</p>{:else}<b>{q}</b>{/if}</div>');
+
+components.Check = component(
+  'state all = false;\nstate rows = [{id: 1, on: true}, {id: 2, on: false}];',
+  '<div><input id="all" type="checkbox" bind:checked={all}><button on:click={all = !all}>flip</button><ul>{#each rows as r (r.id)}<li><input type="checkbox" bind:checked={r.on}><b>{r.on ? \'on\' : \'off\'}</b></li>{/each}</ul>{#if all}<p>all</p>{/if}</div>',
+);
+
+components.Tasks = component(
+  'state rows = [{id: 1, done: false}];\nstate sel = 0;\ncomputed n = length(filter(rows, r => r.done));',
+  '<div><p>{n} done, {sel}</p><ul>{#each rows as r (r.id)}<li on:click={sel = r.id}><input type="checkbox" bind:checked={r.done}></li>{/each}</ul></div>',
+);
+components.Late = component(
+  "state on = false;\nstate size = 10;\nstate q = '';\nstate touched = false;\nstate m = 'm';",
+  '<div><button on:click={on = !on}>o</button>{#if on}<p><input type="range" min="0" max="100" bind:value={size}></p>{/if}<b>{size}</b>'
+    + '<input id="q" on:input={touched = true} bind:value={q}><i>{q}</i><select bind:value={m}><option value="s">S</option>{#if on}<option value="m">M</option>{/if}</select></div>',
+);
+
 const dir = mkdtempSync(join(tmpdir(), 'mortise-live-'));
 writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
 const pages = JSON.parse(execFileSync(
@@ -143,6 +166,71 @@ test('rows added in the browser keep the site folder in every address', async ()
   click('button');
   assert.equal(all('form')[1].getAttribute('action'), '/shop/send');
   assert.equal(all('img')[1].getAttribute('src'), '/shop/a.png');
+});
+
+test('{#if} swaps branches, keeps them working, and nests in rows', async () => {
+  const { el, html, click, errors } = await mount('Panel', { folder: '/' });
+  assert.equal(el.outerHTML, html);
+  const first = el.querySelector('.a');
+  click('.t');
+  assert.equal(el.querySelector('em').textContent, 'open 1');
+  click('.t');
+  assert.equal(el.querySelector('em'), null);
+  click('#b');
+  assert.equal(first.isConnected, false);
+  assert.equal(el.querySelector('section a').textContent, 'b');
+  assert.equal(el.querySelector('section a').getAttribute('href'), '/x');
+  click('#none');
+  assert.equal(el.querySelector('section, .a'), null);
+  assert.deepEqual(errors, []);
+});
+
+test('a branch that changed before the module arrived is not adopted', async () => {
+  const { el, errors } = await mount('Early', { before: (el) => { el.querySelector('input').value = 'hi'; } });
+  assert.equal(el.querySelector('p'), null);
+  assert.equal(el.querySelector('b').textContent, 'hi');
+  assert.deepEqual(errors, []);
+});
+
+test('a checkbox follows the state, and the state follows the visitor', async () => {
+  const { el, click, all, errors } = await mount('Check');
+  click('#all');
+  assert.equal(el.querySelector('p').textContent, 'all');
+  click('button');
+  assert.equal(el.querySelector('#all').checked, false);
+  assert.equal(el.querySelector('p'), null);
+  all('li input')[1].click();
+  assert.deepEqual(all('li b').map((b) => b.textContent), ['on', 'on']);
+  assert.deepEqual(errors, []);
+});
+
+test('a box ticked before the module arrived stays ticked', async () => {
+  const { el } = await mount('Check', { before: (el) => { el.querySelector('#all').checked = true; } });
+  assert.equal(el.querySelector('p').textContent, 'all');
+});
+
+test('a click handler around a checkbox does not untick it', async () => {
+  const { el, text, errors } = await mount('Tasks');
+  el.querySelector('input').click();
+  assert.equal(el.querySelector('input').checked, true);
+  assert.equal(text('p'), '1 done, 1');
+  assert.deepEqual(errors, []);
+});
+
+test('a box ticked in a row before the module arrived is counted', async () => {
+  const { text } = await mount('Tasks', { before: (el) => { el.querySelector('input').checked = true; } });
+  assert.equal(text('p'), '1 done, 0');
+});
+
+test('new fields do not overwrite the state, other handlers do not wipe typing, late options show', async () => {
+  const { el, text, click, type } = await mount('Late');
+  type(el.querySelector('#q'), 'a');
+  assert.equal(text('i'), 'a');
+  assert.equal(el.querySelector('#q').value, 'a');
+  click('button');
+  assert.equal(text('b'), '10');
+  assert.equal(el.querySelector('input[type=range]').value, '10');
+  assert.equal(el.querySelector('select').value, 'm');
 });
 
 test('the runtime and the operators are small', () => {

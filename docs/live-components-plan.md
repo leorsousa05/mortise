@@ -221,13 +221,33 @@ The checkpoint needs a filtered list, so these two come forward from stage 3. Ru
 - [ ] Implement. Rows added in the browser are built from a `<template>` in the module.
 - [ ] Both suites pass. Commit.
 
-## After the checkpoint
+## Stage 3: forms and lists
+
+Written after the checkpoint, which passed with the language unchanged.
+
+### Task 10: `{#if}`
+
+- [x] One element per branch, true or false conditions. Rows and branches share one mechanism in the runtime; a branch that PHP rendered is taken over only if the state still picks it.
+- [x] `check` warns (W006) when a heading or long text is behind an `{#if}` that a single state value starts as false.
+
+### Task 11: checkboxes and forms
+
+- [x] `bind:checked`. A `method="post"` form posts to `submit()` natively; `mortise test` can tick a box and `expect disabled "…"`.
+
+### Task 12: random testing
+
+- [x] `check` clicks and types at random in every live component, the same steps each time, and prints the shortest test that breaks it (E036). It runs in PHP only, as a site has no Node: agreement with JavaScript stays with the framework's own tests.
+
+### Task 13: docs and bench
+
+- [x] `LIVE.md` covers all of it. Bench task `live-order`, unlike the examples in the docs.
+
+## After stage 3
 
 Detailed tasks for these are written then.
 
 | Stage | Tasks |
 | --- | --- |
-| 3. Forms and lists | `bind:checked` and forms posting to `submit()`; `{#if}`; random testing with replay and shortest steps |
 | SEO and design | Its own design and plan |
 | 4. Together | Nested components and start order; props and `emit`; `shared` over `store()`; `<Client>` islands inside |
 | 5. Data | `fetch` with loading, error, cancel and `retry`; faked responses in `mortise test` |

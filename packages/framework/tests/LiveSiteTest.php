@@ -21,6 +21,35 @@ final class LiveSiteTest extends SiteTestCase
         $this->assertSame('[{id: number}]', $shop['live']['fromServer']->items);
     }
 
+    public function testAFormInALiveComponentPostsToThePage(): void
+    {
+        $this->write([
+            'components/Order.mor' => "<Server>\n  prop array \$sent;\n  prop array \$wrong;\n</Server>\n<Live>\n  fromServer sent: {name: text}, wrong: {name: text};\n  state name = sent.name ?? '';\n</Live>\n"
+                . "<form method=\"post\" action=\"/\"><input name=\"name\" aria-label=\"Name\" bind:value={name}><p>{wrong.name}</p><button disabled={name == ''}>Send</button></form>\n",
+            'pages/index.mor' => "<Server>\n  function submit(Request \$request) { invalid(['name' => 'Too short']); }\n  function head(Head \$head): void { \$head->title('Order'); \$head->description('Order it.'); }\n</Server>\n<h1>Order</h1>\n<Order sent={\$old} wrong={\$errors} client=\"load\" />\n",
+        ]);
+
+        $first = (new Builder($this->root))->answer('/');
+        $again = (new Builder($this->root))->answer('/', ['name' => 'Al']);
+
+        $this->assertSame([], array_map(fn ($p) => "$p->file:$p->line $p->message", $first["problems"]));
+        $this->assertSame([], $again['problems']);
+        $this->assertSame(422, $again['status']);
+        $this->assertStringContainsString('value="Al"', $again['body']);
+        $this->assertStringContainsString('Too short', $again['body']);
+    }
+
+    public function testAHeadingThatStartsHiddenByIfIsAWarning(): void
+    {
+        $component = "<Live>\n  state open = false;\n  state shown = true;\n</Live>\n<div><button on:click={open = !open}>More</button>\n{#if open}<section><h2>Prices</h2></section>{/if}\n{#if shown}<h2>Here</h2>{/if}</div>\n";
+        $this->write(['components/More.mor' => $component, 'pages/index.mor' => self::HEAD . '<More client="load" />']);
+
+        $warnings = array_values(array_filter((new Builder($this->root))->check(), fn ($p) => $p->code === 'W006'));
+
+        $this->assertCount(1, $warnings);
+        $this->assertSame(['components/More.mor', 6], [$warnings[0]->file, $warnings[0]->line]);
+    }
+
     public function testASiteWithoutLiveComponentsGetsNoNewFiles(): void
     {
         $this->assertSame([], (new Builder($this->root, true))->build());

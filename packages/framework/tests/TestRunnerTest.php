@@ -130,6 +130,111 @@ final class TestRunnerTest extends SiteTestCase
         $this->assertStringContainsString('"Small", "Large"', $this->odd("type \"Huge\" into \"Size\"\n")[0]);
     }
 
+    private const ORDER = <<<'MOR'
+    <Server>
+      prop array $sent = [];
+      prop array $wrong = [];
+    </Server>
+
+    <Live>
+      fromServer sent: {name: text}, wrong: {name: text};
+      state name = sent.name ?? '';
+      state gift = false;
+    </Live>
+
+    <form method="post">
+      <label>Name <input name="name" bind:value={name}></label>
+      <p hidden={wrong.name == null}>{wrong.name}</p>
+      <label><input type="checkbox" name="gift" bind:checked={gift}> Gift wrap</label>
+      {#if gift}<p>Wrapped for free</p>{/if}
+      <button disabled={trim(name) == ''}>Send order</button>
+    </form>
+    MOR;
+
+    private function order(string $steps): array
+    {
+        $this->write(['components/Order.mor' => self::ORDER, 'tests/order.test' => "test \"a\"\n  render <Order wrong={{name: 'Too short'}} sent={{name: ''}} />\n$steps"]);
+
+        return array_map(fn ($p) => $p->message, (new TestRunner($this->root))->run());
+    }
+
+    public function testAFormIsTickedFilledAndSent(): void
+    {
+        $this->assertSame([], $this->order(
+            "expect text \"Too short\"\nexpect disabled \"Send order\"\nexpect no text \"Wrapped\"\n"
+            . "click \"Gift wrap\"\nexpect text \"Wrapped for free\"\nclick \"Gift wrap\"\nexpect no text \"Wrapped\"\n"
+            . "type \"Ann\" into \"Name\"\nexpect enabled \"Send order\"\nclick \"Send order\"\n"
+        ));
+    }
+
+    public function testExpectingTheWrongStateOfAButtonFails(): void
+    {
+        $this->assertStringContainsString('disabled', $this->order("expect enabled \"Send order\"\n")[0]);
+    }
+
+    public function testRandomUseFindsABreakAndReplaysItInTheFewestSteps(): void
+    {
+        $this->write([
+            'components/Rows.mor' => "<Server>\n  prop int \$first;\n</Server>\n<Live>\n  fromServer first: number;\n  state rows = [1];\n</Live>\n"
+                . "<div><button on:click={rows = addItem(rows, 2)}>Add</button><button on:click={rows = rows}>Same</button><ul>{#each rows as r (r)}<li>{r + first}</li>{/each}</ul></div>\n",
+            'components/Fine.mor' => "<Live>\n  state n = 0;\n  state q = '';\n</Live>\n<div><input aria-label=\"Q\" bind:value={q}><button on:click={n += 1}>Add</button> {n} {q}</div>\n",
+        ]);
+        $runner = new TestRunner($this->root);
+        $problems = $runner->explore();
+
+        $this->assertCount(1, $problems);
+        $this->assertSame('components/Rows.mor', $problems[0]->file);
+        $this->assertStringContainsString('key', $problems[0]->message);
+        $this->assertSame(2, substr_count($problems[0]->fix, 'click "Add"'));
+        $this->assertStringNotContainsString('click "Same"', $problems[0]->fix);
+
+        // What it prints is a test that fails the same way.
+        $this->write(['tests/replay.test' => substr($problems[0]->fix, strpos($problems[0]->fix, 'test "'))]);
+        [$again] = $runner->run('tests/replay.test');
+        $this->assertStringContainsString('key', $again->message);
+    }
+
+    public function testRandomUseRunsLoadOnce(): void
+    {
+        $this->write(['components/Stock.mor' => "<Server>\n  prop string \$id;\n  state int \$n = 0;\n  function load(): void { file_put_contents(" . var_export("{$this->root}/loads", true) . ", '.', FILE_APPEND); }\n</Server>\n"
+            . "<Live>\n  fromServer n: number;\n  state c = 0;\n</Live>\n<div><button on:click={c += 1}>Add</button> {c + n}</div>\n"]);
+
+        $this->assertSame([], (new TestRunner($this->root))->explore());
+        $this->assertSame('.', file_get_contents("{$this->root}/loads"));
+    }
+
+    private function say(string $component, string $steps): array
+    {
+        $this->write(['components/Say.mor' => $component, 'tests/say.test' => "test \"a\"\n  render <Say />\n$steps"]);
+
+        return array_map(fn ($p) => $p->message, (new TestRunner($this->root))->run());
+    }
+
+    public function testComputedValuesFollowBetweenTheHandlersOfOneElement(): void
+    {
+        $this->assertSame([], $this->say(
+            "<Live>\n  state items = ['a', 'b'];\n  state q = '';\n  state c = 0;\n  computed found = filter(items, i => includes(i, q));\n</Live>\n<div><label>Q <input bind:value={q} on:input={c = length(found)}></label><p>count {c}</p></div>\n",
+            "type \"a\" into \"Q\"\nexpect text \"count 1\"\n",
+        ));
+    }
+
+    public function testRadiosAreClickedAndADisabledFieldsetDisables(): void
+    {
+        $component = "<Live>\n  state plan = 'free';\n</Live>\n<div><label><input type=\"radio\" name=\"p\" checked={plan == 'pro'} on:change={plan = 'pro'}> Pro</label>"
+            . "<fieldset disabled={plan == 'free'}><button on:click={plan = 'free'}>Downgrade</button></fieldset></div>\n";
+
+        $this->assertSame([], $this->say($component, "expect disabled \"Downgrade\"\nclick \"Pro\"\nexpect enabled \"Downgrade\"\n"));
+        $this->assertStringContainsString('disabled', $this->say($component, "click \"Downgrade\"\n")[0]);
+    }
+
+    public function testMadeUpPropsThatTheServerCannotUseAreNotABreak(): void
+    {
+        $this->write(['components/Tabs.mor' => "<Server>\n  prop string \$start = 'all';\n  prop array \$titles = ['all' => 'Everything'];\n  state string \$heading = '';\n  function load(): void { \$this->heading = \$this->titles[\$this->start]; }\n</Server>\n"
+            . "<Live>\n  fromServer start: text, heading: text;\n</Live>\n<div><p>{heading} {start}</p></div>\n"]);
+
+        $this->assertSame([], (new TestRunner($this->root))->explore());
+    }
+
     public function testTheGuidePrintsOneTopic(): void
     {
         $this->assertStringContainsString('<Live>', Guide::topic('live'));
