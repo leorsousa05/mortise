@@ -117,18 +117,21 @@ final class Parser
                 $shape = $parser->take(':') ? $parser->shape() : null;
                 $parser->expect('=');
                 $block->state[$name] = [$parser->value(), $shape];
-            } elseif ($kind === 'shared') {
+            } elseif ($kind === 'shared' || $kind === 'saved') {
                 $name = $declare();
                 if (!$parser->take(':')) {
-                    $parser->fail("Say what it holds: shared $name: [shape] = …");
+                    $parser->fail("Say what it holds: $kind $name: [shape] = …");
                 }
                 $shape = $parser->shape();
                 $parser->expect('=');
                 $value = $parser->value();
                 if (!self::fixed($value)) {
-                    $parser->fail("shared $name starts with a fixed value, such as [] or 0: use computed for one that follows others");
+                    $parser->fail("$kind $name starts with a fixed value, such as [] or 0: use computed for one that follows others");
                 }
                 $block->shared[$name] = [$value, $shape];
+                if ($kind === 'saved') {
+                    $block->saved[$name] = true;
+                }
             } elseif ($kind === 'computed') {
                 $name = $declare();
                 $parser->expect('=');
@@ -151,7 +154,7 @@ final class Parser
                 $parser->expect('=');
                 $block->actions[$name] = [$params, $parser->statement()];
             } else {
-                $parser->fail("'$kind' cannot start a declaration: write fromServer, state, shared, computed or action");
+                $parser->fail("'$kind' cannot start a declaration: write fromServer, state, shared, saved, computed or action");
             }
             if ($parser->peek() !== null) {
                 $parser->expect(';');

@@ -48,20 +48,22 @@ export function live(el, ops, context, file, update, parts, shared = []) {
   });
   // The outermost component hears each shared name once, for itself and those inside, and redraws them.
   const watched = new Set();
-  const watch = context.watch ?? ((name, initial) => {
+  const watch = context.watch ?? ((name, initial, options) => {
     if (watched.has(name)) return;
     watched.add(name);
     let subscribed = false;
     context.store(name, initial, () => {
       if (subscribed && refresh) safely(1, render);
-    });
+    }, options);
     subscribed = true;
   });
-  const values = shared.map(([name, shape, first, get, set]) => {
+  const values = shared.map(([name, shape, first, get, set, saved]) => {
     // store() holds records, so every value is kept under "value".
     const initial = () => ({ value: structuredClone(first) });
-    watch(name, initial());
-    const store = context.store(name, initial());
+    // A saved one is read from localStorage, and written back after each change.
+    const options = saved ? { persist: true } : undefined;
+    watch(name, initial(), options);
+    const store = context.store(name, initial(), undefined, options);
     const read = () => (fits(store.value, shape) ? store.value : first);
     const put = (value) => {
       store.value = value;

@@ -19,7 +19,7 @@ Mortise sites should rank well in search and answer engines, look good, and be w
 - Server-run components (state and actions in PHP). Decided to do them later, with their own design.
 - Better SEO and design checks and starter templates have their own design, done after stage 3.
 - npm packages, a bundler, TypeScript, client-side routing, a virtual DOM.
-- Later, not in this design: transitions, keeping `shared` between visits, state in the address, accent-aware sorting.
+- Later, not in this design: transitions, state in the address, accent-aware sorting.
 
 ## It has failed if
 
@@ -129,7 +129,7 @@ shared cart: [{id: number, qty: number}] = [];
 fetch prices from '/prices.json';
 ```
 
-- `shared` is one value for all live components on a page, built on today's `store()`, so islands can read it too. Declaring it twice with different shapes or first values is an error. The runtime wraps lists and single values for `store()`, which holds only records **(call)**. 
+- `shared` is one value for all live components on a page, built on today's `store()`, so islands can read it too. Declaring it twice with different shapes or first values is an error. The runtime wraps lists and single values for `store()`, which holds only records **(call)**. `saved` is the same, kept between visits with `persist`; a page empties it from a `<Client>` block.
 - `fetch` reads a JSON file or address of the same site **(call)**. The address may use state; a changed address cancels the older request, a late reply is ignored, and `retry(prices)` asks again **(call)**. It gives `prices`, `prices.loading` and `prices.error`. PHP renders the loading view, so content that matters for search belongs in props, not in `fetch`.
 
 ## Testing (ideas borrowed from the Blood language)

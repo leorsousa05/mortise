@@ -37,6 +37,19 @@ final class LiveSharedTest extends SiteTestCase
         ));
     }
 
+    public function testASavedValueIsSharedAndContextSaysSo(): void
+    {
+        $box = "<Live>\n  saved box: [number] = [];\n  action add() = box = addItem(box, 1);\n</Live>\n<div><button on:click={add()}>Put</button><p>{length(box)} kept</p></div>\n";
+        $this->write([
+            'components/Box.mor' => $box,
+            'tests/box.test' => "test \"put\"\n  render <Box />\n  click \"Put\"\n  expect text \"1 kept\"\n",
+        ]);
+
+        $this->assertSame([], (new TestRunner($this->root))->run());
+        [$component] = (new Project($this->root))->context()['components'];
+        $this->assertSame('saved [number]', $component['live']['shared']->box);
+    }
+
     public static function mistakes(): array
     {
         $one = static fn (string $block) => "<Live>\n  $block\n</Live>\n<div></div>\n";
@@ -47,6 +60,7 @@ final class LiveSharedTest extends SiteTestCase
             'wrong value' => [$one("shared n: number = 'a';"), 'holds a number, not text'],
             'read by a first value' => [$one("shared n: number = 0;\n  state m = n;"), 'is shared'],
             'a field no object may have' => [$one('shared n: {__proto__: text} = {__proto__: \'a\'};'), 'cannot be a field'],
+            'saved in one file only' => [$one('saved cart: [{id: number, qty: number}] = [];'), 'components/Buy.mor'],
             'other shape' => [$one('shared cart: [number] = [];'), 'components/Buy.mor'],
             'other first value' => [$one('shared cart: [{id: number, qty: number}] = [{id: 1, qty: 1}];'), 'components/Buy.mor'],
         ];

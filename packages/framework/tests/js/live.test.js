@@ -91,6 +91,9 @@ components.Qty = component(
   '<div><ul>{#each cart as r (r.id)}<li><input type="number" aria-label="Qty" bind:value={r.qty}></li>{/each}</ul>'
     + '<button on:click={chosen = {name: \'Ana\'}}>pick</button><button on:click={chosen = null}>drop</button><p>{chosen.name ?? \'nobody\'}</p></div>',
 );
+const SAVED = 'saved box: [{id: number}] = [];';
+components.Put = component(SAVED + '\naction add() = box = addItem(box, {id: length(box) + 1});', '<div><button on:click={add()}>Put</button></div>');
+components.Box = component(SAVED, '<div><p>{length(box)}</p></div>');
 components.Shop = component('state open = false;', '<div><button class="open" on:click={open = !open}>o</button><Buy />{#if open}<Basket />{/if}</div>');
 
 const dir = mkdtempSync(join(tmpdir(), 'mortise-live-'));
@@ -328,13 +331,13 @@ test('what was typed into a child before it started is kept', async () => {
 });
 
 // Several islands on one page, started by the real runtime, which is where store() lives.
-async function page(names, saved) {
+async function page(names, saved, key = 'cart') {
   const { run } = await import('../../resources/runtime.js');
   const html = names.map((name) => pages[name].html.replace(/data-island="[^"]*"/, 'data-island="/_mortise/' + pages[name].module + '" data-n="' + name + '"')).join('');
   const { window } = new JSDOM(html.replace(/data-when="[^"]*"/g, 'data-when="load"'), { url: 'https://site.test/' });
   const errors = [];
   window.console = { error: (...args) => errors.push(args.join(' ')) };
-  if (saved) window.localStorage.setItem('mortise:cart', saved);
+  if (saved) window.localStorage.setItem('mortise:' + key, saved);
   run(window, (url) => import(pathToFileURL(join(dir, url.split('/').pop()))), '/_mortise/');
   await new Promise((done) => setTimeout(done, 100));
   const of = (name) => window.document.querySelector('[data-n="' + name + '"]');
@@ -393,4 +396,25 @@ test('a saved value of another shape is not used', async () => {
   const { of, errors } = await page(['Basket'], JSON.stringify({ value: 'nonsense' }));
   assert.equal(of('Basket').querySelector('p').textContent, '0');
   assert.deepEqual(errors, []);
+});
+
+test('a saved value is written to the browser and read on the next page', async () => {
+  const first = await page(['Put', 'Box']);
+  first.of('Put').querySelector('button').click();
+  first.of('Put').querySelector('button').click();
+  const kept = first.window.localStorage.getItem('mortise:box');
+  assert.equal(kept, JSON.stringify({ value: [{ id: 1 }, { id: 2 }] }));
+  const next = await page(['Box', 'Put'], kept, 'box');
+  assert.equal(next.of('Box').querySelector('p').textContent, '2');
+  next.of('Put').querySelector('button').click();
+  assert.equal(next.of('Box').querySelector('p').textContent, '3');
+  assert.deepEqual(next.errors, []);
+});
+
+test('a saved copy of another shape is not used, and a shared value is never saved', async () => {
+  const bad = await page(['Box'], JSON.stringify({ value: [{ id: 'x' }] }), 'box');
+  assert.equal(bad.of('Box').querySelector('p').textContent, '0');
+  const shared = await page(['Buy']);
+  shared.of('Buy').querySelector('button').click();
+  assert.equal(shared.window.localStorage.getItem('mortise:cart'), null);
 });

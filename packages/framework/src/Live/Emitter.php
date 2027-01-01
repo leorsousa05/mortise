@@ -165,7 +165,7 @@ final class Emitter
         foreach ($block->shared as $name => [$value, $shape]) {
             $first = ToJs::expression($value, $this->language);
             $code .= "  let l_$name = $first;\n";
-            $shared[] = "['$name', " . json_encode(self::plain($shape), JSON_THROW_ON_ERROR) . ", $first, () => l_$name, (value) => { l_$name = value; }]";
+            $shared[] = "['$name', " . json_encode(self::plain($shape), JSON_THROW_ON_ERROR) . ", $first, () => l_$name, (value) => { l_$name = value; }" . (isset($block->saved[$name]) ? ', true]' : ']');
         }
         $update = '';
         foreach ($block->computed as $name => $value) {

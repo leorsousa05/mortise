@@ -42,6 +42,7 @@ A component whose screen follows its state. PHP renders the first view, so the c
 | `state search = '';` | A value that changes |
 | `state cart: [{id: number, qty: number}] = [];` | An empty list needs its shape |
 | `shared cart: [{id: number, qty: number}] = [];` | One value for every live component on the page (see below) |
+| `saved order: [{id: number, qty: number}] = [];` | Like `shared`, and kept in the browser between visits (see below) |
 | `computed found = …;` | Calculated from the others, and kept up to date |
 | `action add(p) = cart = addItem(cart, p);` | One change, named |
 
@@ -248,9 +249,100 @@ Components that are not inside one another, such as a buy button and a cart, sha
 ```
 
 - The shape is required, the first value is fixed, and every file that declares a name says both the same.
-- It starts again on each page load; it is not kept between visits.
+- It starts again on each page load. To keep it, declare it `saved`.
 - A `<Client>` island reads it with `store('basket', {value: []})`, and finds it under `value`.
 - PHP shows the first value: what search engines must see belongs in props.
+
+## Saved values
+
+`saved` is a `shared` value that the browser keeps between visits, such as a cart: it survives a reload and a form that comes back with an error. Copy this pattern whole.
+
+```mor components/OrderForm.mor
+<Server>
+  prop array $breads;
+</Server>
+
+<Live>
+  fromServer breads: [{id: number, name: text, price: number}];
+  saved order: [{id: number, qty: number}] = [];
+  computed total = sum(order, r => (r.qty > 0 ? r.qty : 0) * (find(breads, b => b.id == r.id).price ?? 0));
+  action add(id) = order = find(order, r => r.id == id) == null ? addItem(order, {id: id, qty: 1}) : order;
+</Live>
+
+<div>
+  {#each breads as b (b.id)}<button on:click={add(b.id)}>Add {b.name}</button>{/each}
+  <form method="post" action="/order">
+    {#each order as r (r.id)}<p>
+      <label>{find(breads, b => b.id == r.id).name ?? 'No longer sold'} <input type="number" name="qty_{r.id}" required min="1" max="99" step="1" bind:value={r.qty}></label>
+      <button type="button" on:click={order = removeItem(order, r)}>Remove</button>
+    </p>{/each}
+    <p>Total: {formatMoney(total, 'EUR')}</p>
+    <button disabled={length(order) == 0}>Order</button>
+  </form>
+</div>
+```
+
+```mor pages/order.mor
+<Server>
+  state array $breads;
+
+  function load(): void { $this->breads = [['id' => 1, 'name' => 'Rye', 'price' => 4]]; }
+
+  function submit(Request $request)
+  {
+      $any = false;
+      foreach ($this->breads as $bread) {
+          $qty = $request->input('qty_' . $bread['id']);
+          if ($qty === '') {
+              continue;
+          }
+          if (!ctype_digit($qty) || (int) $qty < 1 || (int) $qty > 99) {
+              invalid(['order' => 'Write a whole number from 1 to 99']);
+          }
+          $any = true;
+      }
+      if (!$any) {
+          invalid(['order' => 'Your order is empty']);
+      }
+      redirect('/order/thanks');
+  }
+
+  function head(Head $head): void { $head->title('Order bread'); $head->description('Order bread ahead.'); }
+</Server>
+
+<h1>Order bread</h1>
+<p role="alert">{$errors['order'] ?? ''}</p>
+<OrderForm breads={$breads} client="load" />
+```
+
+Nothing else can empty a saved value after the order, so the page that follows does it. Anyone who opens that page empties the cart, so link to it from nowhere else:
+
+```mor components/ForgetOrder.mor
+<span hidden></span>
+
+<Client>
+  export function mount(el, { store }) {
+    store('order', { value: [] }, undefined, { persist: true }).value = [];
+  }
+</Client>
+```
+
+```mor pages/order/thanks.mor
+<Server>
+  function head(Head $head): void { $head->title('Thank you'); $head->description('Your order arrived.'); $head->meta('robots', 'noindex'); }
+</Server>
+
+<h1>Thank you</h1>
+<ForgetOrder client="load" />
+```
+
+- Save ids and quantities only. Look names and prices up in a `fromServer` list, so old prices never come back.
+- The visitor can change what is saved: `submit()` checks every field again.
+- Put quantity fields inside the `<form>`, with `required min="1" max="99" step="1"`, so the browser blocks a bad order.
+- Ids in a saved list must never repeat, or the list stops updating on every visit.
+- Adding or retyping a field drops what visitors had saved. Removing one does not: the old field stays in the copy.
+- PHP shows the first value until the script runs, and `mortise test` cannot reload a page.
+- A `<Client>` block using the same name passes `{ persist: true }` and keeps the value under `value`. With two tabs open, the last change wins.
 
 ## Testing
 
