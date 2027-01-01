@@ -17,6 +17,8 @@ final class Files
     public static function real(string $path): string|false
     {
         $real = realpath($path);
+        // Windows gives a link's target as it was written, with short names such as RUNNER~1: once more expands them.
+        $real = $real === false ? false : realpath($real);
 
         return $real === false ? false : self::slashes($real);
     }
