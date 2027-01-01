@@ -1,7 +1,20 @@
 // Mortise live components: after every event, each marked place that now differs is written.
 const KEYS = { enter: 'Enter', escape: 'Escape', space: ' ', up: 'ArrowUp', down: 'ArrowDown' };
 
-export function live(el, ops, context, file, update, parts) {
+/** Whether a stored value has the shape the .mor file names; storage can hold anything. */
+const fits = (value, shape) => {
+  // The language lets any value be empty: an emptied number field, a find() with no match.
+  if (value === null) return true;
+  if (typeof shape === 'string') {
+    if (shape === 'text') return typeof value === 'string';
+    return shape === 'bool' ? typeof value === 'boolean' : Number.isFinite(value);
+  }
+  if (Array.isArray(shape)) return Array.isArray(value) && value.every((one) => fits(one, shape[0]));
+  return typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(shape).every((key) => Object.hasOwn(value, key) && fits(value[key], shape[key]));
+};
+
+export function live(el, ops, context, file, update, parts, shared = []) {
   const doc = el.ownerDocument;
   // This file sits in <the site's folder>/_mortise/.
   const folder = context.folder ?? (import.meta.url.startsWith('http') ? new URL('..', import.meta.url).pathname : '/');
@@ -17,6 +30,7 @@ export function live(el, ops, context, file, update, parts) {
   // A field in the page said something else than the state: calculate once more.
   let again = false;
   const render = (data) => {
+    pull();
     update(data);
     refresh();
   };
@@ -26,10 +40,46 @@ export function live(el, ops, context, file, update, parts) {
   context.emit = (name, value) => told.push([name, structuredClone(value)]);
   const run = (line, action) => safely(line, () => {
     told.length = 0;
+    pull();
     action();
+    write();
     render();
     for (const one of told.splice(0)) tell?.(...one);
   });
+  // The outermost component hears each shared name once, for itself and those inside, and redraws them.
+  const watched = new Set();
+  const watch = context.watch ?? ((name, initial) => {
+    if (watched.has(name)) return;
+    watched.add(name);
+    let subscribed = false;
+    context.store(name, initial, () => {
+      if (subscribed && refresh) safely(1, render);
+    });
+    subscribed = true;
+  });
+  const values = shared.map(([name, shape, first, get, set]) => {
+    // store() holds records, so every value is kept under "value".
+    const initial = () => ({ value: structuredClone(first) });
+    watch(name, initial());
+    const store = context.store(name, initial());
+    const read = () => (fits(store.value, shape) ? store.value : first);
+    const put = (value) => {
+      store.value = value;
+    };
+    return { get, set, read, put };
+  });
+  // Only what differs is replaced, so that a row keeps the object its events change.
+  const pull = () => {
+    for (const { get, set, read } of values) {
+      const value = read();
+      if (!ops.eq(value, get())) set(structuredClone(value));
+    }
+  };
+  // Everything is read before the first write, which redraws and would read the rest again.
+  const write = () => {
+    const changed = values.filter(({ get, read }) => !ops.eq(get(), read())).map(({ get, put }) => [put, structuredClone(get())]);
+    for (const [put, value] of changed) put(value);
+  };
   /** A component inside this one: it looks after its own element. */
   const other = (node) => node !== el && node.nodeType === 1 && node.hasAttribute('data-live');
   const address = (url) => {
@@ -93,7 +143,10 @@ export function live(el, ops, context, file, update, parts) {
     // A field made just now holds nothing of the visitor's.
     if (!fresh && node.value !== written) {
       again = true;
-      safely(line, () => set(read()));
+      safely(line, () => {
+        set(read());
+        write();
+      });
     }
     node.addEventListener('input', () => run(line, () => set(read())));
     let seen;
@@ -111,7 +164,10 @@ export function live(el, ops, context, file, update, parts) {
   function check(fresh, node, get, set, line) {
     if (!fresh && node.checked !== node.defaultChecked) {
       again = true;
-      safely(line, () => set(node.checked));
+      safely(line, () => {
+        set(node.checked);
+        write();
+      });
     }
     node.addEventListener('change', () => run(line, () => set(node.checked)));
     let seen;
@@ -187,6 +243,8 @@ export function live(el, ops, context, file, update, parts) {
         fresh,
         data: { ...JSON.parse(node.getAttribute('data-props') ?? '{}'), ...structuredClone(changed) },
         emit: (name, value) => hears[name] && run(line, () => hears[name](value)),
+        store: context.store,
+        watch,
       });
     };
   }
@@ -246,6 +304,8 @@ export function live(el, ops, context, file, update, parts) {
     return () => [...writes, ...fields].forEach(([line, write]) => safely(line, write));
   }
 
+  // Before the page is read: what a visitor already typed is then written on top.
+  pull();
   refresh = attach(el, parts, context.fresh);
   safely(1, render);
   if (again) safely(1, render);

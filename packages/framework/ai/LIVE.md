@@ -41,6 +41,7 @@ A component whose screen follows its state. PHP renders the first view, so the c
 | `fromServer products: [{id: number, name: text}];` | A prop the browser may read. **Only the fields named here are sent**: leave out what visitors must not see |
 | `state search = '';` | A value that changes |
 | `state cart: [{id: number, qty: number}] = [];` | An empty list needs its shape |
+| `shared cart: [{id: number, qty: number}] = [];` | One value for every live component on the page (see below) |
 | `computed found = …;` | Calculated from the others, and kept up to date |
 | `action add(p) = cart = addItem(cart, p);` | One change, named |
 
@@ -212,6 +213,45 @@ A live component can use others, also in `{#each}` and `{#if}`. Values go down a
 - Inside `{#each}` and `{#if}` pass every `fromServer` name, and use a child with no state or functions in `<Server>`: new rows are made in the browser.
 - Each child keeps its own state, by the key of its row.
 
+## Shared values
+
+Components that are not inside one another, such as a buy button and a cart, share a value by declaring it the same way. Change it in events and actions as you change state.
+
+```mor components/BuyBread.mor
+<Live>
+  shared basket: [{id: number, name: text}] = [];
+  action add(name) = basket = addItem(basket, {id: length(basket) + 1, name: name});
+</Live>
+
+<div><button on:click={add('Rye')}>Buy rye</button></div>
+```
+
+```mor components/Basket.mor
+<Live>
+  shared basket: [{id: number, name: text}] = [];
+</Live>
+
+<div>
+  <p>{length(basket)} in the basket</p>
+  <ul>{#each basket as item (item.id)}<li>{item.name}</li>{/each}</ul>
+</div>
+```
+
+```mor pages/bakery.mor
+<Server>
+  function head(Head $head): void { $head->title('Bakery'); $head->description('Buy bread and see your basket.'); }
+</Server>
+
+<h1>Bakery</h1>
+<BuyBread client="load" />
+<Basket client="load" />
+```
+
+- The shape is required, the first value is fixed, and every file that declares a name says both the same.
+- It starts again on each page load; it is not kept between visits.
+- A `<Client>` island reads it with `store('basket', {value: []})`, and finds it under `value`.
+- PHP shows the first value: what search engines must see belongs in props.
+
 ## Testing
 
 Tests are in `tests/*.test`. `vendor/bin/mortise test` runs them without a browser; `--json` gives the report.
@@ -227,6 +267,16 @@ test "searching filters"
   render <ProductSearch products={[{id: 1, name: 'Pen', price: 2}]} />
   type "zzz" into "Search"
   expect text "0 found"
+```
+
+A second `render` in a test puts a component beside the first, sharing values as on a page:
+
+```
+test "buying fills the basket"
+  render <BuyBread />
+  render <Basket />
+  click "Buy rye"
+  expect text "1 in the basket"
 ```
 
 `click` takes the button, link or checkbox with that text, label or `aria-label`; `type` takes the field with that label, `aria-label` or placeholder. `expect disabled "Sign up"` and `expect enabled "Sign up"` look at a button or checkbox. Sending a form runs no `submit()`: try that with `vendor/bin/mortise render /signup --post email=x`.

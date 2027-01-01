@@ -79,6 +79,20 @@ components.Board = component(
     + '<ul>{#each rows as r (r.id)}<Row item={r} step={by} on:picked={last = event} />{/each}</ul>{#if two}<Badge label={last} on:hit={by += 10} />{/if}<i>{by}</i></div>',
 );
 
+const SHARED = 'shared cart: [{id: number, qty: number}] = [];';
+components.Buy = component(SHARED + "\naction add() = cart = addItem(cart, {id: length(cart) + 1, qty: 1});", '<div><button class="buy" on:click={add()}>Buy</button></div>');
+components.Basket = component(
+  SHARED + "\nshared gift: bool = false;\nshared who: {name: text} = {name: ''};\ncomputed total = sum(cart, r => r.qty);",
+  '<div><p>{total}</p><ul>{#each cart as r (r.id)}<li><button on:click={r.qty += 1}>+</button> <b>{r.qty}</b></li>{/each}</ul>'
+    + '<input type="checkbox" bind:checked={gift}><input aria-label="Name" bind:value={who.name}><i>{who.name}</i><s>{gift ? \'gift\' : \'own\'}</s></div>',
+);
+components.Qty = component(
+  SHARED + "\nshared chosen: {name: text} = {name: 'none'};",
+  '<div><ul>{#each cart as r (r.id)}<li><input type="number" aria-label="Qty" bind:value={r.qty}></li>{/each}</ul>'
+    + '<button on:click={chosen = {name: \'Ana\'}}>pick</button><button on:click={chosen = null}>drop</button><p>{chosen.name ?? \'nobody\'}</p></div>',
+);
+components.Shop = component('state open = false;', '<div><button class="open" on:click={open = !open}>o</button><Buy />{#if open}<Basket />{/if}</div>');
+
 const dir = mkdtempSync(join(tmpdir(), 'mortise-live-'));
 writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
 const pages = JSON.parse(execFileSync(
@@ -255,7 +269,7 @@ test('the runtime and the operators are small', () => {
   const size = ['ops.js', 'runtime.js']
     .map((file) => gzipSync(readFileSync(new URL(`../../resources/live/${file}`, import.meta.url))).length)
     .reduce((a, b) => a + b);
-  assert.ok(size < 7 * 1024, `${size} bytes`);
+  assert.ok(size < 8 * 1024, `${size} bytes`);
 });
 
 const row = (page, name) => page.all('li').find((li) => li.querySelector('span').textContent === name);
@@ -311,4 +325,72 @@ test('a child in {#if}, its event, and a copy of what it was given', async () =>
 test('what was typed into a child before it started is kept', async () => {
   const page = await mount('Board', { before: (el) => { el.querySelector('li input').value = 'early'; } });
   assert.equal(page.text('li u'), 'early');
+});
+
+// Several islands on one page, started by the real runtime, which is where store() lives.
+async function page(names, saved) {
+  const { run } = await import('../../resources/runtime.js');
+  const html = names.map((name) => pages[name].html.replace(/data-island="[^"]*"/, 'data-island="/_mortise/' + pages[name].module + '" data-n="' + name + '"')).join('');
+  const { window } = new JSDOM(html.replace(/data-when="[^"]*"/g, 'data-when="load"'), { url: 'https://site.test/' });
+  const errors = [];
+  window.console = { error: (...args) => errors.push(args.join(' ')) };
+  if (saved) window.localStorage.setItem('mortise:cart', saved);
+  run(window, (url) => import(pathToFileURL(join(dir, url.split('/').pop()))), '/_mortise/');
+  await new Promise((done) => setTimeout(done, 100));
+  const of = (name) => window.document.querySelector('[data-n="' + name + '"]');
+  return { window, errors, of };
+}
+
+test('islands on one page see one shared value', async () => {
+  const { of, errors } = await page(['Buy', 'Basket']);
+  of('Buy').querySelector('button').click();
+  of('Buy').querySelector('button').click();
+  assert.equal(of('Basket').querySelector('p').textContent, '2');
+  of('Basket').querySelectorAll('li button')[1].click();
+  of('Basket').querySelectorAll('li button')[1].click();
+  assert.equal(of('Basket').querySelector('p').textContent, '4');
+  of('Buy').querySelector('button').click();
+  assert.deepEqual([...of('Basket').querySelectorAll('li b')].map((b) => b.textContent), ['1', '3', '1']);
+  assert.deepEqual(errors, []);
+});
+
+test('shared fields of a record and a single value are kept', async () => {
+  const { window, of, errors } = await page(['Basket', 'Shop']);
+  const basket = of('Basket');
+  const field = basket.querySelector('[aria-label=Name]');
+  field.value = 'Ana';
+  field.dispatchEvent(new window.Event('input'));
+  basket.querySelector('[type=checkbox]').click();
+  of('Shop').querySelector('.open').click();
+  const inner = of('Shop').querySelector('[data-live] ~ [data-live]');
+  assert.equal(inner.querySelector('i').textContent, 'Ana');
+  assert.equal(inner.querySelector('s').textContent, 'gift');
+  of('Shop').querySelector('.buy').click();
+  assert.equal(inner.querySelector('p').textContent, '1');
+  assert.equal(basket.querySelector('p').textContent, '1');
+  assert.deepEqual(errors, []);
+});
+
+test('an emptied number or record does not throw the shared value away', async () => {
+  const { window, of, errors } = await page(['Buy', 'Qty']);
+  of('Buy').querySelector('button').click();
+  of('Buy').querySelector('button').click();
+  const field = of('Qty').querySelector('input');
+  field.value = '';
+  field.dispatchEvent(new window.Event('input'));
+  assert.equal(of('Qty').querySelectorAll('li').length, 2);
+  of('Buy').querySelector('button').click();
+  assert.equal(of('Qty').querySelectorAll('li').length, 3);
+  const [pick, drop] = of('Qty').querySelectorAll('button');
+  pick.click();
+  assert.equal(of('Qty').querySelector('p').textContent, 'Ana');
+  drop.click();
+  assert.equal(of('Qty').querySelector('p').textContent, 'nobody');
+  assert.deepEqual(errors, []);
+});
+
+test('a saved value of another shape is not used', async () => {
+  const { of, errors } = await page(['Basket'], JSON.stringify({ value: 'nonsense' }));
+  assert.equal(of('Basket').querySelector('p').textContent, '0');
+  assert.deepEqual(errors, []);
 });

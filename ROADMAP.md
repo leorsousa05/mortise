@@ -6,7 +6,7 @@ Done: the compiler and runtime, the SEO layer, islands with shared files, a webs
 
 - **Starter templates**: more than the one starter site.
 - **SEO, accessibility and design checks**, with their own design.
-- **Live components together**, what is left after nesting and `emit`: `shared` values, plain components and `<Client>` islands inside ([plan](docs/live-components-plan.md)).
+- **Live components together**, what is left after nesting, `emit` and `shared`: plain components and `<Client>` islands inside ([plan](docs/live-components-plan.md)).
 - **Live data**: `fetch` with loading, error and retry.
 - **Server-run live components**: state and actions in PHP. Needs its own design.
 

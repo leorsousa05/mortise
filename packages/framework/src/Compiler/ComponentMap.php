@@ -12,6 +12,8 @@ final class ComponentMap
 
     /** @var array<string, array|true> what each live file compiles to; true while it is being compiled */
     public array $live = [];
+    /** @var array<string, array{string, string}> each shared value as first declared, and where */
+    public array $shared = [];
 
     public function __construct(private readonly string $prefix = 'Mortise_') {}
 

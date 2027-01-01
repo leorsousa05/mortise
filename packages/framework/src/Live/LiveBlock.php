@@ -6,6 +6,8 @@ final class LiveBlock
 {
     /** @var array<string, Shape> */
     public array $fromServer = [];
+    /** @var array<string, array{Node, Shape}> one value for the page: its first value and its shape */
+    public array $shared = [];
     /** @var array<string, array{Node, ?Shape}> first value and declared shape */
     public array $state = [];
     /** @var array<string, Node> */

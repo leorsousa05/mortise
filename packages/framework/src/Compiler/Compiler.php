@@ -3,6 +3,7 @@ namespace Mortise\Compiler;
 
 use Mortise\Live\Emitter as LiveEmitter;
 use Mortise\Live\Parser as LiveParser;
+use Mortise\Live\ToJs;
 use Mortise\Runtime\Islands;
 use Mortise\Code;
 use Mortise\CompileError;
@@ -104,8 +105,16 @@ final class Compiler
 
             return $blocks?->live === null ? null : $child + self::live($blocks, $child['file'], $language, $map);
         };
+        $block = LiveParser::block($blocks->live, $file, $blocks->liveLine);
+        foreach ($block->shared as $name => [$value, $shape]) {
+            $written = "$shape = " . ToJs::expression($value, $language);
+            [$first, $where] = $map->shared[$name] ??= [$written, $file];
+            if ($first !== $written) {
+                throw CompileError::at(Code::LiveType, $file, $blocks->liveLine, "shared $name is $first in $where and $written here: make them the same");
+            }
+        }
         $compiled = LiveEmitter::compile(
-            LiveParser::block($blocks->live, $file, $blocks->liveLine),
+            $block,
             $blocks->liveLine,
             [$root],
             $root,

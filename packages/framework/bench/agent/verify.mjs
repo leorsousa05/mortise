@@ -120,6 +120,20 @@ const tests = {
     click('Add Nuts');
     ok(text().includes('Total: 10 euros'), 'two Chips and one Nuts do not give Total: 10 euros');
   },
+  async 'live-cart'() {
+    const { window, html } = await browser('/bakery');
+    const text = () => window.document.body.textContent.replace(/\s+/g, ' ');
+    ok(html.replace(/<!--.*?-->/g, '').includes('0 in the basket'), 'no "0 in the basket" before JavaScript');
+    const click = (words) => {
+      const button = [...window.document.querySelectorAll('button')].find((b) => b.textContent.replace(/\s+/g, ' ').trim().startsWith(words));
+      ok(button, `no button "${words}"`);
+      button.click();
+    };
+    click('Buy rye');
+    click('Buy focaccia');
+    ok(text().includes('2 in the basket'), 'two purchases do not give "2 in the basket"');
+    ok(text().includes('Total: 7 euros'), 'rye and focaccia do not give "Total: 7 euros"');
+  },
   async 'bug-menu'() {
     const menu = await get('/menu');
     ok(menu.status === 200, `/menu is ${menu.status}`);

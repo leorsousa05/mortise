@@ -62,6 +62,17 @@ abstract class Component
         return $this->__renderer->live($child, $new);
     }
 
+    /** The page's value of a shared name, which this one starts when nothing did. */
+    protected function __shared(string $name, mixed $first): mixed
+    {
+        return $this->__renderer->shared($name, $first);
+    }
+
+    protected function __share(string $name, mixed $value): void
+    {
+        $this->__renderer->share($name, $value);
+    }
+
     protected function __emit(string $name, mixed $value = null): void
     {
         $this->__told[] = [$name, Render::copy($value)];
