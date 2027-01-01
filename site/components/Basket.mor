@@ -3,7 +3,7 @@
   <p>Nothing in the basket yet.</p>
 </div>
 
-<client>
+<Client>
 export function mount(el, { store }) {
   store('basket', {}, (basket) => {
     const loaves = Object.entries(basket);
@@ -11,4 +11,4 @@ export function mount(el, { store }) {
     if (loaves.length) el.querySelector('p').textContent = loaves.map(([name, n]) => `${n} ${name}`).join(', ');
   });
 }
-</client>
+</Client>

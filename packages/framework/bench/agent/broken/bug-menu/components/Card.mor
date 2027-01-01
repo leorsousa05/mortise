@@ -1,5 +1,5 @@
-<server>
+<Server>
   prop string $name;
   prop int $price;
-</server>
+</Server>
 <article><h2>{$name}</h2><p>{$price} EUR</p></article>

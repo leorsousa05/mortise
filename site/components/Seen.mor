@@ -3,7 +3,7 @@
   <dl class="seen" hidden></dl>
 </div>
 
-<client>
+<Client>
 export function mount(el) {
   const list = el.querySelector('dl');
   const read = (selector, attribute) => document.querySelector(selector)?.getAttribute(attribute);
@@ -26,4 +26,4 @@ export function mount(el) {
   list.hidden = false;
   el.querySelector('.fallback').hidden = true;
 }
-</client>
+</Client>

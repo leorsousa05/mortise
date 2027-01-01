@@ -76,7 +76,7 @@ final class DevServerTest extends SiteTestCase
 
     public function testDynamicPagesAndFormPosts(): void
     {
-        $this->write(['pages/s.mor' => "<server>dynamic; function submit() { redirect('/'); }</server>\n<p>{request()->param('q')}</p>"]);
+        $this->write(['pages/s.mor' => "<Server>dynamic; function submit() { redirect('/'); }</Server>\n<p>{request()->param('q')}</p>"]);
         $this->assertStringContainsString('<p>x</p>', $this->get('/s', ['q' => 'x'])->body);
         $post = new Request('POST', '/s', headers: ['host' => 'localhost:8000', 'origin' => 'http://localhost:8000']);
         $this->assertSame(303, (new DevServer($this->root, 'http://127.0.0.1:8000'))->handle($post)->status);
@@ -86,7 +86,7 @@ final class DevServerTest extends SiteTestCase
     {
         $this->write([
             'app/Posts.php' => '<?php final class DevPosts {}',
-            'pages/blog/[slug].mor' => "<server>\nprop string \$slug;\nstatic function paths(): array { return [['slug' => 'a']]; }\nfunction head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n</server>\n<p>{\$slug}</p>",
+            'pages/blog/[slug].mor' => "<Server>\nprop string \$slug;\nstatic function paths(): array { return [['slug' => 'a']]; }\nfunction head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n</Server>\n<p>{\$slug}</p>",
         ]);
         $this->assertSame(200, $this->get('/blog/a')->status);
         $this->assertSame(404, $this->get('/blog/nope')->status);
@@ -107,7 +107,7 @@ final class DevServerTest extends SiteTestCase
     {
         $this->write([
             'public/app.css' => 'body{}', 'public/.env' => 'SECRET', 'public/docs/index.html' => 'manual', 'secret.txt' => 'SECRET',
-            'components/I.mor' => "<i></i>\n<client>\nexport function mount() {}\n</client>\n",
+            'components/I.mor' => "<i></i>\n<Client>\nexport function mount() {}\n</Client>\n",
             'pages/index.mor' => self::HEAD . '<I client="load" />',
         ]);
         symlink("{$this->root}/secret.txt", "{$this->root}/public/link.txt");

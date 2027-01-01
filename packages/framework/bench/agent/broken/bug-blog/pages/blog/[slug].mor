@@ -1,4 +1,4 @@
-<server>
+<Server>
   dynamic;
   prop string $slug;
   state array $post = [];
@@ -13,5 +13,5 @@
       $head->description("{$this->post['title']}, a post by {$this->post['author']}.");
       $head->article(author: $this->post['author'], published: $this->post['date']);
   }
-</server>
+</Server>
 <h1>{$post['title']}</h1>

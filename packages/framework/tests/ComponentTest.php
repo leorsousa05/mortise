@@ -11,10 +11,10 @@ use PHPUnit\Framework\TestCase;
 final class ComponentTest extends TestCase
 {
     private const LAYOUT = <<<'M'
-    <server>
+    <Server>
       prop string $nav = 'light';
       function head(Head $head) { $head->title('Layout'); $head->description('From layout'); }
-    </server>
+    </Server>
     <html><head><meta charset="utf-8"></head><body class={$nav}><slot /></body></html>
     M;
 
@@ -53,7 +53,7 @@ final class ComponentTest extends TestCase
     }
 
     private const CARD = <<<'M'
-    <server>
+    <Server>
       prop string $title;
       prop int $count = 1 + 1;
       prop bool $wide = false;
@@ -63,7 +63,7 @@ final class ComponentTest extends TestCase
           $head->title('Card');
           $head->jsonLd(['name' => $this->title]);
       }
-    </server>
+    </Server>
     <div class={$wide}><h2>{$upper} {$count}</h2><slot>empty</slot><footer><slot name="footer" /></footer></div>
     M;
 
@@ -71,10 +71,10 @@ final class ComponentTest extends TestCase
     {
         $out = self::render(
             <<<'M'
-            <server>
+            <Server>
               prop array $items;
               state string $who = 'ann';
-            </server>
+            </Server>
             {#each $items as $item}<Card title="a &amp; {$item}" count={3}><b>{$who}:{$item}</b><template slot="footer">{$item}!</template></Card>{/each}
             <Card title="x" wide />
             M,
@@ -90,14 +90,14 @@ final class ComponentTest extends TestCase
     {
         $out = self::render(
             <<<'M'
-            <server>
+            <Server>
               function head(Head $head) {
                   $head->title('Page <1>');
                   $head->canonical('javascript:alert(1)');
                   $head->meta('og:type', 'website');
               }
               function layoutProps(): array { return ['nav' => 'dark']; }
-            </server>
+            </Server>
             <Card title="</script><script>" />
             M,
             ['Card' => self::CARD]
@@ -116,8 +116,8 @@ final class ComponentTest extends TestCase
 
     public function testLoadRunsBeforeHeadAndParentBeforeChild(): void
     {
-        $trace = fn (string $name) => "<server>\n function load() { \\" . self::class . "::\$trace .= '$name.load '; }\n"
-            . " function head(Head \$head) { \\" . self::class . "::\$trace .= '$name.head '; }\n</server>\n";
+        $trace = fn (string $name) => "<Server>\n function load() { \\" . self::class . "::\$trace .= '$name.load '; }\n"
+            . " function head(Head \$head) { \\" . self::class . "::\$trace .= '$name.head '; }\n</Server>\n";
         self::$trace = '';
         self::render($trace('page') . '<Child />', ['Child' => $trace('child') . 'c']);
         $this->assertSame('page.load page.head child.load child.head ', self::$trace);
@@ -131,12 +131,12 @@ final class ComponentTest extends TestCase
             'content with no slot for it' => ['<Bare>lost</Bare>', 'E012'],
             'own name used outside its closure' => ['{implode(array_map(fn ($zz) => $zz, [1])) . $zz}', 'E013'],
             'read before assignment' => ['{$zz . ($zz = 1)}', 'E013'],
-            'closure cannot see outer scope' => ['<server>state int $n = 1;</server>{(function () { return $n; })()}', 'E013'],
-            'unusable type' => ['<server>prop callable $f;</server>', 'E003'],
-            'void type' => ['<server>state void $f;</server>', 'E003'],
-            'nullable union' => ['<server>state ?string|int $f;</server>', 'E003'],
-            'nullable mixed' => ['<server>state ?mixed $f;</server>', 'E003'],
-            'repeated type' => ['<server>state int|INT $f;</server>', 'E003'],
+            'closure cannot see outer scope' => ['<Server>state int $n = 1;</Server>{(function () { return $n; })()}', 'E013'],
+            'unusable type' => ['<Server>prop callable $f;</Server>', 'E003'],
+            'void type' => ['<Server>state void $f;</Server>', 'E003'],
+            'nullable union' => ['<Server>state ?string|int $f;</Server>', 'E003'],
+            'nullable mixed' => ['<Server>state ?mixed $f;</Server>', 'E003'],
+            'repeated type' => ['<Server>state int|INT $f;</Server>', 'E003'],
             'unknown component' => ['<Nope />', 'E011'],
             'unknown prop' => ['<Card title="a" colour="red" />', 'E012'],
             'missing prop' => ['<Card />', 'E012'],
@@ -169,7 +169,7 @@ final class ComponentTest extends TestCase
     public function testVariablesOwnedByAnExpressionAreNotUnknown(): void
     {
         $out = self::render(<<<'M'
-        <server>state array $pairs = [[1, 2]]; prop String $s = 'a'; static function x() {}</server>
+        <Server>state array $pairs = [[1, 2]]; prop String $s = 'a'; static function x() {}</Server>
         {(function ($p) { [$a, $b] = $p[0]; foreach ($p as $k => $v) { $a += $k; } return $a . $b; })($pairs)}
         {(function () use ($pairs) { return count($pairs); })()}
         {implode(array_map(fn ($n) => $n . $s, [7]))}
@@ -183,11 +183,11 @@ final class ComponentTest extends TestCase
     public function testLaterHeadCallWinsAndCanonicalIsSingle(): void
     {
         $out = self::render(<<<'M'
-        <server>function head(Head $head) {
+        <Server>function head(Head $head) {
             $head->title('generic'); $head->title('specific');
             $head->canonical('/a'); $head->link('Canonical', '/b');
             $head->meta('article:author', 'x');
-        }</server>
+        }</Server>
         M);
         $this->assertStringContainsString('<title>specific</title>', $out);
         $this->assertSame(1, substr_count(strtolower($out), 'canonical'));
@@ -199,14 +199,14 @@ final class ComponentTest extends TestCase
     {
         foreach (['https://e.com/a.css', '//e.com/a.css', '/\\e.com/a.css'] as $url) {
             try {
-                self::render('<server>prop string $u; function head(Head $head) { $head->link("Stylesheet", $this->u); }</server>', [], ['u' => $url]);
+                self::render('<Server>prop string $u; function head(Head $head) { $head->link("Stylesheet", $this->u); }</Server>', [], ['u' => $url]);
                 $this->fail($url);
             } catch (\InvalidArgumentException) {
                 $this->addToAssertionCount(1);
             }
         }
         $out = self::render(<<<'M'
-        <server>function head(Head $head) { $head->link('preload', '/a.css'); $head->jsonLd(['a' => "\xff"]); }</server>
+        <Server>function head(Head $head) { $head->link('preload', '/a.css'); $head->jsonLd(['a' => "\xff"]); }</Server>
         M);
         $this->assertStringContainsString('<link rel="preload" href="/a.css">', $out);
         $this->assertStringContainsString('ld+json', $out);
@@ -232,7 +232,7 @@ final class ComponentTest extends TestCase
     public function testRuntimeErrorsPointAtTheSourceLine(): void
     {
         try {
-            self::render("<server>\n  function load() {}\n</server>\n<p>\n{intdiv(1, 0)}</p>");
+            self::render("<Server>\n  function load() {}\n</Server>\n<p>\n{intdiv(1, 0)}</p>");
             $this->fail('rendered');
         } catch (\DivisionByZeroError $e) {
             $this->assertSame(5, $e->getLine());

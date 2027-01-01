@@ -1,6 +1,6 @@
-<server>
+<Server>
   prop string $section = 'Shop';
-</server>
+</Server>
 <!doctype html>
 <html lang="en">
 <head>

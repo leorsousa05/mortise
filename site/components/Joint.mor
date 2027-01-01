@@ -14,7 +14,7 @@
   </div>
 </div>
 
-<client>
+<Client>
 export function mount(el) {
   // Without this class the joint stands still, which is what reduced motion and no JavaScript get.
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -24,4 +24,4 @@ export function mount(el) {
     el.style.setProperty('--ty', `${(0.5 - event.clientY / innerHeight) * 25}deg`);
   }, { passive: true });
 }
-</client>
+</Client>

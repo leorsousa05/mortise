@@ -33,17 +33,17 @@ vendor/bin/mortise sync                    # updates this file and the skills
 
 A report is `{"code","file","line","message","fix"}`. Codes starting with `W` are warnings.
 
-`check` renders every page and also reads what did not run (`submit()`, untaken branches) for names that do not exist: variables without `$`, `$this->` members, classes, `Class::method()`, `$request->` and `$head->` methods. A function that nothing calls and is not a hook is an error. It parses `<client>` and `client/` when Node is installed. It does not run that code: a wrong argument or a wrong method on your own object shows only when run, so try pages and forms with `render`.
+`check` renders every page and also reads what did not run (`submit()`, untaken branches) for names that do not exist: variables without `$`, `$this->` members, classes, `Class::method()`, `$request->` and `$head->` methods. A function that nothing calls and is not a hook is an error. It parses `<Client>` and `client/` when Node is installed. It does not run that code: a wrong argument or a wrong method on your own object shows only when run, so try pages and forms with `render`.
 
 ## A file
 
-Up to four parts. `<server>`, `<style>` and `<client>` must start at the beginning of a line. Put `<server>` first. The rest is markup.
+Up to four parts. `<Server>`, `<style>` and `<Client>` must start at the beginning of a line. Put `<Server>` first. The rest is markup. A component cannot be named `Server`, `Live` or `Client`.
 
 ```mor components/Card.mor
-<server>
+<Server>
   prop string $title;
   prop ?string $note = null;
-</server>
+</Server>
 
 <article class="card">
   <h2>{$title}</h2>
@@ -58,7 +58,7 @@ h2 { margin-top: 0; }
 </style>
 ```
 
-## `<server>`
+## `<Server>`
 
 Only these are allowed:
 
@@ -93,14 +93,14 @@ Markup may use props, state, loop variables and `$this`. Pages also have `$error
 - `true` prints the bare name; `false` and `null` remove the attribute. `aria-*` print `"true"` or `"false"`.
 - URLs may be relative, `http`, `https`, `mailto` or `tel`. Another scheme (`javascript:`, `data:`, `sms:`) is an error when written out, and becomes `#` when it comes from `{}`.
 - `{}` is refused in `style`, `srcset`, `srcdoc`, `on…` handlers, `<script src>` and stylesheet or preload `href`.
-- Inline `<script>` is refused. Use `<client>`, or a file in `public/`.
+- Inline `<script>` is refused. Use `<Client>`, or a file in `public/`.
 
 ### Passing props
 
 Quoted text is for `string` props. Anything else needs `{}`: `count={3}`, `items={$list}`. A bare attribute passes `true` to a `bool` prop. A component takes only its declared props (plus `client` on islands); it does not pass `class` through.
 
 ```mor pages/services.mor
-<server>
+<Server>
   state array $services;
 
   function load(): void
@@ -113,7 +113,7 @@ Quoted text is for `string` props. Anything else needs `{}`: `count={3}`, `items
       $head->title('Services and prices');
       $head->description('What we do and what it costs.');
   }
-</server>
+</Server>
 
 <h1>Services</h1>
 {#each $services as $service}
@@ -150,7 +150,7 @@ These are habits from other template languages; all are errors.
 A static page with `[name]` must list its values in `paths()`:
 
 ```mor pages/blog/[slug].mor
-<server>
+<Server>
   prop string $slug;
   state string $heading;
 
@@ -169,7 +169,7 @@ A static page with `[name]` must list its values in `paths()`:
       $head->title($this->heading);
       $head->description("A post called {$this->slug}.");
   }
-</server>
+</Server>
 
 <h1>{$heading}</h1>
 ```
@@ -183,7 +183,7 @@ Static pages are rendered once, by `build`. They cannot call `request()`. Conten
 Add `dynamic;` for a page that depends on the request. A dynamic page with `[name]` also needs `static function sample(): array`, one example set of values, so `check` can render it.
 
 ```mor pages/search.mor
-<server>
+<Server>
   dynamic;
 
   function head(Head $head): void
@@ -191,7 +191,7 @@ Add `dynamic;` for a page that depends on the request. A dynamic page with `[nam
       $head->title('Search');
       $head->meta('robots', 'noindex');
   }
-</server>
+</Server>
 
 <form action="/search"><input name="q" value={request()->param('q')} aria-label="Search"><button>Search</button></form>
 ```
@@ -229,7 +229,7 @@ Structured data has helpers. A wrong value is reported (E024); on a live page it
 Arguments after the semicolon are optional. Dates are `'2026-03-01'` or `'2026-03-01T09:30+00:00'` (not a database's `'2026-03-01 09:30:00'`). `price` is a number such as `4.5`; `currency` a code such as `'EUR'`; `availability` one of `InStock OutOfStock PreOrder BackOrder PreSale SoldOut Discontinued InStoreOnly OnlineOnly LimitedAvailability MadeToOrder Reserved`. `hours` is `'Mo-Fr 07:00-16:00'` or a list of those. `type` is a schema.org name such as `'Bakery'`. Text goes in quotes, `postalCode` too. `localBusiness` needs `name` in `config/site.php`.
 
 ```mor pages/rye-bread.mor
-<server>
+<Server>
   state array $questions;
 
   function load()
@@ -244,7 +244,7 @@ Arguments after the semicolon are optional. Dates are `'2026-03-01'` or `'2026-0
       $head->product(price: 4.5, currency: 'EUR', availability: 'InStock');
       $head->faq($this->questions);
   }
-</server>
+</Server>
 
 <h1>Rye bread</h1>
 {#each $this->questions as $question => $answer}
@@ -254,27 +254,27 @@ Arguments after the semicolon are optional. Dates are `'2026-03-01'` or `'2026-0
 ```
 
 ```mor pages/news.mor
-<server>
+<Server>
   function head(Head $head): void
   {
       $head->title('Our new oven');
       $head->description('What changes now that we have a second oven.');
       $head->article(author: 'Ana Silva', published: '2026-03-01');
   }
-</server>
+</Server>
 
 <h1>Our new oven</h1>
 ```
 
 ```mor pages/visit.mor
-<server>
+<Server>
   function head(Head $head): void
   {
       $head->title('Visit us');
       $head->description('Where the bakery is and when it is open.');
       $head->localBusiness(street: 'Example Street 1', city: 'Porto', postalCode: '4000-001', country: 'PT', hours: 'Mo-Sa 07:00-16:00', type: 'Bakery');
   }
-</server>
+</Server>
 
 <h1>Visit us</h1>
 ```
@@ -292,7 +292,7 @@ A layout is a file with `<slot />` where the page goes. A page hands it values w
 A page with `function submit(Request $request)` accepts a `method="post"` form. It works on static pages too. Cross-site posts are refused automatically; there is no token to add. `submit()` must end with `redirect()` or `invalid()`: do not give it a return type. Sending mail, saving data and spam protection are your code, in `app/`.
 
 ```mor pages/contact.mor
-<server>
+<Server>
   function submit(Request $request)
   {
       if (!filter_var($request->input('email'), FILTER_VALIDATE_EMAIL)) {
@@ -307,7 +307,7 @@ A page with `function submit(Request $request)` accepts a `method="post"` form. 
       $head->title('Contact us');
       $head->description('Send us a message.');
   }
-</server>
+</Server>
 
 <h1>Contact</h1>
 <form method="post">
@@ -318,13 +318,13 @@ A page with `function submit(Request $request)` accepts a `method="post"` form. 
 ```
 
 ```mor pages/thanks.mor
-<server>
+<Server>
   function head(Head $head): void
   {
       $head->title('Thank you');
       $head->meta('robots', 'noindex');
   }
-</server>
+</Server>
 
 <h1>Thank you</h1>
 ```
@@ -334,9 +334,9 @@ A page with `function submit(Request $request)` accepts a `method="post"` form. 
 ## Images
 
 ```mor components/Hero.mor
-<server>
+<Server>
   prop string $title;
-</server>
+</Server>
 
 <header>
   <Image src="/photo.svg" alt="The shop front" loading="eager" />
@@ -352,41 +352,41 @@ A page with `function submit(Request $request)` accepts a `method="post"` form. 
 
 ## Islands (JavaScript in the browser)
 
-A component with `<client>` is an island. Its markup needs exactly one HTML element around it. `<client>` is one plain ES module, served as written (no build step, no npm packages), and must export `mount`; it may export `destroy(el)`.
+A component with `<Client>` is an island. Its markup needs exactly one HTML element around it. `<Client>` is one plain ES module, served as written (no build step, no npm packages), and must export `mount`; it may export `destroy(el)`.
 
 ```mor components/Counter.mor
-<server>
+<Server>
   prop int $start = 0;
 
   function clientData(): array
   {
       return ['count' => $this->start];
   }
-</server>
+</Server>
 
 <div>
   <button type="button">Add one</button>
   <output>{$start}</output>
 </div>
 
-<client>
+<Client>
 export function mount(el, { data, state, on }) {
   const counter = state({ count: data.count }, (s) => {
     el.querySelector('output').textContent = s.count;
   });
   on('click', 'button', () => counter.count++);
 }
-</client>
+</Client>
 ```
 
 ```mor pages/counter.mor
-<server>
+<Server>
   function head(Head $head): void
   {
       $head->title('Counter');
       $head->description('A small island.');
   }
-</server>
+</Server>
 
 <Counter start={5} client="load" />
 ```

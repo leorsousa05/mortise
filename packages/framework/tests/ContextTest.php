@@ -14,10 +14,10 @@ final class ContextTest extends SiteTestCase
     public function testListsWhatAnAgentWouldOtherwiseOpenFilesFor(): void
     {
         $this->write([
-            'pages/blog/[slug].mor' => "<server>\nprop string \$slug;\ndynamic;\nfunction submit(Request \$request): void { redirect('/'); }\n</server>\n<p>{\$slug}</p>",
+            'pages/blog/[slug].mor' => "<Server>\nprop string \$slug;\ndynamic;\nfunction submit(Request \$request): void { redirect('/'); }\n</Server>\n<p>{\$slug}</p>",
             'pages/404.mor' => self::HEAD . '<p>no</p>',
-            'components/Card.mor' => "<server>\nprop string \$title;\nprop int \$n = 2;\n</server>\n<div><slot /><slot name=\"foot\" /></div>",
-            'layouts/main.mor' => "<server>\nprop string \$section = 'x';\n</server>\n<html><body><slot /></body></html>",
+            'components/Card.mor' => "<Server>\nprop string \$title;\nprop int \$n = 2;\n</Server>\n<div><slot /><slot name=\"foot\" /></div>",
+            'layouts/main.mor' => "<Server>\nprop string \$section = 'x';\n</Server>\n<html><body><slot /></body></html>",
             'app/Posts.php' => "<?php\nfinal class Posts\n{\n    public const N = 1;\n    public static function all(): array { return array_map(fn (\$a) => \$a, []); }\n    public function find(string \$slug, ?int \$n = null): ?array { return null; }\n    private static function secret(): void {}\n}\nfunction helper(): int { return 1; }\n",
             'client/money.js' => "export function money(n) {}\nexport const EUR = 'EUR';\nfunction hidden() {}\n",
             'public/site.css' => 'a{}',
@@ -41,7 +41,7 @@ final class ContextTest extends SiteTestCase
 
     public function testABrokenFileIsNamedAndTheRestIsStillListed(): void
     {
-        $this->write(['pages/bad.mor' => "<server>\nnope;\n</server>", 'components/Bad.mor' => "<server>\nnope;\n</server>", 'config/site.php' => '<?php return [']);
+        $this->write(['pages/bad.mor' => "<Server>\nnope;\n</Server>", 'components/Bad.mor' => "<Server>\nnope;\n</Server>", 'config/site.php' => '<?php return [']);
         $context = $this->context();
         $files = array_map(fn ($d) => $d->file, $context['problems']);
         sort($files);

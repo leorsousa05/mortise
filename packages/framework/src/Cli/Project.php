@@ -276,13 +276,13 @@ final class Project
         $address = Router::pattern("$name.mor");
 
         return $this->create("pages/$name.mor", <<<PAGE
-        <server>
+        <Server>
         $server  function head(Head \$head): void
           {
               \$head->title("$title$values");
               \$head->description("Say in one sentence what $address$values offers.");
           }
-        </server>
+        </Server>
 
         <h1>$title</h1>
 
@@ -304,9 +304,9 @@ final class Project
         }
 
         return $this->create("components/$name.mor", <<<'COMPONENT'
-        <server>
+        <Server>
           prop string $title;
-        </server>
+        </Server>
 
         <section>
           <h2>{$title}</h2>

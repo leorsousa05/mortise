@@ -9,7 +9,7 @@ final class BlockSplitterTest extends TestCase
 {
     public function testSplitsBlocksAndKeepsMarkupLineNumbers(): void
     {
-        $src = "<server>\nprop string \$a;\n</server>\n<h1>{\$a}</h1>\n<style> h1 { x: y } </style>\n<client>\nexport function mount() {}\n</client>\n";
+        $src = "<Server>\nprop string \$a;\n</Server>\n<h1>{\$a}</h1>\n<style> h1 { x: y } </style>\n<Client>\nexport function mount() {}\n</Client>\n";
         $blocks = BlockSplitter::split($src, 'a.mor');
 
         $this->assertSame("\nprop string \$a;\n", $blocks->server);
@@ -23,12 +23,12 @@ final class BlockSplitterTest extends TestCase
 
     public function testClosingTagInsideStringDoesNotEndTheBlock(): void
     {
-        $server = "\nfunction a() { return '</server>'; } // it's </server>\n";
-        $blocks = BlockSplitter::split("<server>$server</server>\n<p></p>", 'a.mor');
+        $server = "\nfunction a() { return '</Server>'; } // it's </Server>\n";
+        $blocks = BlockSplitter::split("<Server>$server</Server>\n<p></p>", 'a.mor');
         $this->assertSame($server, $blocks->server);
 
-        $js = "\nconst s = '</client>';\n";
-        $this->assertSame($js, BlockSplitter::split("<client>$js</client>", 'a.mor')->client);
+        $js = "\nconst s = '</Client>';\n";
+        $this->assertSame($js, BlockSplitter::split("<Client>$js</Client>", 'a.mor')->client);
     }
 
     public function testMarkupOnlyAndIndentedTagsStayMarkup(): void
@@ -41,12 +41,53 @@ final class BlockSplitterTest extends TestCase
 
     public function testUnclosedAndDuplicateBlocksReportTheirLine(): void
     {
-        foreach (["<p></p>\n<server>\n\$x = 'oops</server>" => 'E001', "<style>a</style>\n<style>b</style>" => 'E002'] as $src => $code) {
+        foreach (["<p></p>\n<Server>\n\$x = 'oops</Server>" => 'E001', "<style>a</style>\n<style>b</style>" => 'E002'] as $src => $code) {
             try {
                 BlockSplitter::split($src, 'a.mor');
                 $this->fail($src);
             } catch (CompileError $e) {
                 $this->assertSame([$code, 2], [$e->diagnostic->code, $e->diagnostic->line]);
+            }
+        }
+    }
+    public function testReadsTheCapitalizedBlocks(): void
+    {
+        $blocks = BlockSplitter::split("<Server>\nprop int \$a;\n</Server>\n<p></p>\n<Client>\nexport function mount() {}\n</Client>", 'components/A.mor');
+        $this->assertStringContainsString('prop int', $blocks->server);
+        $this->assertStringContainsString('mount', $blocks->client);
+    }
+
+    public function testTheOldSpellingNamesTheNewOne(): void
+    {
+        foreach (['server' => 'Server', 'client' => 'Client'] as $old => $new) {
+            try {
+                BlockSplitter::split("<$old>\n</$old>\n<p></p>", 'pages/a.mor');
+                $this->fail("<$old> was accepted");
+            } catch (CompileError $e) {
+                $this->assertStringContainsString("<$old> is now written <$new>", $e->getMessage());
+            }
+        }
+    }
+
+    public function testBlockNamesAreNotComponentNames(): void
+    {
+        foreach (['Server', 'Live', 'Client'] as $name) {
+            try {
+                (new \Mortise\Compiler\ComponentMap())->add($name, "components/$name.mor", '<p></p>');
+                $this->fail("$name was accepted");
+            } catch (CompileError $e) {
+                $this->assertStringContainsString('is a block name', $e->getMessage());
+            }
+        }
+    }
+    public function testAnIndentedBlockNamesTheRightSpelling(): void
+    {
+        foreach (['<Server>', '<server>', '<SERVER>'] as $tag) {
+            try {
+                \Mortise\Compiler\MarkupParser::parse("<div>\n  $tag</div>", 'pages/a.mor');
+                $this->fail("$tag was accepted");
+            } catch (CompileError $e) {
+                $this->assertStringContainsString('Write <Server> at the start of a line', $e->getMessage());
             }
         }
     }

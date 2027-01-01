@@ -11,9 +11,9 @@ use PHPUnit\Framework\TestCase;
 
 final class IslandTest extends TestCase
 {
-    private const JS = "<client>\nexport function mount(el, { data }) {}\n</client>\n";
-    private const MENU = "<server>\n  prop string \$label = 'menu';\n  state string \$secret = 'hidden';\n"
-        . "  function clientData(): array { return ['label' => \$this->label]; }\n</server>\n"
+    private const JS = "<Client>\nexport function mount(el, { data }) {}\n</Client>\n";
+    private const MENU = "<Server>\n  prop string \$label = 'menu';\n  state string \$secret = 'hidden';\n"
+        . "  function clientData(): array { return ['label' => \$this->label]; }\n</Server>\n"
         . "<nav><slot />{\$label}</nav>\n" . self::JS;
 
     private static int $run = 0;
@@ -76,7 +76,7 @@ final class IslandTest extends TestCase
             'text beside the root' => ['a<i></i>' . "\n" . self::JS, 'E015'],
             'block as root' => ['{#if true}<i></i>{/if}' . "\n" . self::JS, 'E015'],
             'no markup' => [self::JS, 'E015'],
-            'no mount' => ["<i></i>\n<client>\nfunction mount() {}\n</client>\n", 'E015'],
+            'no mount' => ["<i></i>\n<Client>\nfunction mount() {}\n</Client>\n", 'E015'],
         ];
     }
 
@@ -98,7 +98,7 @@ final class IslandTest extends TestCase
     #[DataProvider('mounts')]
     public function testAcceptsEveryWayToExportMount(string $js): void
     {
-        $this->assertNotNull(Compiler::island("<i></i>\n<client>\n$js\n</client>\n", 'a.mor'));
+        $this->assertNotNull(Compiler::island("<i></i>\n<Client>\n$js\n</Client>\n", 'a.mor'));
     }
 
     public static function noMount(): array
@@ -113,7 +113,7 @@ final class IslandTest extends TestCase
     #[DataProvider('noMount')]
     public function testRejectsAModuleWithoutAMountExport(string $js): void
     {
-        $this->assertFails(fn () => Compiler::island("<i></i>\n<client>\n$js\n</client>\n", 'a.mor'), 'E015');
+        $this->assertFails(fn () => Compiler::island("<i></i>\n<Client>\n$js\n</Client>\n", 'a.mor'), 'E015');
     }
 
     public function testRootCannotSetTheRuntimeAttributes(): void

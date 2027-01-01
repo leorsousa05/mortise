@@ -1,6 +1,6 @@
-<server>
+<Server>
   prop string $text;
-</server>
+</Server>
 
 <div class="command">
   <code>{$text}</code>
@@ -8,7 +8,7 @@
   <span role="status"></span>
 </div>
 
-<client>
+<Client>
 export function mount(el, { on }) {
   const status = el.querySelector('span');
   el.querySelector('button').hidden = !navigator.clipboard;
@@ -21,4 +21,4 @@ export function mount(el, { on }) {
     }
   });
 }
-</client>
+</Client>

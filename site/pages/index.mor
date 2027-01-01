@@ -1,10 +1,10 @@
-<server>
+<Server>
   function head(Head $head): void
   {
       $head->title('Mortise: fast PHP sites your coding agent can check');
       $head->description('A PHP frontend framework with static pages, no JavaScript until you ask, built-in SEO and errors a coding agent can fix.');
   }
-</server>
+</Server>
 
 <section class="hero amber" aria-labelledby="top">
   <div class="hero-top">

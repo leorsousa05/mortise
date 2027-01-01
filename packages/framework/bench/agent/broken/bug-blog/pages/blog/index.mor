@@ -1,8 +1,8 @@
-<server>
+<Server>
   state array $posts = [];
   function load(): void { $this->posts = \Posts::all(); }
   function head(Head $head): void { $head->title('Blog'); $head->description('News from the bakery.'); }
-</server>
+</Server>
 <ul>
 {#each $posts as $slug => $post}
   <li><a href={"/blog/$slug"}>{$post['titel']}</a></li>

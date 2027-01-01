@@ -12,11 +12,11 @@ final class BuilderTest extends TestCase
     private const SITE = [
         'config/site.php' => "<?php return ['url' => 'https://site.test'];",
         'layouts/main.mor' => '<html><head></head><body><slot /></body></html>',
-        'components/Hello.mor' => "<server>prop string \$to;</server>\n<b>{\$to}</b>\n<client>\nexport function mount() {}\n</client>\n",
+        'components/Hello.mor' => "<Server>prop string \$to;</Server>\n<b>{\$to}</b>\n<Client>\nexport function mount() {}\n</Client>\n",
         'pages/index.mor' => '<Hello to={Greeting::word()} />',
         'pages/blog/index.mor' => '<p>list</p>',
-        'pages/blog/[slug].mor' => "<server>prop string \$slug; static function paths(): array { return [['slug' => 'first'], ['slug' => 'café']]; }</server>\n<h1>{\$slug}</h1>",
-        'pages/search.mor' => "<server>dynamic;</server>\n<p>{request()->param('q')}</p>",
+        'pages/blog/[slug].mor' => "<Server>prop string \$slug; static function paths(): array { return [['slug' => 'first'], ['slug' => 'café']]; }</Server>\n<h1>{\$slug}</h1>",
+        'pages/search.mor' => "<Server>dynamic;</Server>\n<p>{request()->param('q')}</p>",
         'pages/404.mor' => '<h1>Lost</h1>',
         'app/Greeting.php' => "<?php final class Greeting { public static function word(): string { return 'hi'; } }",
         'public/app.css' => 'body{}',
@@ -85,7 +85,7 @@ final class BuilderTest extends TestCase
     {
         $this->write([
             'config/site.php' => "<?php return ['url' => 'https://site.test/'];",
-            'pages/hidden.mor' => "<server>function head(Head \$head): void { \$head->meta('robots', 'noindex, follow'); }</server>\n<p></p>",
+            'pages/hidden.mor' => "<Server>function head(Head \$head): void { \$head->meta('robots', 'noindex, follow'); }</Server>\n<p></p>",
         ]);
         $this->assertSame([], $this->build());
 
@@ -163,10 +163,10 @@ final class BuilderTest extends TestCase
             'language with an underscore' => [$config("'language' => 'pt_BR'"), 'config/site.php', 1],
             'name that is not text' => [$config("'name' => ['x']"), 'config/site.php', 1],
             'page name with a dot' => [['pages/my.page.mor' => 'x'], 'pages/my.page.mor', 1],
-            'page name with a space' => [['pages/my page.mor' => '<server>dynamic;</server>x'], 'pages/my page.mor', 1],
+            'page name with a space' => [['pages/my page.mor' => '<Server>dynamic;</Server>x'], 'pages/my page.mor', 1],
             'config does not parse' => [['config/site.php' => '<?php return ['], 'config/site.php', 1],
-            'paths() throws' => [['pages/blog/[slug].mor' => "<server>\nprop string \$slug;\nstatic function paths(): array {\nthrow new \\Exception('no');\n}</server>"], 'pages/blog/[slug].mor', 4],
-            'paths() warns' => [['pages/blog/[slug].mor' => "<server>\nprop string \$slug;\nstatic function paths(): array {\nreturn [['slug' => []['x'] ?? 'a'], ['slug' => [][0]]];\n}</server>"], 'pages/blog/[slug].mor', 4],
+            'paths() throws' => [['pages/blog/[slug].mor' => "<Server>\nprop string \$slug;\nstatic function paths(): array {\nthrow new \\Exception('no');\n}</Server>"], 'pages/blog/[slug].mor', 4],
+            'paths() warns' => [['pages/blog/[slug].mor' => "<Server>\nprop string \$slug;\nstatic function paths(): array {\nreturn [['slug' => []['x'] ?? 'a'], ['slug' => [][0]]];\n}</Server>"], 'pages/blog/[slug].mor', 4],
             'a file where a page is' => [['pages/about.mor' => 'x', 'public/about' => 'y'], 'public/about', 1],
         ];
     }
@@ -223,7 +223,7 @@ final class BuilderTest extends TestCase
     public static function stoppers(): array
     {
         return [
-            'exit in load()' => [['pages/index.mor' => '<server>function load() { exit; }</server>']],
+            'exit in load()' => [['pages/index.mor' => '<Server>function load() { exit; }</Server>']],
             'fatal error' => [['app/Greeting.php' => '<?php interface I { function a(); } final class Greeting implements I { public static function word(): string { return "x"; } }']],
         ];
     }
@@ -240,7 +240,7 @@ final class BuilderTest extends TestCase
 
     public function testJsonStaysJsonWhenTheSiteEchoes(): void
     {
-        $this->write(['pages/blog/[slug].mor' => "<server>prop string \$slug; static function paths(): array { echo 'dbg'; return []; }</server>x"]);
+        $this->write(['pages/blog/[slug].mor' => "<Server>prop string \$slug; static function paths(): array { echo 'dbg'; return []; }</Server>x"]);
         $this->assertSame([0, "[]\n"], $this->command());
     }
 
@@ -261,16 +261,16 @@ final class BuilderTest extends TestCase
         return [
             'syntax' => [['pages/index.mor' => "\n{\$a"], 'pages/index.mor', 2],
             'does not compile' => [['pages/index.mor' => "<p></p>\n{\$this = 1}"], 'pages/index.mor', 2],
-            'void submit returns' => [['pages/index.mor' => "<server>\nfunction submit(): void { return 1; }\n</server>"], 'pages/index.mor', 2],
+            'void submit returns' => [['pages/index.mor' => "<Server>\nfunction submit(): void { return 1; }\n</Server>"], 'pages/index.mor', 2],
             'fails while rendering' => [['pages/index.mor' => "<p>\n{intdiv(1, 0)}</p>"], 'pages/index.mor', 2],
             'warning while rendering' => [['pages/index.mor' => "<p>\n{[]['x']}</p>"], 'pages/index.mor', 2],
             'request on a static page' => [['pages/index.mor' => '{request()->path}'], 'pages/index.mor', 1],
-            'redirect on a static page' => [['pages/index.mor' => "<server>function load() { redirect('/x'); }</server>"], 'pages/index.mor', 1],
-            'no paths()' => [['pages/blog/[slug].mor' => '<server>prop string $slug;</server>{$slug}'], 'pages/blog/[slug].mor', 1],
-            'bad path value' => [['pages/blog/[slug].mor' => "<server>prop string \$slug; static function paths(): array { return [['slug' => '../x']]; }</server>"], 'pages/blog/[slug].mor', 1],
-            'parameter without prop' => [['pages/u/[id].mor' => '<server>dynamic;</server>x'], 'pages/u/[id].mor', 1],
-            'prop without parameter' => [['pages/index.mor' => '<server>prop string $a;</server>{$a}'], 'pages/index.mor', 1],
-            'unknown layout' => [['pages/index.mor' => '<server>layout other;</server>x'], 'pages/index.mor', 1],
+            'redirect on a static page' => [['pages/index.mor' => "<Server>function load() { redirect('/x'); }</Server>"], 'pages/index.mor', 1],
+            'no paths()' => [['pages/blog/[slug].mor' => '<Server>prop string $slug;</Server>{$slug}'], 'pages/blog/[slug].mor', 1],
+            'bad path value' => [['pages/blog/[slug].mor' => "<Server>prop string \$slug; static function paths(): array { return [['slug' => '../x']]; }</Server>"], 'pages/blog/[slug].mor', 1],
+            'parameter without prop' => [['pages/u/[id].mor' => '<Server>dynamic;</Server>x'], 'pages/u/[id].mor', 1],
+            'prop without parameter' => [['pages/index.mor' => '<Server>prop string $a;</Server>{$a}'], 'pages/index.mor', 1],
+            'unknown layout' => [['pages/index.mor' => '<Server>layout other;</Server>x'], 'pages/index.mor', 1],
             'no site url' => [['config/site.php' => '<?php return [];'], 'config/site.php', 1],
             'own index.php' => [['public/index.php' => ''], 'public/index.php', 1],
         ];

@@ -10,13 +10,13 @@ use Mortise\Runtime\Head;
 
 /**
  * One .mor file becomes one PHP class. Methods and markup keep their source line numbers,
- * as long as <server> sits above the markup.
+ * as long as <Server> sits above the markup.
  */
 final class Compiler
 {
     public function __construct(private readonly ComponentMap $map) {}
 
-    /** @return ?array{url: string, code: string} the module the build writes for a file with <client> */
+    /** @return ?array{url: string, code: string} the module the build writes for a file with <Client> */
     public static function island(string $source, string $file): ?array
     {
         $blocks = BlockSplitter::split($source, $file);
@@ -24,7 +24,7 @@ final class Compiler
             return null;
         }
         if (!self::exportsMount($blocks->client)) {
-            throw CompileError::at(Code::BadClient, $file, $blocks->clientLine, '<client> must export mount()');
+            throw CompileError::at(Code::BadClient, $file, $blocks->clientLine, '<Client> must export mount()');
         }
         $code = trim($blocks->client) . "\n";
 
@@ -61,7 +61,7 @@ final class Compiler
         $content = array_values(array_filter($nodes, fn ($node) => !$node instanceof Node\Text || trim($node->text) !== ''));
         $root = $content[0] ?? null;
         if (count($content) !== 1 || !$root instanceof Node\Element || $root->tag === 'slot' || ctype_upper($root->tag[0])) {
-            throw CompileError::at(Code::BadClient, $file, $line, 'A file with <client> needs exactly one HTML element around its markup');
+            throw CompileError::at(Code::BadClient, $file, $line, 'A file with <Client> needs exactly one HTML element around its markup');
         }
 
         return $root;

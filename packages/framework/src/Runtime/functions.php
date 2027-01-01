@@ -6,7 +6,7 @@ use Mortise\Http\Request;
 function request(): Request
 {
     return Context::$request
-        ?? throw new \LogicException('request() is not available on a static page; add dynamic; to <server>');
+        ?? throw new \LogicException('request() is not available on a static page; add dynamic; to <Server>');
 }
 
 function notFound(): never

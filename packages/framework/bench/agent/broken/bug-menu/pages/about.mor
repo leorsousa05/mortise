@@ -1,6 +1,6 @@
-<server>
+<Server>
   state int $year = 1998;
   function head(Head $head): void { $head->title('About'); $head->description('Who we are and since when we bake.'); }
-</server>
+</Server>
 <p>Open since {$yeer}.</p>
 <img src="/oven.svg">

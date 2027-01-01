@@ -1,6 +1,6 @@
-<server>
+<Server>
   function head(Head $head): void { $head->title('Offer'); $head->description('What is on offer this week.'); }
-</server>
+</Server>
 <h1>This week</h1>
 <p class="note">Two loaves for one.</p>
 <style scoped>

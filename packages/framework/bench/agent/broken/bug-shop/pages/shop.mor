@@ -1,4 +1,4 @@
-<server>
+<Server>
   dynamic;
   state array $items = [];
   state int $total = 0;
@@ -19,7 +19,7 @@
   }
 
   function head(Head $head): void { $head->title('Shop'); $head->description('Order our bread and collect it in the shop.'); }
-</server>
+</Server>
 <ul>
 {#each $items as $item}
   <li>{$item['name']}: {$item['price']} EUR</li>

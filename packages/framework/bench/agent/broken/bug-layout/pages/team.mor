@@ -1,5 +1,5 @@
-<server>
+<Server>
   function layoutProps(): array { return ['title' => 'People']; }
   function head(Head $head): void { $head->title('Team'); $head->description('The people who bake.'); }
-</server>
+</Server>
 <p>Ana and Rui.</p>

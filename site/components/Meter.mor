@@ -8,7 +8,7 @@
   </dl>
 </div>
 
-<client>
+<Client>
 export function mount(el) {
   const kb = (entries) => `${(entries.reduce((sum, e) => sum + e.encodedBodySize, 0) / 1024).toFixed(1)} KB`;
   const show = (of, value) => { el.querySelector(`[data-of="${of}"]`).textContent = value; };
@@ -28,4 +28,4 @@ export function mount(el) {
   if (document.readyState === 'complete') measure();
   else addEventListener('load', measure, { once: true });
 }
-</client>
+</Client>
