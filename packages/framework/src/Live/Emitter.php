@@ -3,6 +3,7 @@ namespace Mortise\Live;
 
 use Mortise\Code;
 use Mortise\CompileError;
+use Mortise\Compiler\ComponentMap;
 use Mortise\Compiler\Emitter as Markup;
 use Mortise\Compiler\MarkupParser;
 use Mortise\Compiler\Node\Attribute;
@@ -41,8 +42,12 @@ final class Emitter
     private array $rows = [];
     /** @var list<array{value: string}> the <select> elements around */
     private array $selects = [];
-    /** How many {#if} and {#each} are around: what is inside may be made in the browser. */
-    private int $changing = 0;
+    /** @var list<list<Node>> what decides which rows and branches show, for each {#if} and {#each} around */
+    private array $blocks = [];
+    /** @var array<string, true> the fromServer values that printed content depends on */
+    private array $fixed = [];
+    /** @var array<string, array{string, int}> the fields that printed content shows, with its tag and line */
+    private array $read = [];
     /** @var list<string> the key of each loop around, as PHP variables */
     private array $keys = [];
     /** @var array<string, string> module of each live component held, by its name */
@@ -59,6 +64,8 @@ final class Emitter
         private readonly ?string $mark,
         private readonly Element $root,
         private readonly ?\Closure $find,
+        private readonly LiveBlock $block,
+        private readonly ?ComponentMap $map,
     ) {}
 
     /**
@@ -66,7 +73,8 @@ final class Emitter
      * @param list<string> $server names that <Server> declares
      * @param ?\Closure(string): ?array $find a live component by its tag
      * @return array{render: string, members: string, module: string, blank: string, fromServer: array<string, Shape>,
-     *   props: array, emits: array<string, Shape>, nested: array<string, true>, needs: ?string}
+     *   props: array, emits: array<string, Shape>, nested: array<string, true>, needs: ?string,
+     *   fixed: array<string, true>, read: array<string, array{string, int}>}
      */
     public static function compile(
         LiveBlock $block,
@@ -78,9 +86,10 @@ final class Emitter
         string $language = 'en',
         ?string $mark = null,
         ?\Closure $find = null,
+        ?ComponentMap $map = null,
     ): array {
         $types = Types::of($block, $file);
-        $emitter = new self($file, $types, $language, $mark, $root, $find);
+        $emitter = new self($file, $types, $language, $mark, $root, $find, $block, $map);
         foreach ($block->fromServer as $name => $shape) {
             if (!in_array($name, $server, true)) {
                 $emitter->error($blockLine, "fromServer '$name' is not a value of <Server>: declare prop $name there");
@@ -88,6 +97,10 @@ final class Emitter
         }
         [$html, $parts] = $emitter->nodes($nodes);
 
+        // Seen only now: the event may be written after what PHP printed.
+        foreach (array_intersect_key($emitter->read, $types->changed) as $field => [$tag, $line]) {
+            $emitter->error($line, "'$field' of a row changes here, and <$tag> is printed once: pass only the fields it shows, or write its elements here");
+        }
         $problems = [...array_values($emitter->errors), ...$types->problems()];
         if ($problems) {
             throw CompileError::all($problems);
@@ -101,6 +114,8 @@ final class Emitter
             'emits' => $types->emits,
             'nested' => $emitter->nested,
             'needs' => $emitter->needs,
+            'fixed' => $emitter->fixed,
+            'read' => $emitter->read,
         ];
     }
 
@@ -376,15 +391,15 @@ final class Emitter
     private function component(Element $element): array
     {
         [$tag, $line] = [$element->tag, $element->line];
-        $child = $tag === 'slot' || $this->find === null ? null : ($this->find)($tag);
+        $child = $this->live($tag);
         if ($child === null) {
-            $this->fail($line, "<$tag> is not in live components yet: write its elements here, or use this component beside <$tag>");
+            return $this->printed($element);
         }
         if (array_filter($element->children, fn ($n) => !$n instanceof Text || trim($n->text) !== '')) {
             $this->fail($line, "<$tag> takes nothing between the tags here: pass what it shows as a prop");
         }
         $id = ++$this->next;
-        $php = $js = $hears = [];
+        $php = $js = $hears = $sent = [];
         foreach ($element->attributes as $attribute) {
             $name = $attribute->name;
             $lower = strtolower($name);
@@ -401,6 +416,7 @@ final class Emitter
                 $this->fail($attribute->line, "'$name' is written twice");
             } else {
                 [$one, $other, $shape] = $this->passed($attribute);
+                $sent[$name] = [$attribute, $shape];
                 $this->types->accepts($child['fromServer'][$name], $shape, "'$name' of <$tag>", $attribute->line);
                 $php[$name] = "'$name' => $one";
                 $js[$name] = "$name: $other";
@@ -412,16 +428,24 @@ final class Emitter
             }
         }
         $left = array_keys(array_diff_key($child['fromServer'], $php));
-        if ($this->changing) {
+        if ($this->blocks) {
             if ($left) {
                 $this->fail($line, "<$tag>: pass {$left[0]}={…}: a row made in the browser has no default");
             }
             if ($child['needs'] !== null) {
-                $this->fail($line, "<$tag> cannot stand inside {#if} or {#each}: {$child['needs']}");
+                $this->still($tag, $line, "<$tag> cannot stand in an {#if} or {#each} that follows '%s': {$child['needs']}");
+                $this->needs ??= $child['needs'];
             }
         } else {
             $this->needs ??= $left ? "<$tag> inside it is not passed {$left[0]}" : $child['needs'];
         }
+        // What the child has PHP print must not change here either, at any depth.
+        foreach ($sent as $name => [$attribute, $shape]) {
+            if (isset($child['fixed'][$name])) {
+                $this->stays($tag, $attribute, $shape);
+            }
+        }
+        $this->read += $child['read'];
         $this->imports[$tag] = basename($child['url']);
         $this->nested += [$child['class'] => true] + $child['nested'];
         $this->blank = preg_replace('/^<[\w:-]+/', "$0 data-live=\"$id\"", $child['blank'], 1);
@@ -430,6 +454,120 @@ final class Emitter
             "echo \$this->__nested($id, [" . implode(', ', $this->keys) . "], " . var_export($child['class'], true) . ", [" . implode(', ', $php) . '], ' . ($child['server'] ? 'true' : 'false') . ');',
             ["['child', $id, c_$tag, () => ({ " . implode(', ', $js) . ' }), { ' . implode(', ', array_map(fn ($name, $code) => "$name: $code", array_keys($hears), $hears)) . " }, $line]"],
         ];
+    }
+
+    private function live(string $tag): ?array
+    {
+        return $tag === 'slot' || $this->find === null ? null : ($this->find)($tag);
+    }
+
+    /** <Image>, a plain component, an island or a slot: PHP prints it once, and the browser leaves it be. */
+    private function printed(Element $element): array
+    {
+        [$tag, $line] = [$element->tag, $element->line];
+        if (array_filter($element->children, fn ($n) => !$n instanceof Text || trim($n->text) !== '')) {
+            $this->fail($line, "<$tag> takes nothing between the tags here: pass what it shows as a prop, or put <slot /> here and write <$tag> in the page");
+        }
+        $this->still($tag, $line, "<$tag> cannot stand in an {#if} or {#each} that follows '%s': only PHP can print it. Keep it in the page and hide it with hidden={…}; for a list, loop over the whole fromServer list and hide each row");
+        $this->needs ??= "<$tag> inside it is printed by PHP";
+        $attributes = [];
+        foreach ($element->attributes as $attribute) {
+            $name = strtolower($attribute->name);
+            if (str_starts_with($name, 'on:') || str_starts_with($name, 'bind:')) {
+                $this->fail($attribute->line, "<$tag> is printed once and says nothing back: put {$attribute->name} on an element around it, or make it a live component that calls emit()");
+            }
+            $value = $attribute->value;
+            $one = function (Expr $expr, string $as) use ($tag, $attribute): Expr {
+                $node = $this->parse($expr);
+                $this->stays($tag, $attribute, $this->types->value($node), $node);
+
+                return new Expr($as . '(' . $this->toPhp($node) . ')', false, $expr->line);
+            };
+            if ($value instanceof Expr) {
+                $value = $one($value, self::LIVE . '::php');
+            } elseif (is_array($value)) {
+                $value = array_map(fn ($part) => $part instanceof Expr ? $one($part, self::OPS . 'print') : $part, $value);
+            }
+            $attributes[] = new Attribute($attribute->name, $value, $attribute->line);
+        }
+        $markup = Markup::body([new Element($tag, $attributes, [], $line)], $this->file, $this->map ?? new ComponentMap(), null, $line, $this->mark);
+        // A picture is one element with no marks of its own, so it can also be a whole row.
+        if ($tag === 'Image') {
+            return [$markup, []];
+        }
+        $at = 'serialize([' . implode(', ', [++$this->next, ...$this->keys]) . '])';
+
+        // Printed once however often it renders again, so that a load() of it runs once.
+        return ["\$__o = $at; if (!isset(\$this->__once[\$__o])) { ob_start(); try { $markup } finally { \$this->__once[\$__o] = ob_get_clean(); } } "
+            . "echo '<!--s-->', \$this->__once[\$__o], '<!--/s-->';", []];
+    }
+
+    /** Fails unless every {#if} and {#each} around shows the same for as long as the page is open. */
+    private function still(string $tag, int $line, string $message): void
+    {
+        foreach ($this->blocks as $nodes) {
+            foreach ($nodes as $node) {
+                if (($name = $this->moves($node, $tag, $line)) !== null) {
+                    $this->fail($line, sprintf($message, $name));
+                }
+            }
+        }
+    }
+
+    /** Fails unless a value handed to what PHP prints can never change. */
+    private function stays(string $tag, Attribute $attribute, Shape $shape, ?Node $node = null): void
+    {
+        $nodes = $node !== null ? [$node] : array_map(
+            fn (Expr $expr) => $this->parse($expr),
+            array_filter(is_array($attribute->value) ? $attribute->value : [$attribute->value], fn ($part) => $part instanceof Expr),
+        );
+        foreach ($nodes as $one) {
+            if (($name = $this->moves($one, $tag, $attribute->line)) !== null) {
+                $this->fail($attribute->line, "<$tag> is printed once by PHP, so {$attribute->name}={…} cannot follow '$name': write its elements here, or give <$tag> a <Live> block with {$attribute->name} in fromServer");
+            }
+        }
+        $this->whole($shape, $tag, $attribute->line);
+    }
+
+    /** A whole list or record shows all its fields, and theirs. */
+    private function whole(?Shape $shape, string $tag, int $line): void
+    {
+        if ($shape?->kind === 'list') {
+            $this->whole($shape->item, $tag, $line);
+        }
+        foreach ($shape?->kind === 'record' ? $shape->fields : [] as $field => $inside) {
+            $this->read[$field] ??= [$tag, $line];
+            $this->whole($inside, $tag, $line);
+        }
+    }
+
+    /** The first name in an expression whose value can change in the browser, or null. */
+    private function moves(Node $node, string $tag, int $line): ?string
+    {
+        if ($node->type === 'name') {
+            $name = $node->value;
+            if (isset($this->block->state[$name]) || isset($this->block->shared[$name])) {
+                return $name;
+            }
+            if (isset($this->block->computed[$name])) {
+                return $this->moves($this->block->computed[$name], $tag, $line) === null ? null : $name;
+            }
+            if (isset($this->block->fromServer[$name])) {
+                $this->fixed[$name] = true;
+            }
+
+            return null;
+        }
+        if ($node->type === 'op' && $node->value === 'get' && $node->args[1]->type === 'literal') {
+            $this->read[$node->args[1]->value] ??= [$tag, $line];
+        }
+        foreach ($node->args as $arg) {
+            if (($name = $this->moves($arg, $tag, $line)) !== null) {
+                return $name;
+            }
+        }
+
+        return null;
     }
 
     /** @return array{string, string, Shape} a value written on a component, in PHP, in JavaScript, and its shape */
@@ -675,7 +813,7 @@ final class Emitter
     {
         $id = ++$this->next;
         $php = $js = '';
-        $templates = $branches = [];
+        $templates = $branches = $conditions = [];
         $otherwise = "echo '<!--i:$id:-1-->'; ";
         foreach ($block->branches as $i => [$code, $children, $line]) {
             $row = $this->one($children, $line, '{#if} in a live component holds one element: wrap what it shows in it');
@@ -684,10 +822,12 @@ final class Emitter
                 if (!in_array($this->types->value($condition)->kind, ['bool', 'any'], true)) {
                     $this->fail($line, 'A condition must be true or false: compare, such as count > 0 or name != \'\'');
                 }
+                $conditions[] = $condition;
             }
-            $this->changing++;
+            // A later branch shows only when those before it do not.
+            $this->blocks[] = $conditions;
             [$inside, $parts] = $this->nodes($row);
-            $this->changing--;
+            array_pop($this->blocks);
             $templates[] = $this->blank;
             $branches[] = '() => [' . implode(', ', $parts) . ']';
             $inside = "echo '<!--i:$id:$i-->'; $inside";
@@ -713,6 +853,11 @@ final class Emitter
         if (count($found) !== 1 || !$found[0] instanceof Element) {
             $this->fail($line, $advice);
         }
+        // What these print may be several elements, or none, and a row is one.
+        $tag = $found[0]->tag;
+        if ($tag === 'slot' || (ctype_upper($tag[0]) && $tag !== 'Image' && $this->live($tag) === null && $this->map?->get($tag) !== null)) {
+            $this->fail($found[0]->line, "Put an element around <$tag> here: <div><$tag /></div>");
+        }
 
         return $found;
     }
@@ -737,9 +882,9 @@ final class Emitter
             $around = $this->rows;
             $this->rows[] = "\$l_$name = " . self::OPS . "items({$this->toPhp($list)})[\$__rows[" . count($around) . ']] ?? null; ';
             $this->keys[] = "\$__k$id";
-            $this->changing++;
+            $this->blocks[] = [$list, $keyNode];
             [$php, $parts] = $this->nodes($rows);
-            $this->changing--;
+            array_pop($this->blocks);
             array_pop($this->keys);
             $template = $this->blank;
             $this->rows = $around;

@@ -24,6 +24,10 @@ foreach ($all as $name => ['source' => $source]) {
     $file = "components/$name.mor";
     file_put_contents("$out/$class.php", (new Compiler($map))->compile($source, $file, $class));
     require "$out/$class.php";
+    // A plain component has none.
+    if (!str_contains($source, '<Live>')) {
+        continue;
+    }
     $module = Compiler::island($source, $file, 'en', $map);
     file_put_contents($out . '/' . basename($module['url']), $module['code']);
 }
@@ -31,7 +35,7 @@ foreach ($all as $name => ['props' => $props]) {
     // A component with a required prop is only shown inside another.
     if ($props !== null) {
         $module = Compiler::island($all[$name]['source'], "components/$name.mor", 'en', $map);
-        $pages[$name] = ['html' => (new Renderer())->component($map->className($name), $props, []), 'module' => basename($module['url'])];
+        $pages[$name] = ['html' => (new Renderer(null))->component($map->className($name), $props, ['default' => function () { echo '<i data-m="1">said</i><!--m:1-->'; }]), 'module' => basename($module['url'])];
     }
 }
 echo json_encode($pages);

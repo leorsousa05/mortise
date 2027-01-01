@@ -11,6 +11,8 @@ final class Types
     private array $problems = [];
     /** @var array<string, Shape> */
     private array $scope = [];
+    /** @var array<string, true> every field that an event or a bind: assigns */
+    public array $changed = [];
     /** @var array<string, string> why a name cannot be changed */
     private array $fixed = [];
     /** @var list<array{array<string, Shape>, array<string, string>}> */
@@ -148,6 +150,9 @@ final class Types
         }
         [$target, $value] = $statement->args;
         $name = $target->type === 'name' ? $target->value : $target->args[0]->value;
+        if ($target->type !== 'name' && is_string($target->args[1]->value)) {
+            $this->changed[$target->args[1]->value] = true;
+        }
         // A field of a row or of a parameter can be changed, the name itself cannot.
         $inside = $target->type !== 'name' && in_array($this->fixed[$name] ?? null, ['is a parameter', 'is a row of {#each}'], true);
         if (isset($this->fixed[$name]) && !$inside) {

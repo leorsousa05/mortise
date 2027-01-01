@@ -115,6 +115,7 @@ What a visitor types before the component starts is read into its state, not ove
 - For pictures in a filtered list, loop over the whole list from the server and hide rows with `hidden={…}`: every `<Image>` is then rendered by PHP and seen by search engines. The error for `<Image>` in a changing list shows this **(call)**.
 - The outermost live component starts all those inside it, so `client=` is refused on nested ones **(call)**.
 - Slot content is rendered once by PHP **(call)**.
+- What PHP prints once also takes only values that cannot change. A `{#each}` over a `fromServer` list is not a changing one, so pictures and plain components may stand in it. Islands keep their own `client=`.
 
 ## Islands and failures
 

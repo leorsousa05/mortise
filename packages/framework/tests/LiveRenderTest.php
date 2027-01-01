@@ -123,7 +123,6 @@ final class LiveRenderTest extends TestCase
             [$live . '<ul>{#each list as i (i > 0)}<li>x</li>{/each}</ul>', 'a number or a text'],
             [$live . '<table>{#each list as i (i)}<tr><td>{i}</td></tr>{/each}</table>', '<tbody>'],
             [$live . '<div><Card /></div>', '<Card>'],
-            [$live . '<div><slot /></div>', '<slot>'],
             [$live . '<p bind:value={n}>x</p>', 'bind:value'],
             [$live . '<input bind:checked={n}>', 'bind:checked'],
             [$live . '<input type="checkbox" bind:checked={n}>', 'true or false'],

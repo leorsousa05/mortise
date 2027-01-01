@@ -52,6 +52,33 @@ final class TestRunnerNestedTest extends SiteTestCase
         return (new TestRunner($this->root))->run();
     }
 
+    public function testWhatPhpPrintsOnceIsTestedAroundButNotRun(): void
+    {
+        $this->write([
+            'components/Tag.mor' => "<Server>\n  prop string \$text;\n  function load(): void { file_put_contents(dirname(__DIR__) . '/x', ''); }\n</Server>\n<b>{\$text}</b>\n",
+            'components/Box.mor' => "<Live>\n  state n = 0;\n</Live>\n<div><Image src=\"/a.jpg\" alt=\"A\" /><Tag text=\"kept\" /><button on:click={n += 1}>Add</button><p>{n} added</p></div>\n",
+            'tests/box.test' => "test \"around\"\n  render <Box />\n  click \"Add\"\n  expect text \"1 added\"\n  expect text \"kept\"\n",
+        ]);
+
+        $this->assertSame([], (new TestRunner($this->root))->run());
+    }
+
+    public function testMarksInsideWhatPhpPrintedBelongToOthers(): void
+    {
+        $this->write([
+            'components/Inner.mor' => "<Live>\n  state n = 0;\n</Live>\n<div><button on:click={n += 1}>inner</button> <p>inner {n}</p></div>\n",
+            'components/Wrap.mor' => "<div>{@html '<svg><path d=\"M0\"/></svg>'}<Inner client=\"load\" /></div>\n",
+            'components/Box.mor' => "<Server>\n  prop array \$rows = [1];\n</Server>\n<Live>\n  fromServer rows: [number];\n  state hits = 0;\n</Live>\n<div><button on:click={hits += 1}>outer</button><ul>{#each rows as r (r)}<li><Wrap /></li>{/each}</ul><p>hits {hits}</p></div>\n",
+            'tests/box.test' => "test \"own buttons\"\n  render <Box />\n  click \"outer\"\n  expect text \"hits 1\"\n",
+        ]);
+
+        $this->assertSame([], (new TestRunner($this->root))->run());
+
+        $this->write(['tests/box.test' => "test \"theirs\"\n  render <Box />\n  click \"inner\"\n  expect text \"hits 0\"\n"]);
+        [$problem] = (new TestRunner($this->root))->run() + [null];
+        $this->assertStringNotContainsString('hits 1', (string) $problem?->message);
+    }
+
     public function testContextSaysWhatAComponentEmits(): void
     {
         $this->write(['components/Star.mor' => self::STAR, 'components/Row.mor' => self::ROW]);

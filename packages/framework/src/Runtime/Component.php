@@ -20,6 +20,8 @@ abstract class Component
     public array $__children = [];
     /** @var array<string, self> those of the render before */
     protected array $__before = [];
+    /** @var array<string, string> what a live component printed once, such as a plain component inside it */
+    public array $__once = [];
     /** What the parent last passed. */
     public array $__given = [];
     /** Which of its parent's components this one is; null for one a page or plain component holds. */

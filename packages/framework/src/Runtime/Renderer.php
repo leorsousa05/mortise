@@ -30,7 +30,7 @@ final class Renderer
      * @param array<string, array{width: ?int, height: ?int, variants: array<int, string>}> $images from the build
      * @param array<string, string> $modules address of each shared script, by the name it is imported as
      */
-    public function __construct(array $images = [], private readonly array $site = [], private readonly ?\Closure $log = null, private readonly array $modules = [])
+    public function __construct(?array $images = [], private readonly array $site = [], private readonly ?\Closure $log = null, private readonly array $modules = [])
     {
         $this->images = new Images($images);
         $this->head = new Head($site, $this->images, $log);

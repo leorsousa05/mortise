@@ -5,7 +5,8 @@ namespace Mortise\Runtime;
 final class Images
 {
     /** @param array<string, array{width: ?int, height: ?int, variants: array<int, string>}> $images by public URL */
-    public function __construct(private readonly array $images = []) {}
+    /** @param ?array $images null: any address prints, without a size */
+    public function __construct(private readonly ?array $images = []) {}
 
     public function has(string $src): bool
     {
@@ -14,6 +15,9 @@ final class Images
 
     public function tag(string $src, string $alt, string $sizes, ?string $class, string $loading): string
     {
+        if ($this->images === null) {
+            return Escape::attr('src', $src) . Escape::attr('alt', $alt) . Escape::attr('class', $class);
+        }
         // Encoded, because src can come from a visitor and this message goes to the log.
         $image = $this->images[$src] ?? throw new \InvalidArgumentException(
             '<Image> has no ' . json_encode($src, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES) . ": it takes files that were in public/ at build time; use <img> for others"

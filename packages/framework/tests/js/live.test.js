@@ -94,6 +94,9 @@ components.Qty = component(
 const SAVED = 'saved box: [{id: number}] = [];';
 components.Put = component(SAVED + '\naction add() = box = addItem(box, {id: length(box) + 1});', '<div><button on:click={add()}>Put</button></div>');
 components.Box = component(SAVED, '<div><p>{length(box)}</p></div>');
+components.Label = { source: "<Server>\n  prop string $text;\n</Server>\n<em>{$text}</em>\n", props: null };
+components.Parts = component('state n = 0;',
+  '<div><Label text="one" /><div class="slot"><slot /></div><button on:click={n += 1}>go</button><p>{n}</p></div>');
 components.Shop = component('state open = false;', '<div><button class="open" on:click={open = !open}>o</button><Buy />{#if open}<Basket />{/if}</div>');
 
 const dir = mkdtempSync(join(tmpdir(), 'mortise-live-'));
@@ -417,4 +420,14 @@ test('a saved copy of another shape is not used, and a shared value is never sav
   const shared = await page(['Buy']);
   shared.of('Buy').querySelector('button').click();
   assert.equal(shared.window.localStorage.getItem('mortise:cart'), null);
+});
+
+test('what PHP printed once is left alone, whatever marks it holds', async () => {
+  const page = await mount('Parts');
+  assert.equal(page.el.outerHTML, page.html);
+  page.click('button');
+  assert.equal(page.text('p'), '1');
+  assert.equal(page.text('em'), 'one');
+  assert.equal(page.text('.slot i'), 'said');
+  assert.deepEqual(page.errors, []);
 });

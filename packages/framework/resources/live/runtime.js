@@ -255,7 +255,11 @@ export function live(el, ops, context, file, update, parts, shared = []) {
   function attach(scope, list, fresh) {
     // Elements and comments by their number, which is unique within one component.
     const places = new Map();
+    // Between <!--s--> and <!--/s--> is what PHP printed once: marks in there belong to others.
+    let still = 0;
     const note = (node) => {
+      if (node.nodeType === 8 && (node.data === 's' || node.data === '/s')) still += node.data === 's' ? 1 : -1;
+      if (still) return 3; // not noted
       if (other(node)) {
         places.set(Number(node.getAttribute('data-live')), node);
         return 2; // and nothing inside it
