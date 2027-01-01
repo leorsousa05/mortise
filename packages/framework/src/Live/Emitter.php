@@ -114,6 +114,9 @@ final class Emitter
         foreach ($block->state as $name => [$value]) {
             $values .= "\$l_$name = array_key_exists('$name', \$this->__live) ? \$this->__live['$name'] : " . $this->toPhp($value) . '; ';
         }
+        foreach ($block->shared as $name => [$value]) {
+            $values .= "\$l_$name = \$this->__shared('$name', " . $this->toPhp($value) . '); ';
+        }
         $computed = '';
         foreach ($block->computed as $name => $value) {
             $computed .= "\$l_$name = " . $this->toPhp($value) . '; ';
@@ -127,7 +130,7 @@ final class Emitter
             . " \$this->__live = [$state];";
 
         // What "mortise test" does instead of a browser: one event, on the state it keeps.
-        $all = array_keys($block->fromServer + $block->state + $block->computed);
+        $all = array_keys($block->fromServer + $block->state + $block->shared + $block->computed);
         $references = [...array_map(fn ($n) => "&\$l_$n", $all), ...array_map(fn ($n) => "&\$a_$n", array_keys($block->actions))];
         $use = $references ? ' use (' . implode(', ', $references) . ')' : '';
         $actions = '';
@@ -140,10 +143,11 @@ final class Emitter
             $cases .= "case '$key': {$this->finds[$key]}" . implode($computed, $handlers) . ' break; ';
         }
         $nested = implode(', ', array_map(fn ($class) => var_export($class, true), array_keys($this->nested)));
+        $share = implode('', array_map(fn ($n) => "\$this->__share('$n', \$l_$n); ", array_keys($block->shared)));
         $members = "public const NESTED = [$nested]; public const PREVENTS = " . var_export(array_keys($this->prevented), true) . '; '
             . "public function __event(string \$__event, array \$__rows, mixed \$__value = null): bool { $values$actions"
             . "switch (\$__event) { {$cases}default: return false; } "
-            . "\$this->__live = [$state]; return true; } ";
+            . "\$this->__live = [$state]; {$share}return true; } ";
 
         return ['render' => $render, 'members' => $members];
     }
@@ -156,6 +160,12 @@ final class Emitter
         }
         foreach ($block->state as $name => [$value]) {
             $code .= "  let l_$name = " . ToJs::expression($value, $this->language) . ";\n";
+        }
+        $shared = [];
+        foreach ($block->shared as $name => [$value, $shape]) {
+            $first = ToJs::expression($value, $this->language);
+            $code .= "  let l_$name = $first;\n";
+            $shared[] = "['$name', " . json_encode(self::plain($shape), JSON_THROW_ON_ERROR) . ", $first, () => l_$name, (value) => { l_$name = value; }]";
         }
         $update = '';
         foreach ($block->computed as $name => $value) {
@@ -173,7 +183,8 @@ final class Emitter
         }
         $body = $code . "  const update = (data) => {\n$update  };\n"
             . '  return live(el, ops, context, ' . json_encode($this->file, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
-            . ", update, [\n" . implode('', array_map(fn ($part) => "    $part,\n", $parts)) . "  ]);\n";
+            . ", update, [\n" . implode('', array_map(fn ($part) => "    $part,\n", $parts))
+            . '  ]' . ($shared ? ', [' . implode(', ', $shared) . ']' : '') . ");\n";
 
         $ops = basename(Islands::url('ops.js', self::opsSource()));
         $live = basename(Islands::url('live.js', self::runtimeSource()));
@@ -766,7 +777,7 @@ final class Emitter
             if ($node instanceof IfBlock) {
                 [$code, $children, $line] = $node->branches[0];
                 $not = str_starts_with($code, '!');
-                $state = $block->state[ltrim($code, '! ')] ?? null;
+                $state = $block->state[ltrim($code, '! ')] ?? $block->shared[ltrim($code, '! ')] ?? null;
                 // Only what is sure: one state value, or its opposite, that starts the other way.
                 if ($state !== null && $state[0]->type === 'literal' && $state[0]->value === $not && self::matters($children)) {
                     $lines[] = $line;
@@ -805,6 +816,16 @@ final class Emitter
     public static function runtimeSource(): string
     {
         return file_get_contents(__DIR__ . '/../../resources/live/runtime.js');
+    }
+
+    /** A shape as the module checks a stored value against it. */
+    private static function plain(Shape $shape): mixed
+    {
+        return match ($shape->kind) {
+            'list' => [self::plain($shape->item)],
+            'record' => (object) array_map(self::plain(...), $shape->fields),
+            default => $shape->kind,
+        };
     }
 
     private static function shape(Shape $shape): string

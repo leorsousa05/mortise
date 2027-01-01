@@ -27,7 +27,10 @@ final class TestRunner
     private const STEPS = 'Write render <Name />, click "…", type "…" into "…", expect [no] text "…" or expect disabled "…" (or enabled)';
     private const BLOCKS = ['address', 'article', 'aside', 'br', 'button', 'dd', 'div', 'dl', 'dt', 'fieldset', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'label', 'li', 'main', 'nav', 'ol', 'option', 'p', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul'];
 
-    private ?Component $component = null;
+    /** @var list<Component> what the test rendered, side by side as on a page */
+    private array $components = [];
+    /** Holds the shared values of one test. */
+    private ?Renderer $renderer = null;
     /** @var array<string, class-string> the compiled components */
     private array $classes = [];
     /** One for the whole run, so that a component and those inside it are compiled once. */
@@ -67,7 +70,7 @@ final class TestRunner
                     continue;
                 }
                 if (preg_match('/^test "(.*)"$/', $line)) {
-                    [$this->component, $failed] = [null, false];
+                    [$this->components, $this->renderer, $failed] = [[], null, false];
                     continue;
                 }
                 // After its first failure a test has nothing more to say.
@@ -134,21 +137,25 @@ final class TestRunner
             $props[$one[1]] = $one[2] ?? (isset($one[3]) ? self::constant(Parser::expression($one[3], 'tests', 1)) : true);
         }
 
+        $this->renderer ??= new Renderer();
         if (isset($this->ready["$name $attributes"])) {
-            $this->component = clone $this->ready["$name $attributes"];
+            $component = clone $this->ready["$name $attributes"];
+            $component->__attach($this->renderer, []);
+            $this->components[] = $component;
 
             return;
         }
         $class = $this->classes[$name] ??= $this->compiled($name);
-        $this->component = new $class($props);
-        $this->component->__attach(new Renderer(), []);
-        if (method_exists($this->component, 'load')) {
-            $this->component->load();
+        $component = new $class($props);
+        $component->__attach($this->renderer, []);
+        if (method_exists($component, 'load')) {
+            $component->load();
         }
+        $this->components[] = $component;
         if ($this->ready !== null) {
             // Rendered first, so that those inside are made, and load(), only once.
             $this->page();
-            $this->ready["$name $attributes"] = clone $this->component;
+            $this->ready["$name $attributes"] = clone $component;
         }
     }
 
@@ -234,7 +241,7 @@ final class TestRunner
                 $random = new Randomizer(new Mt19937($seed));
                 $steps = [$render];
                 $wrong = $this->replay($steps);
-                if ($this->component === null || $wrong !== null) {
+                if ($this->components === [] || $wrong !== null) {
                     break; // Made-up values cannot render it: nothing is known about using it.
                 }
                 for ($i = 0; $wrong === null && $i < $length; $i++) {
@@ -268,7 +275,7 @@ final class TestRunner
     private function replay(array $steps, bool $fresh = true): ?string
     {
         if ($fresh) {
-            $this->component = null;
+            [$this->components, $this->renderer] = [[], null];
         }
         set_error_handler(self::asError(...));
         try {
@@ -342,17 +349,26 @@ final class TestRunner
 
     private function page(): array
     {
-        if ($this->component === null) {
+        if ($this->components === []) {
             throw new \RuntimeException('Start the test with render <Name />');
         }
-        ob_start();
-        try {
-            $this->component->__render();
-        } finally {
-            $html = ob_get_clean();
+        $page = null;
+        foreach ($this->components as $component) {
+            ob_start();
+            try {
+                $component->__render();
+            } finally {
+                $html = ob_get_clean();
+            }
+            $tree = self::tree($html, $component);
+            if ($page === null) {
+                $page = $tree;
+            } else {
+                array_push($page['children'], ...$tree['children']);
+            }
         }
 
-        return self::tree($html, $this->component);
+        return $page;
     }
 
     /**

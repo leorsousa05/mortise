@@ -117,6 +117,18 @@ final class Parser
                 $shape = $parser->take(':') ? $parser->shape() : null;
                 $parser->expect('=');
                 $block->state[$name] = [$parser->value(), $shape];
+            } elseif ($kind === 'shared') {
+                $name = $declare();
+                if (!$parser->take(':')) {
+                    $parser->fail("Say what it holds: shared $name: [shape] = …");
+                }
+                $shape = $parser->shape();
+                $parser->expect('=');
+                $value = $parser->value();
+                if (!self::fixed($value)) {
+                    $parser->fail("shared $name starts with a fixed value, such as [] or 0: use computed for one that follows others");
+                }
+                $block->shared[$name] = [$value, $shape];
             } elseif ($kind === 'computed') {
                 $name = $declare();
                 $parser->expect('=');
@@ -139,7 +151,7 @@ final class Parser
                 $parser->expect('=');
                 $block->actions[$name] = [$params, $parser->statement()];
             } else {
-                $parser->fail("'$kind' cannot start a declaration: write fromServer, state, computed or action");
+                $parser->fail("'$kind' cannot start a declaration: write fromServer, state, shared, computed or action");
             }
             if ($parser->peek() !== null) {
                 $parser->expect(';');
@@ -155,6 +167,16 @@ final class Parser
         return $block;
     }
 
+    /** No names: every component that shares a value starts it the same. */
+    private static function fixed(Node $node): bool
+    {
+        if (!in_array($node->type, ['literal', 'list', 'record'], true) && !($node->type === 'op' && $node->value === 'neg')) {
+            return false;
+        }
+
+        return array_filter($node->args, fn (Node $arg) => !self::fixed($arg)) === [];
+    }
+
     private function shape(): Shape
     {
         if ($this->take('[')) {
@@ -167,6 +189,9 @@ final class Parser
             $fields = [];
             while (!$this->take('}')) {
                 $name = $this->name();
+                if ($name === '__proto__') {
+                    $this->fail('__proto__ cannot be a field: call it something else');
+                }
                 $this->expect(':');
                 $fields[$name] = $this->shape();
                 if (!$this->take(',')) {

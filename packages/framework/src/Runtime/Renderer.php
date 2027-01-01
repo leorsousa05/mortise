@@ -1,12 +1,30 @@
 <?php
 namespace Mortise\Runtime;
 
+use Mortise\Live\Render;
+
 /** Runs one request: props, load(), head(), render; the page first, then the layout around it. */
 final class Renderer
 {
     public readonly Images $images;
     private Head $head;
     private bool $island = false;
+    /** @var array<string, mixed> the shared values of live components */
+    private array $shared = [];
+
+    public function shared(string $name, mixed $first): mixed
+    {
+        if (!array_key_exists($name, $this->shared)) {
+            $this->shared[$name] = $first;
+        }
+
+        return Render::copy($this->shared[$name]);
+    }
+
+    public function share(string $name, mixed $value): void
+    {
+        $this->shared[$name] = Render::copy($value);
+    }
 
     /**
      * @param array<string, array{width: ?int, height: ?int, variants: array<int, string>}> $images from the build
@@ -25,6 +43,8 @@ final class Renderer
     public function page(string $page, ?string $layout = null, array $props = [], ?\Closure $afterLoad = null, ?string $path = null, array $parents = []): string
     {
         $this->head = new Head($this->site, $this->images, $this->log);
+        // Another page starts them again.
+        $this->shared = [];
         $instance = new $page($props);
         $html = $this->run($instance, [], Head::PAGE, $afterLoad);
 

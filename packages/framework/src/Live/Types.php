@@ -100,6 +100,13 @@ final class Types
             }
             $this->scope[$name] = $shape ?? $found;
         }
+        // Added after the state, whose first values cannot read them.
+        foreach ($this->block->shared as $name => [$value, $shape]) {
+            $this->expect($shape, $this->shape($value), "'$name'", $value->line);
+        }
+        foreach ($this->block->shared as $name => [, $shape]) {
+            $this->scope[$name] = $shape;
+        }
         foreach ($this->block->computed as $name => $value) {
             $this->scope[$name] = $this->shape($value);
             $this->fixed[$name] = 'is computed';
@@ -255,7 +262,9 @@ final class Types
                 if (isset($this->scope[$node->value])) {
                     return $this->scope[$node->value];
                 }
-                $this->problem("There is no '{$node->value}'" . $this->close($node->value, array_keys($this->scope)), $node->line);
+                $this->problem(isset($this->block->shared[$node->value])
+                    ? "'{$node->value}' is shared, which a first value cannot read: use computed"
+                    : "There is no '{$node->value}'" . $this->close($node->value, array_keys($this->scope)), $node->line);
 
                 return new Shape('any');
             case 'list':

@@ -84,7 +84,7 @@ A component whose screen follows its state, written in a small language that loo
 <button on:click={count += 1}>Clicked {count} times</button>
 ```
 
-From 0.8, not yet released, live components can hold others: values go down as attributes, `emit` sends news up. They cannot yet share values across components, or hold plain or `<Client>` components, `<slot />` or `<Image>`.
+From 0.8, not yet released, live components can hold others (values go down as attributes, `emit` sends news up) and share values across a page with `shared`. They cannot yet hold plain or `<Client>` components, `<slot />` or `<Image>`.
 
 ## What you get
 
@@ -92,7 +92,7 @@ From 0.8, not yet released, live components can hold others: values go down as a
 | --- | --- |
 | **Pages** | Routes from file names, layouts, components with typed props, slots, forms with cross-site protection |
 | **SEO** | `sitemap.xml`, `robots.txt`, `llms.txt`, canonical and share tags, breadcrumbs, `article()`, `product()`, `faq()`, `localBusiness()` |
-| **Browser** | Islands that load on demand, shared files in `client/`, a small shared `store`; island runtime under 3 KB gzip. A page with live components also loads about 7 KB gzip of shared script, plus a module for each component |
+| **Browser** | Islands that load on demand, shared files in `client/`, a small shared `store`; island runtime under 3 KB gzip. A page with live components also loads about 8 KB gzip of shared script, plus a module for each component |
 | **Speed** | Static pages served without starting PHP, `<Image>` with WebP copies and lazy loading |
 | **Agents** | One language reference, a [website-building skill](skills/mortise-website/SKILL.md) for any agent, `check --json` with a fix for each problem |
 

@@ -1,0 +1,1 @@
+Add a page /bakery with two separate parts: buttons "Buy rye" (3 euros) and "Buy focaccia" (4 euros), and, in a different component, a basket that shows "N in the basket" and "Total: N euros", starting at "0 in the basket" and "Total: 0 euros". Do not put one of the two components inside the other.

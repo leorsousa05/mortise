@@ -151,7 +151,7 @@ test "adding raises the total"
 
 - The compiler parses the language into a tree and writes two things: PHP for the first render, and one JavaScript module per component that updates exactly the places that depend on each value.
 - PHP marks those places in the HTML so the module can find them.
-- A small runtime, in its own file so that island-only sites do not grow, handles starting, events and updates. Target: under 4 KB compressed **(call)**.
+- A small runtime, in its own file so that island-only sites do not grow, handles starting, events and updates. Target: under 4 KB compressed **(call)**. With `shared` it is about 8 KB, which is the limit the test now holds it to.
 - Live markup is parsed and written separately, leaving today's PHP path as it is. Rows and branches added in the browser are built from templates in the module.
 - No `eval`, and values never reach `innerHTML`. The marks in the HTML are reserved names, and `{@html}` sanitizers must strip them.
 - On a site in a subfolder, the runtime adds the folder to addresses, including those in `fetch`.
