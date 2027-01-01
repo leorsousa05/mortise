@@ -211,7 +211,7 @@ final class Builder
     {
         $dist = "{$this->root}/dist";
         // It is deleted and replaced, so it has to be ours.
-        if (is_link($dist) || (file_exists($dist) && !is_file("$dist/private/manifest.php") && !is_file("$dist/.static") && (!is_dir($dist) || count(scandir($dist)) > 2))) {
+        if (Files::isLink($dist) || (file_exists($dist) && !is_file("$dist/private/manifest.php") && !is_file("$dist/.static") && (!is_dir($dist) || count(scandir($dist)) > 2))) {
             $this->problem('dist', 1, 'dist/ is a link or was not made by mortise; move it away');
 
             return;
