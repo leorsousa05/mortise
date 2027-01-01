@@ -105,7 +105,7 @@ It looks like JavaScript and is not: write names without `$`, and only what is l
 
 ## A form that sends
 
-The form posts to the page's `submit()` as usual (see LANGUAGE.md); the component only makes it nicer to fill in. Give the fields a `name` and the form `method="post"` and an `action`. `old` and `errors` are reserved names, so pass them on under others. A disabled button stops bad input in the browser only: `submit()` checks it again.
+The form posts to the page's `submit()` as usual (see LANGUAGE.md); the component only makes it nicer to fill in. Give the fields a `name` and the form `method="post"` and an `action`. `old` and `errors` are reserved names, so pass them on under others. A disabled button stops bad input in the browser only: `submit()` checks it again. The first view is printed disabled too and stays so without JavaScript: when visitors must be able to send without it, leave `disabled` out and let `submit()` answer.
 
 ```mor components/Signup.mor
 <Server>

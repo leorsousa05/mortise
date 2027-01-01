@@ -72,6 +72,18 @@ export function mount(el, { data, on }) {
 
 Save it as `components/Hello.mor` and use it as `<Hello name="Ana" />`. CSS stays inside the component, and the script loads only on pages that use it.
 
+## Live components
+
+A component whose screen follows its state, written in a small language that looks like JavaScript. PHP renders the first view, so the content is in the HTML. `mortise test` drives it without a browser, and `mortise check` clicks and types in it at random. See [the reference](packages/framework/ai/LIVE.md).
+
+```
+<Live>
+  state count = 0;
+</Live>
+
+<button on:click={count += 1}>Clicked {count} times</button>
+```
+
 ## What you get
 
 | | |
@@ -88,7 +100,9 @@ Save it as `components/Hello.mor` and use it as `<Hello name="Ana" />`. CSS stay
 | --- | --- |
 | `mortise init` | Puts the starter site in the project, keeping files you have |
 | `mortise dev` | Serves the site and recompiles on change |
-| `mortise check` | Renders every page and reports problems (`--json`) |
+| `mortise check` | Renders every page, tries live components and reports problems (`--json`) |
+| `mortise test` | Runs `tests/*.test` on live components (`--json`) |
+| `mortise guide live` | Prints one topic of the reference |
 | `mortise build` | Writes `dist/` (`--json`); `--static` writes plain files for hosts without PHP |
 | `mortise make:page about` | New page |
 | `mortise make:component Card` | New component |
