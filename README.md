@@ -37,7 +37,7 @@ It reads `AGENTS.md` and `docs/mortise/LANGUAGE.md`, which `init` puts there. Th
 ```
 src/          pages/, components/, layouts/, app/, client/: what you write
 public/       served as it is
-config/       site.php
+config/       site.php, and mail.php for a site that sends mail
 docs/mortise/ the reference and the website skill
 ```
 
@@ -97,7 +97,8 @@ Live components can hold others (values go down as attributes, `emit` sends news
 
 | | |
 | --- | --- |
-| **Pages** | Routes from file names, layouts, components with typed props, slots, forms with cross-site protection |
+| **Pages** | Routes from file names, layouts, components with typed props, slots |
+| **Forms** | Cross-site and spam protection, `\Mortise\save()` with CSV export, `\Mortise\mail()` through PHPMailer, and tests that fill and send them |
 | **SEO** | `sitemap.xml`, `robots.txt`, `llms.txt`, canonical and share tags, breadcrumbs, `article()`, `product()`, `faq()`, `localBusiness()` |
 | **Browser** | Islands that load on demand, shared files in `src/client/`, a small shared `store`; island runtime under 3 KB gzip. A page with live components also loads about 8 KB gzip of shared script, plus about 1.5 KB where one uses `fetch` and a module for each component |
 | **Speed** | Static pages served without starting PHP, `<Image>` with WebP copies and lazy loading |
@@ -110,7 +111,7 @@ Live components can hold others (values go down as attributes, `emit` sends news
 | `mortise init` | Puts the starter site in the project, keeping files you have |
 | `mortise dev` | Serves the site, recompiles on change and reloads the browser |
 | `mortise check` | Renders every page, tries live components and reports problems (`--json`) |
-| `mortise test` | Runs `tests/*.test` on live components (`--json`) |
+| `mortise test` | Runs `tests/*.test` on pages, their forms and live components (`--json`) |
 | `mortise render /about` | Prints one page and its problems; `--post name=value` sends its form (`--json`) |
 | `mortise context` | Prints the pages, layouts, components and classes of the site as JSON, for agents |
 | `mortise guide live` | Prints one topic of the reference; without a topic, lists them |
@@ -123,6 +124,13 @@ Live components can hold others (values go down as attributes, `emit` sends news
 | `mortise upgrade` | Moves a 0.9 project to the `src/` layout (`--dry-run` shows the plan) |
 
 Run them as `vendor/bin/mortise`.
+
+## Upgrading to 0.11
+
+Run `composer require mortise/framework:^0.11`, `vendor/bin/mortise sync` and `vendor/bin/mortise check`. Two things change on an existing site:
+
+- Forms with `method="post"` get spam protection: a hidden field named `mortise_extra` and 20 posts per 10 minutes per visitor. `'spam'` in `config/site.php` changes the number, or `false` turns it off. Behind a CDN or proxy that hides visitor addresses, all visitors share one limit: raise it.
+- A site that sends mail with `\Mortise\mail()` needs `composer require phpmailer/phpmailer`, a `config/mail.php` (see the [language reference](https://github.com/leorsousa05/mortise/blob/main/packages/framework/ai/LANGUAGE.md)) and `/config/mail.php` in `.gitignore`. Sending through a real mail server has not been tested yet: send yourself a message first.
 
 ## Upgrading to 0.10
 
