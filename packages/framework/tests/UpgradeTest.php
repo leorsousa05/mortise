@@ -148,6 +148,43 @@ final class UpgradeTest extends SiteTestCase
         $this->assertSame(self::BOOK, $this->read('shared.php'));
     }
 
+    public function testStopsWhenPagesAreInBothPlaces(): void
+    {
+        $this->write(['src/pages/mine.mor' => 'x']);
+        $before = $this->tree();
+        [$code, , $errors] = $this->command('upgrade');
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('src/pages', $errors);
+        $this->assertSame($before, $this->tree());
+    }
+
+    public function testAFileThatCannotBeWrittenIsNotASuccess(): void
+    {
+        chmod("{$this->root}/.gitignore", 0444);
+        try {
+            [$code, , $errors] = $this->command('upgrade');
+        } finally {
+            chmod("{$this->root}/.gitignore", 0644);
+        }
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('.gitignore', $errors);
+    }
+
+    public function testReportsPhpInAnyFolderOfTheProject(): void
+    {
+        $this->write(['cron/clean.php' => "<?php\nrequire __DIR__ . '/../app/Bookings.php';\n"]);
+        $reports = array_map(fn ($d) => "{$d->code} {$d->file}:{$d->line}", (new Upgrade($this->root))->plan()['reports']);
+        sort($reports);
+        $this->assertSame(['E017 cron/clean.php:2', 'E037 cron/clean.php:2'], $reports);
+    }
+
+    public function testAFolderIgnoredFromTheTopStaysIgnored(): void
+    {
+        $this->write(['.gitignore' => "/app\n"]);
+        $this->upgrade();
+        $this->assertSame("/src/app\n", $this->read('.gitignore'));
+    }
+
     public function testFinishesAfterBeingStoppedHalfway(): void
     {
         mkdir("{$this->root}/src");

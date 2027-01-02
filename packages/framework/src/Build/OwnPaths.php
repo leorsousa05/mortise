@@ -5,7 +5,8 @@ namespace Mortise\Build;
 final class OwnPaths
 {
     /** Names that belong at the top of the project: a path that finds one under src/ was written for the old layout. */
-    private const TOP = ['config', 'data', 'dist', 'docs', 'public', 'storage', 'tests', 'vendor'];
+    private const TOP = ['config', 'data', 'dist', 'docs', 'public', 'storage', 'tests', 'vendor',
+        'cache', 'logs', 'uploads', 'var'];
 
     /**
      * shortcut: __DIR__ kept in a variable, or joined with DIRECTORY_SEPARATOR, is not followed; follow assignments
