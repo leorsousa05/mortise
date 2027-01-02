@@ -25,7 +25,36 @@ final class DevServer
 
     public function __construct(private readonly string $root, private readonly string $url) {}
 
+    private const RELOAD = <<<'JS'
+        const seen = document.currentScript.dataset.version;
+        setTimeout(async function poll() {
+            try {
+                const answer = await fetch('/_mortise/dev-version');
+                if (answer.ok && await answer.text() !== seen) return location.reload();
+            } catch {}
+            setTimeout(poll, 1000);
+        }, 1000);
+        JS;
+
     public function handle(Request $request): Response
+    {
+        // Reloading the answer to a form would ask to send it again. Files of public/ go out as they are.
+        if ($request->method !== 'GET' || self::file("{$this->root}/public", rawurldecode($request->path))) {
+            return $this->answer($request);
+        }
+        // Read before answering: an edit made while the page renders reloads it.
+        $version = $this->version();
+        $response = $this->answer($request);
+        if (!str_starts_with($response->headers['Content-Type'] ?? '', 'text/html')) {
+            return $response;
+        }
+        $script = "<script src=\"/_mortise/dev-reload.js\" data-version=\"$version\" defer></script>";
+        $at = strripos($response->body, '</body>');
+
+        return new Response($response->status, substr_replace($response->body, $script, $at === false ? strlen($response->body) : $at, 0), $response->headers);
+    }
+
+    private function answer(Request $request): Response
     {
         // Another site can point its own name at 127.0.0.1 and read this server through the browser.
         $port = parse_url($this->url, PHP_URL_PORT) ?? 80;
@@ -35,6 +64,12 @@ final class DevServer
         }
 
         $path = rawurldecode($request->path);
+        if ($path === '/_mortise/dev-version') {
+            return new Response(200, $this->version(), ['Content-Type' => self::TYPES['txt'], 'Cache-Control' => 'no-store']);
+        }
+        if ($path === '/_mortise/dev-reload.js') {
+            return new Response(200, self::RELOAD, ['Content-Type' => self::TYPES['js'], 'Cache-Control' => 'no-store']);
+        }
         if (!str_starts_with($path, '/_mortise/') && ($file = self::file("{$this->root}/public", $path))) {
             return $this->send($file);
         }
@@ -105,13 +140,7 @@ final class DevServer
         foreach (Files::all(dirname(__DIR__)) as $file => $path) {
             $state .= "$file " . filemtime($path) . "\n";
         }
-        foreach (['src/client', 'src/components', 'src/layouts', 'src/pages', 'config', 'public'] as $name) {
-            foreach (Files::all("{$this->root}/$name") as $file => $path) {
-                // Sources by content: a quick edit can keep both size and time. Pictures are too big for that.
-                $version = $name === 'public' ? filemtime($path) . ' ' . filesize($path) : hash_file('xxh128', $path);
-                $state .= "$name/$file $version\n";
-            }
-        }
+        $state .= $this->state(['src/client', 'src/components', 'src/layouts', 'src/pages', 'config', 'public']);
         $id = substr(hash('sha256', $state), 0, 12);
         $folder = "{$this->root}/.mortise/dev/$id";
         if (is_file("$folder/private/manifest.php")) {
@@ -125,6 +154,29 @@ final class DevServer
         }
 
         return [$folder, $problems];
+    }
+
+    /** What a page can come from, the classes and data that need no compiling included. */
+    private function version(): string
+    {
+        clearstatcache();
+
+        return substr(hash('sha256', $this->state(['src', 'config', 'public', 'data'])), 0, 12);
+    }
+
+    /** @param list<string> $folders */
+    private function state(array $folders): string
+    {
+        $state = '';
+        foreach ($folders as $name) {
+            foreach (Files::all("{$this->root}/$name") as $file => $path) {
+                // Sources by content: a quick edit can keep both size and time. Pictures and data are too big for that.
+                $version = $name === 'public' || $name === 'data' ? filemtime($path) . ' ' . filesize($path) : hash_file('xxh128', $path);
+                $state .= "$name/$file $version\n";
+            }
+        }
+
+        return $state;
     }
 
     /** A file inside the folder that may be shown: nothing hidden, and no link out. */
