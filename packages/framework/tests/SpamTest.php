@@ -79,6 +79,14 @@ final class SpamTest extends SiteTestCase
         $this->assertSame(303, $this->send(['x' => '1'], '2001:db8:0:2::1')->status);
     }
 
+    public function testIpv4AddressesWrittenAsIpv6StayApart(): void
+    {
+        $this->site(", 'spam' => 1");
+        $this->assertSame(303, $this->send(['x' => '1'], '::ffff:203.0.113.1')->status);
+        $this->assertSame(303, $this->send(['x' => '1'], '::ffff:203.0.113.2')->status);
+        $this->assertSame(429, $this->send(['x' => '1'], '::ffff:203.0.113.1')->status);
+    }
+
     public function testItCanBeTurnedOff(): void
     {
         $this->site(", 'spam' => false");

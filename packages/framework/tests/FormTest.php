@@ -132,15 +132,32 @@ test "x"
   visit "/shop/list"
   click "Other"
   expect at "/shop/done?mortise_extra=&q=1"
+  visit "/shop/list"
+  click "Here"
+  expect at "/shop/done"
+  visit "/shop/list"
+  click "Up"
+  expect at "/shop/done"
+  visit "/shop/list"
+  click "Find"
+  expect at "/shop/done?a=1"
 TEST;
         $failures = $this->run_($test, [
             'public/menu.txt' => 'soup',
             'src/pages/shop/done.mor' => "<Server>$head</Server>\n<p>done</p>",
             'src/pages/shop/list.mor' => "<Server>$head $submit</Server>\n"
                 . '<a href="#main">Top</a> <a href="?page=2">Two</a> <a href="/menu.txt">Menu</a>'
-                . '<form method="post" action="/shop/list/"><input type="hidden" name="q" value="1"><button>Send</button><button formmethod="get" formaction="done">Other</button></form>',
+                . '<form method="post" action="/shop/list/"><input type="hidden" name="q" value="1"><button>Send</button><button formmethod="get" formaction="done">Other</button></form>'
+                . '<form method="post" action="#f"><button>Here</button></form><a href="../shop/./done">Up</a>'
+                . '<form action="done#r"><input type="hidden" name="a" value="1"><button>Find</button></form>',
         ]);
         $this->assertSame([], $failures);
+    }
+
+    public function testABrokenSiteIsReportedOnce(): void
+    {
+        $failures = $this->run_("test \"a\"\n visit \"/\"\n\ntest \"b\"\n visit \"/\"\n", ['src/pages/index.mor' => '<Nope />']);
+        $this->assertStringNotContainsString('mkdir', implode("\n", $failures));
     }
 
     public function testASiteThatDoesNotCompileSaysWhy(): void
