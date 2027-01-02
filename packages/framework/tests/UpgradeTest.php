@@ -36,6 +36,7 @@ final class UpgradeTest extends SiteTestCase
             'LIVE.md' => 'old',
             'skills/mortise-website/SKILL.md' => 'old',
             'skills/mortise-website/notes.md' => 'mine',
+            'skills/mortise-website/references/looks.md' => 'shipped by 0.9.1',
             'skills/mine/SKILL.md' => 'mine',
             '.mortise-cache/lock' => '',
         ]);
@@ -215,6 +216,7 @@ final class UpgradeTest extends SiteTestCase
         $this->assertFileDoesNotExist("{$this->root}/skills/mortise-website/SKILL.md");
         $this->assertSame('mine', $this->read('skills/mortise-website/notes.md'));
         $this->assertSame('mine', $this->read('skills/mine/SKILL.md'));
+        $this->assertFileDoesNotExist("{$this->root}/skills/mortise-website/references/looks.md");
         $this->assertFileDoesNotExist("{$this->root}/.mortise-cache");
     }
 
