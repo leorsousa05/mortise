@@ -53,9 +53,13 @@ final class Schema
             '@type' => 'PostalAddress',
             'streetAddress' => self::text($street, 'localBusiness() street'),
             'addressLocality' => self::text($city, 'localBusiness() city'),
-            'postalCode' => self::text($postalCode, 'localBusiness() postalCode'),
-            'addressCountry' => self::text($country, 'localBusiness() country'),
         ]];
+        if ($postalCode !== null) {
+            $data['address']['postalCode'] = self::text($postalCode, 'localBusiness() postalCode');
+        }
+        if ($country !== null) {
+            $data['address']['addressCountry'] = self::text($country, 'localBusiness() country');
+        }
         if ($phone !== null) {
             $data['telephone'] = self::text($phone, 'localBusiness() phone');
         }

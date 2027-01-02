@@ -150,13 +150,13 @@ final class Head
      * The name comes from config/site.php.
      * @param string $street
      * @param string $city
-     * @param string $postalCode
-     * @param string $country
+     * @param ?string $postalCode
+     * @param ?string $country
      * @param ?string $phone
      * @param string|list<string>|null $hours 'Mo-Fr 07:00-16:00'
      * @param string $type a schema.org type such as 'Bakery'
      */
-    public function localBusiness(mixed $street, mixed $city, mixed $postalCode, mixed $country, mixed $phone = null, mixed $hours = null, mixed $type = 'LocalBusiness'): void
+    public function localBusiness(mixed $street, mixed $city, mixed $postalCode = null, mixed $country = null, mixed $phone = null, mixed $hours = null, mixed $type = 'LocalBusiness'): void
     {
         $this->fact(fn () => $this->remember('business', Schema::business($street, $city, $postalCode, $country, $phone, $hours, $type)));
     }
@@ -251,7 +251,12 @@ final class Head
             $steps[] = [ucfirst(str_replace(['-', '_'], ' ', $segment)), $step];
         }
         // This page is called what its title says; the others are not rendered now.
-        $steps[count($steps) - 1][0] = ($this->tags['title'][2] ?? '') ?: end($steps)[0];
+        $title = $this->tags['title'][2] ?? '';
+        // Titles end with the site's name, which the first step already says.
+        if ($name !== null) {
+            $title = preg_replace('~\s+[|·•–—-]\s+' . preg_quote($name, '~') . '$~u', '', $title) ?? $title;
+        }
+        $steps[count($steps) - 1][0] = $title ?: end($steps)[0];
         if (count($steps) > 1) {
             $this->trail($steps);
         }
