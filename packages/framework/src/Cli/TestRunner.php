@@ -43,7 +43,10 @@ final class TestRunner
     private ?array $ready = null;
     private static int $loaded = 0;
 
-    public function __construct(private readonly string $root) {}
+    public function __construct(private readonly string $root)
+    {
+        \Mortise\Runtime\Context::$root = $root;
+    }
 
     /**
      * @param ?string $only a file under tests/, or null for all of them

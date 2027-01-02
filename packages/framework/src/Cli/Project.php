@@ -14,7 +14,10 @@ use Mortise\Live\Parser as LiveParser;
 /** The commands that read or add files in a project. */
 final class Project
 {
-    public function __construct(private readonly string $root) {}
+    public function __construct(private readonly string $root)
+    {
+        \Mortise\Runtime\Context::$root = $root;
+    }
 
     /** @return list<array{name: string, file: string, props: list<array>, slots: list<string>, island: bool}> */
     public function components(): array

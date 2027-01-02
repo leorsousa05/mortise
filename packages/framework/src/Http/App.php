@@ -63,6 +63,8 @@ final class App
 
     public function serve(): void
     {
+        // Not in kernel(): dev and render call that with a folder in the cache.
+        \Mortise\Runtime\Context::$root = $this->private;
         $response = $this->kernel()->handle(Request::fromGlobals($_SERVER, $_GET, $_POST));
         http_response_code($response->status);
         foreach ($response->headers as $name => $value) {

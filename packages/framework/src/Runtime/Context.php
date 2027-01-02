@@ -7,4 +7,7 @@ use Mortise\Http\Request;
 final class Context
 {
     public static ?Request $request = null;
+
+    /** What root() starts from. */
+    public static ?string $root = null;
 }
