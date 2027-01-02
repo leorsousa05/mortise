@@ -154,6 +154,8 @@ export const round = (v) => {
   return v < 0 ? -halfUp(-v) : halfUp(v);
 };
 
+export const floor = (v) => (isNumber(v) ? Math.floor(v) : null);
+
 function extreme(values, pick) {
   const all = Array.isArray(values[0]) ? values[0] : values;
   return all.length && all.every(isNumber) ? pick(...all) : null;

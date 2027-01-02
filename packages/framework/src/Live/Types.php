@@ -490,10 +490,11 @@ final class Types
 
                 return $text;
             case 'round':
+            case 'floor':
             case 'min':
             case 'max':
                 foreach ($args as $i => $arg) {
-                    $shape = count($args) === 1 && $name !== 'round' && $shapes[0]->kind === 'list' ? $shapes[0]->item : $shapes[$i];
+                    $shape = count($args) === 1 && ($name === 'min' || $name === 'max') && $shapes[0]->kind === 'list' ? $shapes[0]->item : $shapes[$i];
                     $need($arg, ['number'], $shape);
                 }
 

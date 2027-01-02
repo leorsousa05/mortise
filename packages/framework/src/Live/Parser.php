@@ -11,7 +11,7 @@ final class Parser
     public const FUNCTIONS = [
         'length' => [1, 1], 'filter' => [2, 2], 'map' => [2, 2], 'find' => [2, 2], 'some' => [2, 2], 'every' => [2, 2],
         'sum' => [1, 2], 'sort' => [1, 2], 'slice' => [2, 3], 'includes' => [2, 2], 'join' => [2, 2],
-        'toLowerCase' => [1, 1], 'toUpperCase' => [1, 1], 'trim' => [1, 1], 'round' => [1, 1], 'min' => [1, 99], 'max' => [1, 99],
+        'toLowerCase' => [1, 1], 'toUpperCase' => [1, 1], 'trim' => [1, 1], 'round' => [1, 1], 'floor' => [1, 1], 'min' => [1, 99], 'max' => [1, 99],
         'formatMoney' => [2, 2], 'formatNumber' => [2, 2], 'addItem' => [2, 2], 'removeItem' => [2, 2], 'updateItem' => [3, 3],
     ];
     /** Loosest first. */
@@ -155,9 +155,10 @@ final class Parser
                 $block->computed[$name] = $parser->value();
             } elseif ($kind === 'action') {
                 $name = $declare();
-                $parser->expect('(');
                 $params = [];
-                while (!$parser->take(')')) {
+                // With nothing to pass, the brackets may be left out.
+                $open = $parser->take('(');
+                while ($open && !$parser->take(')')) {
                     $param = $parser->name();
                     if (in_array($param, $params, true)) {
                         $parser->fail("'$param' is a parameter twice");
