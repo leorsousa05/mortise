@@ -3,3 +3,5 @@ dist/
 dist.*/
 .mortise/
 storage/
+# Holds the password of the mail account.
+/config/mail.php
