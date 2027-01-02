@@ -115,6 +115,10 @@ Live components can hold others (values go down as attributes, `emit` sends news
 
 Run them as `vendor/bin/mortise`.
 
+## Upgrading to 0.9
+
+Run `composer require mortise/framework:^0.9` and `vendor/bin/mortise sync`. `floor` is now the name of a function in `<Live>`: rename an action or value with that name.
+
 ## Upgrading to 0.8
 
 Run `composer require mortise/framework:^0.8` and `vendor/bin/mortise sync`. `retry` is now a reserved word in `<Live>`: rename an action or value with that name.
