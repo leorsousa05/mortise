@@ -28,7 +28,7 @@ final class Upgrade
         if (!$old && !$done) {
             throw new \InvalidArgumentException('There is no pages/ or src/pages/ here: run it in the folder of the project');
         }
-        foreach ([...self::FOLDERS, 'src', 'docs', 'docs/mortise', 'skills', 'skills/mortise-website'] as $folder) {
+        foreach ([...self::FOLDERS, 'src', 'docs', 'docs/mortise', 'skills', 'skills/mortise-website', 'skills/mortise-website/references'] as $folder) {
             if (Files::isLink("{$this->root}/$folder")) {
                 throw new \InvalidArgumentException("$folder is a link; replace it with the folder it points to, then run this again");
             }
@@ -69,7 +69,9 @@ final class Upgrade
         // 0.9.1 shipped looks.md; "sync" never removed it.
         $shipped = ['references/looks.md', ...array_keys(Files::all(__DIR__ . '/../../../../skills/mortise-website'))];
         foreach (['LANGUAGE.md', 'LIVE.md', ...array_map(static fn (string $name) => "skills/mortise-website/$name", $shipped)] as $file) {
-            if (is_file("{$this->root}/$file")) {
+            // A file of the owner's can have the name of a guide: the framework's start with their titles.
+            $theirs = static fn (string $path) => !str_contains($file, '/') && !preg_match('/^# (Mortise|Live components)\b/', (string) file_get_contents($path, length: 40));
+            if (is_file($path = "{$this->root}/$file") && !$theirs($path)) {
                 $removes[] = $file;
             }
         }
@@ -184,7 +186,8 @@ final class Upgrade
                 continue;
             }
             $code = file_get_contents($path);
-            if (preg_match('~^src/app/[^/]+$~', $file) && ($new = OwnPaths::useRoot($code)) !== $code) {
+            // Writing through a link would change a file that other projects may share.
+            if (preg_match('~^src/app/[^/]+$~', $file) && !is_link($path) && ($new = OwnPaths::useRoot($code)) !== $code) {
                 $edits[$file] = $code = $new;
             }
             foreach (OwnPaths::uses($code, $file) as $use) {
