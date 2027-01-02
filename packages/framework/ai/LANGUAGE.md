@@ -20,7 +20,7 @@ A site is pages, layouts and components in `.mor` files, rendered by PHP. Pages 
 
 ```bash
 vendor/bin/mortise dev                     # http://127.0.0.1:8000, recompiles on change
-vendor/bin/mortise check --json            # renders every page and tries live components; [] means clean
+vendor/bin/mortise check --json            # renders every page and tries live components; [] means nothing to report
 vendor/bin/mortise render /contact --post name=Ann  # status and HTML, no server; --post really runs submit()
 vendor/bin/mortise context                 # start here: pages, components, src/app/ classes, files, as JSON
 vendor/bin/mortise build                   # writes dist/
@@ -224,9 +224,9 @@ Structured data has helpers. A wrong value is reported (E024); on a live page it
 | `$head->article(...)` | `author`, `published`; `modified`, `image` |
 | `$head->product(...)` | `price`, `currency`; `name` (else the title), `availability`, `brand`, `image` |
 | `$head->faq(...)` | `['question' => 'answer']`; the page must show each question |
-| `$head->localBusiness(...)` | `street`, `city`, `postalCode`, `country`; `phone`, `hours`, `type` |
+| `$head->localBusiness(...)` | `street`, `city`; `postalCode`, `country`, `phone`, `hours`, `type` |
 
-Arguments after the semicolon are optional. Dates are `'2026-03-01'` or `'2026-03-01T09:30+00:00'` (not a database's `'2026-03-01 09:30:00'`). `price` is a number such as `4.5`; `currency` a code such as `'EUR'`; `availability` one of `InStock OutOfStock PreOrder BackOrder PreSale SoldOut Discontinued InStoreOnly OnlineOnly LimitedAvailability MadeToOrder Reserved`. `hours` is `'Mo-Fr 07:00-16:00'` or a list of those. `type` is a schema.org name such as `'Bakery'`. Text goes in quotes, `postalCode` too. `localBusiness` needs `name` in `config/site.php`.
+Arguments after the semicolon are optional. Dates are `'2026-03-01'` or `'2026-03-01T09:30+00:00'` (not a database's `'2026-03-01 09:30:00'`). `price` is a number such as `4.5`; `currency` a code such as `'EUR'`; `availability` one of `InStock OutOfStock PreOrder BackOrder PreSale SoldOut Discontinued InStoreOnly OnlineOnly LimitedAvailability MadeToOrder Reserved`. `hours` is `'Mo-Fr 07:00-16:00'` or a list of those. `type` is a schema.org name such as `'Bakery'`. Text goes in quotes, `postalCode` too. `localBusiness` needs `name` in `config/site.php`; leave out what you do not know.
 
 ```mor src/pages/rye-bread.mor
 <Server>

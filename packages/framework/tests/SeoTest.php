@@ -192,6 +192,26 @@ final class SeoTest extends SiteTestCase
         $this->assertStringContainsString('"Shoes"', file_get_contents(glob("{$this->root}/dist/public/_html/*/shop/shoes/red/index.html")[0]));
     }
 
+    public function testABreadcrumbDoesNotRepeatTheNameOfTheSite(): void
+    {
+        $this->build([
+            'src/pages/a.mor' => self::page('Prices | Café & Co'),
+            'src/pages/b.mor' => self::page('Visit - Café & Co'),
+            'src/pages/c.mor' => self::page('Team · Café & Co'),
+            'src/pages/d.mor' => self::page('About Café & Co'),
+            'src/pages/e.mor' => self::page('Café & Co'),
+        ]);
+        foreach (['a' => 'Prices', 'b' => 'Visit', 'c' => 'Team', 'd' => 'About Café & Co', 'e' => 'Café & Co'] as $page => $name) {
+            $this->assertSame($name, $this->trail("/$page")[1][0]);
+        }
+    }
+
+    public function testLocalBusinessMayHaveNoPostcodeOrCountry(): void
+    {
+        $this->build(['src/pages/index.mor' => self::page('Home', "\$head->localBusiness(street: 'Rua A 1', city: 'Porto');")]);
+        $this->assertSame(['@type' => 'PostalAddress', 'streetAddress' => 'Rua A 1', 'addressLocality' => 'Porto'], $this->ld($this->get('/'))['LocalBusiness']['address']);
+    }
+
     public function testAParentThatMayNotBeThereIsLeftOut(): void
     {
         $this->build([

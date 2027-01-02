@@ -12,9 +12,9 @@ After every change:
 vendor/bin/mortise check --json
 ```
 
-Fix everything it reports; each entry says how. `[]` means the site is clean.
+Fix everything it reports; each entry says how. `[]` means nothing to report.
 
-A new site reports one warning, W003: it has no picture for shared links. Ask the user for one; never create or invent it. The same for facts you do not have (author, date, price, address).
+A new site reports one warning, W003: it has no picture for shared links. Ask the user for one; never create or invent it. Until they give you one, the work is done with that warning left. The same for facts you do not have (author, date, price, address).
 
 - See what an address answers, without a server: `vendor/bin/mortise render /about`. Send a form: add `--post name=value` for each field.
 - Run the site: `vendor/bin/mortise dev`. Write `dist/` for publishing: `vendor/bin/mortise build`.
