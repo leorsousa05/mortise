@@ -16,6 +16,7 @@ use Mortise\Live\Shape;
 use Mortise\Runtime\Component;
 use Mortise\Runtime\Renderer;
 use Mortise\Runtime\Saved;
+use Mortise\Runtime\Spam;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
@@ -613,6 +614,10 @@ final class TestRunner
                 continue;
             }
             $attributes = $element['attributes'];
+            // The trap of Mortise is not a field a visitor sees.
+            if (($attributes['name'] ?? null) === Spam::FIELD) {
+                continue;
+            }
             $name = $attributes['aria-label'] ?? null;
             foreach ($element['above'] as $parent) {
                 // The text of the label, without the field's own content.

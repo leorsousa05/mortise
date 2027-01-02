@@ -7,6 +7,7 @@ use Mortise\Runtime\Invalid;
 use Mortise\Runtime\NotFound;
 use Mortise\Runtime\Redirect;
 use Mortise\Runtime\Renderer;
+use Mortise\Runtime\Spam;
 
 /** Turns a request into a response, over classes that are already compiled and loaded. */
 final class Kernel
@@ -104,6 +105,18 @@ final class Kernel
             return $this->plain(405, 'Method not allowed', ['Allow' => 'GET, HEAD']);
         }
 
+        $limit = $this->site['spam'] ?? Spam::LIMIT;
+        if ($post && $limit !== false) {
+            if ($request->input(Spam::FIELD) !== '') {
+                // A robot is told it worked, so that it does not try another way.
+                return new Response(303, '', ['Location' => '/' . ltrim($request->path, '/\\')] + self::NEVER_CACHE);
+            }
+            if (!Spam::allows($request->ip(), $limit)) {
+                return $this->plain(429, 'Too many tries. Please wait ten minutes.', ['Retry-After' => '600'] + self::NEVER_CACHE);
+            }
+            $request = $request->without(Spam::FIELD);
+        }
+
         $status = 200;
         $private = $post || $page::DYNAMIC;
         Context::$request = $private ? $request : null;
@@ -139,8 +152,10 @@ final class Kernel
         $layout = $this->layouts[$page::LAYOUT]
             ?? throw new \LogicException('No layout named ' . $page::LAYOUT);
 
-        return (new Renderer($this->images, $this->site, $this->debug ? null : $this->log, $this->modules))
+        $html = (new Renderer($this->images, $this->site, $this->debug ? null : $this->log, $this->modules))
             ->page($page, $layout, $params, afterLoad: $afterLoad, path: $path, parents: $path === null ? [] : $this->parents($path));
+
+        return ($this->site['spam'] ?? null) === false ? $html : Spam::trap($html);
     }
 
     /** @return ?array<string, int|string> the props of the page at this address; null: there is none */
