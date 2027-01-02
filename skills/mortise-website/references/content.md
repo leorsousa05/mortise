@@ -14,12 +14,14 @@ Missing facts stay visibly missing, for example `[opening hours]`. List the gaps
 
 One page answers one question. A small business usually needs: home, what is offered, about, contact. Add a page only when it has something of its own to say. Link every page from somewhere.
 
-## A page, from top to bottom
+## What a page must answer
 
-1. **First screen:** what this is, for whom, and the main action. No slideshow, no "Welcome".
-2. **Proof:** the thing itself. Real photos, real prices, a sample, a real quote.
-3. **Detail:** what a visitor asks before acting. Questions and answers work well, with `$head->faq()`.
-4. **The action again**, and how to reach a person.
+In whatever order and form the design gives them, not as four bands down the page.
+
+- **At first sight:** what this is, for whom, and the main action. No slideshow, no "Welcome".
+- **Proof:** the thing itself. Real photos, real prices, a sample, a real quote.
+- **Detail:** what a visitor asks before acting. Questions and answers work well, with `$head->faq()`.
+- **Next step:** the action within reach where they decide, and how to reach a person.
 
 ## Writing
 

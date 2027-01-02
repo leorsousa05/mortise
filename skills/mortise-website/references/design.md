@@ -1,48 +1,30 @@
 # Design
 
-There is no template here, on purpose. You design every site from nothing: structure, type, colour, controls, pictures. Your first idea is the one you would have for any business, so the work below is mostly getting past it.
+You are the designer. There is no template or method here, on purpose: follow a procedure and every site comes out the same. Decide everything yourself, and take a real risk.
 
-## 1. Learn the business
+## Start from the business
 
-Who visits, what they came to do, and what this trade looks like in the real world: its objects, papers, tools, signs, rooms, the words it uses. Ask what the business already has (logo, lettering, photos, colours). If you can browse, study three real sites or printed pieces from the trade and note one thing each does that you would not have thought of.
+If it has a website or social pages, look at them, do not only read them: its logo, colours, photographs, the way it talks, what its customers see. That is your material, and no invented theme replaces it. Ask to use its pictures before you design, because they change what you will design. Keep what is theirs and rethink everything around it. If its owner would not recognise their business in your site, it is wrong, however neat.
 
-## 2. Write down the default, then drop it
+## Aim as high as a visitor expects
 
-In a few lines, describe the site you would make without thinking: its header, first screen, sections, typeface, colours, buttons. You may not build that. Typical of it: a top bar with the name left and links right, a big headline with a picture or widget beside it, horizontal bands stacked down the page, cards or ruled rows, square or pill buttons.
+Clean and correct is not enough: a page of headings, text, pictures and buttons looks old and cheap, however original its theme. A visitor expects a site that feels made for this business and alive under their hand:
 
-## 3. Three directions that share nothing
+- **It answers them.** Find what they want to work out (which one, how much, how many, when) and let them do it on the page.
+- **It moves with a reason.** Motion that belongs to the subject and shows what changed, not a fade on everything.
+- **It is drawn.** Icons, shapes, textures and illustrations of its own, where a generic set or nothing would be easier.
+- **It is finished.** Inner pages as ambitious as the home, a footer worth reaching, a menu that works well on a phone, and states for empty, sent and wrong.
 
-Sketch three, each one paragraph, that differ in **all** of these:
+These are a measure, not a list of parts: which of them, and in what form, is your invention.
 
-- **Organisation.** What the site *is*: a document, a counter, a wall, a timetable, a map, a catalogue, a conversation, one working screen, or something from the trade itself. Not "sections down a page" three times.
-- **Where navigation lives** and what it looks like.
-- **Type.** The letterforms, and how big, tight, loose or mixed they are.
-- **Colour and surface.** How much of the screen is colour, and what it feels like.
-- **Controls.** What a button, a field and a choice look like here.
-- **Pictures.** What is drawn, photographed or set in type.
+## Use what is on the machine
 
-Pick the one that could belong to no other business, and say why. Do not blend them back together.
+If design skills are installed, their fonts, icons, motion and drawing tools are your workshop. Take what serves your idea, and check the licence of what you copy. With no way to generate images, draw in code, and never pass a drawing off as a photograph of the business.
 
-## 4. Decide the rest yourself
+## Look, and look again
 
-- **Type.** Choose faces for this business and say why. A site needs its own: a licensed `.woff2` in `public/` with `@font-face` and `font-display: swap`. Ask the user before downloading one. Installed system fonts differ between devices, so they are a fallback.
-- **Every page** belongs to the direction, including inner pages, forms, empty and error states and the 404. Each is designed for what it holds, not as a title over text.
-- **Controls** are drawn for this site. No browser defaults, and not the shapes you used last.
-- **Pictures.** With no photos, make something with real detail in the direction's own manner. A flat icon-style drawing is the default; choose another way on purpose. Never invent a photo, a face or a customer.
-
-Write the CSS from an empty file: replace the starter's `public/site.css` and change `src/layouts/main.mor` freely. The starter's single centred column is not a decision you made.
-
-## 5. Look at it, then push it
-
-Run `vendor/bin/mortise dev` and screenshot every page, wide and at 390px. Use filled, empty and failed states. Ask of each screenshot:
-
-- Would someone mistake it for the default you wrote down? Then that part is not designed yet.
-- Change the name and the words: does it now suit a dentist? Then it is not this business.
-- Is anything squeezed, cut off, overlapping or lost on the phone?
-- Can the visitor do the thing they came for without hunting?
-
-Fix the weakest screen and look again, at least twice. If you cannot see the page, say so; do not call it designed.
+Write the CSS from an empty file; the starter's layout and styles are not a decision you made. The first version that works is a sketch. Look at every page in a browser, wide and narrow, ask what a stranger would call plain, and change that, as many times as it takes. If you cannot see it, say so.
 
 ## Limits
 
-These are for the visitor, and any direction can meet them: text contrast 4.5:1 (3:1 for large text), visible keyboard focus, targets of 44px, real links and buttons and labels, no sideways scrolling at 360px, motion that respects `prefers-reduced-motion`.
+These are for the visitor, and any idea can meet them: text contrast 4.5:1 (3:1 for large text), visible keyboard focus, targets of 44px, real links and buttons and labels, no sideways scrolling at 360px, motion that respects `prefers-reduced-motion`. Never invent a photo of the business, a face or a customer.

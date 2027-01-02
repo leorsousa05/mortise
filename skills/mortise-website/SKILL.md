@@ -23,7 +23,11 @@ A component that no page renders is not checked for runtime errors. Test every f
 - Choose a look that fits this business. A default that would suit any business suits none.
 - Design for a 360px screen first.
 - A screen that follows state (counter, search, filter, cart) is a `<Live>` component, not `<Client>`: read `docs/mortise/LIVE.md` first and cover it with `mortise test`.
-- Try HTML and CSS before an island. Never put secrets in `clientData()`: the visitor can read it.
+- Do with HTML and CSS what they can do, and add an island where it makes the visit better: a page that never answers the visitor feels dead. Never put secrets in `clientData()`: the visitor can read it.
+
+## A new site or a redesign
+
+Before writing any page, look at the business as it is today (its website, its social pages), ask to use its logo and photographs, and read the design reference below.
 
 ## Read what the task needs
 
