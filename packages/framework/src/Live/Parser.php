@@ -170,12 +170,15 @@ final class Parser
                 }
                 $parser->expect('=');
                 $block->actions[$name] = [$params, $parser->statement()];
+            } elseif (($previous ?? null) === 'action' && in_array($parser->peek(), ['=', '+=', '-=', '('], true)) {
+                $parser->fail("An action makes one change, so '$kind' cannot follow it here. Write the changes in the event, as in on:click={a = 0; b = 0}, or declare an action for each");
             } else {
                 $parser->fail("'$kind' cannot start a declaration: write fromServer, state, shared, saved, fetch, computed or action");
             }
             if ($parser->peek() !== null) {
                 $parser->expect(';');
             }
+            $previous = $kind;
         }
         // Also what is declared further down.
         foreach ($block->actions as $name => [$params]) {

@@ -48,6 +48,18 @@ final class LiveParserTest extends TestCase
         $this->assertSame($tree, self::tree(Parser::expression($code, 'a.mor', 1)));
     }
 
+    public function testSaysThatAnActionMakesOneChange(): void
+    {
+        foreach (['milk = 0', 'milk += 1', 'add(1)'] as $second) {
+            try {
+                Parser::block("action clear() = bread = 0; $second;", 'a.mor', 1);
+                $this->fail("$second was read");
+            } catch (CompileError $e) {
+                $this->assertStringContainsString('An action makes one change', $e->getMessage(), $second);
+            }
+        }
+    }
+
     public static function mistakes(): array
     {
         return [
