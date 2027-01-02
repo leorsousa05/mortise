@@ -39,6 +39,8 @@ final class Visitor
         if ($this->kernel) {
             return [];
         }
+        // A try that failed left its folder.
+        Files::delete($this->work);
         $builder = new Builder($this->root);
         if ($problems = $builder->compileTo($this->work, 'M' . bin2hex(random_bytes(6)) . '_')) {
             return $problems;
@@ -111,16 +113,33 @@ final class Visitor
         if (str_starts_with($address, self::URL . '/')) {
             return substr($address, strlen(self::URL));
         }
-        if (preg_match('~^([a-z][a-z0-9+.-]*:|/)~i', $address)) {
+        if (preg_match('~^([a-z][a-z0-9+.-]*:|//)~i', $address)) {
             return $address;
         }
-        $path = explode('?', explode('#', $from)[0])[0];
+        // The part after "#" is never sent to the server.
+        $address = explode('#', $address)[0];
+        $path = explode('?', $from)[0];
+        if ($address === '') {
+            return $from;
+        }
+        if ($address[0] === '?') {
+            return $path . $address;
+        }
+        [$to, $query] = [...explode('?', $address, 2), null];
+        $to = $to[0] === '/' ? $to : substr($path, 0, strrpos($path, '/') + 1) . $to;
+        $parts = [];
+        foreach (explode('/', $to) as $part) {
+            if ($part === '..') {
+                count($parts) > 1 && array_pop($parts);
+            } elseif ($part !== '.') {
+                $parts[] = $part;
+            }
+        }
+        if (preg_match('~/\.\.?$~', $to)) {
+            $parts[] = '';
+        }
 
-        return match (true) {
-            $address === '' => $from,
-            $address[0] === '?' => $path . $address,
-            default => substr($path, 0, strrpos($path, '/') + 1) . $address,
-        };
+        return implode('/', $parts) . ($query === null ? '' : "?$query");
     }
 
     /** @param array $field an element of the page */

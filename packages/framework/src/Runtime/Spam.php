@@ -47,7 +47,9 @@ final class Spam
             }
             // A visitor with IPv6 has a whole /64 of addresses to pick from, so that counts as one.
             $packed = @inet_pton($ip);
-            $who = hash_hmac('sha256', $packed !== false && strlen($packed) === 16 ? bin2hex(substr($packed, 0, 8)) : $ip, $salt);
+            // Not an IPv4 address written as IPv6: those all start alike.
+            $v6 = $packed !== false && strlen($packed) === 16 && !str_starts_with($packed, str_repeat("\0", 10) . "\xff\xff");
+            $who = hash_hmac('sha256', $v6 ? bin2hex(substr($packed, 0, 8)) : $ip, $salt);
             $allowed = count($seen[$who] ?? []) < $limit;
             if ($allowed) {
                 $seen[$who][] = time();
