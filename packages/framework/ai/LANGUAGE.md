@@ -29,7 +29,8 @@ vendor/bin/mortise make:page blog/[slug]   # a page that passes check
 vendor/bin/mortise make:component Card
 vendor/bin/mortise list --json             # components, their props and slots
 vendor/bin/mortise sync                    # updates this file, LIVE.md and the skills
-vendor/bin/mortise test                    # runs tests/*.test on live components
+vendor/bin/mortise test                    # runs tests/*.test: pages, forms, live components
+vendor/bin/mortise export orders           # CSV of what \Mortise\save('orders', …) kept
 vendor/bin/mortise guide live              # one part of the reference; no topic lists them
 ```
 
@@ -289,7 +290,9 @@ A layout is a file with `<slot />` where the page goes. A page hands it values w
 
 ## Forms
 
-A page with `function submit(Request $request)` accepts a `method="post"` form. It works on static pages too. Cross-site posts are refused automatically; there is no token to add. `submit()` must end with `redirect()` or `invalid()`: do not give it a return type. Sending mail, saving data and spam protection are your code, in `src/app/`.
+A page with `function submit(Request $request)` accepts a `method="post"` form. It works on static pages too. Cross-site posts are refused automatically; there is no token to add. `submit()` must end with `redirect()` or `invalid()`: do not give it a return type.
+
+Save first, then tell the owner: `\Mortise\save('messages', [...])` adds a dated line to `storage/messages.jsonl`. `\Mortise\mail($to, $subject, $text, replyTo: $email)` returns false and logs when it cannot send. It sends only on a built site, with PHPMailer (`composer require phpmailer/phpmailer`) and a `config/mail.php` returning `host`, `username`, `password` and optionally `port`, `from`: ask the user for them, never make them up, and keep that file out of git. In `dev` and in tests, mail goes to `storage/outbox.jsonl`. Spam protection is built in: a hidden field stops robots, and one address may post 20 times in ten minutes. `'spam' => 50` or `false` in `config/site.php` changes that.
 
 ```mor src/pages/contact.mor
 <Server>
@@ -298,7 +301,9 @@ A page with `function submit(Request $request)` accepts a `method="post"` form. 
       if (!filter_var($request->input('email'), FILTER_VALIDATE_EMAIL)) {
           invalid(['email' => 'Enter a valid email address.']);
       }
-      // Send or save the message here.
+      $email = $request->input('email');
+      \Mortise\save('messages', ['email' => $email]);
+      \Mortise\mail('owner@example.com', 'New message', "From $email", replyTo: $email);
       redirect('/thanks');
   }
 
@@ -319,17 +324,12 @@ A page with `function submit(Request $request)` accepts a `method="post"` form. 
 
 ```mor src/pages/thanks.mor
 <Server>
-  function head(Head $head): void
-  {
-      $head->title('Thank you');
-      $head->meta('robots', 'noindex');
-  }
+  function head(Head $head): void { $head->title('Thank you'); $head->meta('robots', 'noindex'); }
 </Server>
-
 <h1>Thank you</h1>
 ```
 
-`invalid()` shows the page again with `$errors` and `$old`; a second argument sets the status (422; `429` for too many tries). A form in a layout or component needs `action="/contact"`.
+`invalid()` shows the page again with `$errors` and `$old`; a second argument sets the status (422; `429` for too many tries). A form in a layout or component needs `action="/contact"`. Test every form with a page test (`visit "/contact"`, see Testing in `LIVE.md`).
 
 ## Images
 

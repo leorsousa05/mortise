@@ -15,7 +15,8 @@ Needs PHP 8.3+ and Apache 2.4 with `mod_rewrite` and `.htaccess` allowed.
 
 1. `vendor/bin/mortise build`
 2. Upload the content of `dist/public/` to the web root, and put `dist/private/` beside it, not inside.
-3. On later uploads, keep `private/storage/` on the host: it holds what visitors sent.
+3. If the site sends mail, check that `config/mail.php` went up inside `private/` and send one real message.
+4. On later uploads, keep `private/storage/` on the host: it holds what visitors sent.
 
 ## A host without PHP
 

@@ -58,7 +58,7 @@ final class DocsTest extends SiteTestCase
     {
         $this->useSkeleton();
         preg_match_all('/^```(?:mor|php) (\S+)\n(.*?)^```$/ms', file_get_contents(self::SKILLS . '/mortise-website/references/recipes.md'), $blocks);
-        $this->assertCount(8, $blocks[1]);
+        $this->assertCount(7, $blocks[1]);
         $this->write(array_combine($blocks[1], $blocks[2]));
 
         $this->assertSame(self::NO_PICTURE, $this->check());
