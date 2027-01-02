@@ -50,8 +50,10 @@ final class Files
             }
             usleep(100_000);
         }
-        // Once more, to report why.
-        rename($from, $to);
+        // A warning alone would pass for success where nothing turns it into an exception.
+        if (!@rename($from, $to)) {
+            throw new \RuntimeException("Could not move $from: " . (error_get_last()['message'] ?? 'unknown reason'));
+        }
     }
 
     /** @return array<string, string> path by name relative to the folder, sorted; linked folders are followed */

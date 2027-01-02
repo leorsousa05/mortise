@@ -32,8 +32,8 @@ final class UpgradeTest extends SiteTestCase
             'AGENTS.md' => self::AGENTS,
             'CLAUDE.md' => "@AGENTS.md\n",
             '.gitignore' => "vendor/\n.mortise-cache/\napp/secrets.php\n/pages/drafts/\nstorage/\n",
-            'LANGUAGE.md' => 'old',
-            'LIVE.md' => 'old',
+            'LANGUAGE.md' => "# Mortise: the language\nold\n",
+            'LIVE.md' => "# Live components\nold\n",
             'skills/mortise-website/SKILL.md' => 'old',
             'skills/mortise-website/notes.md' => 'mine',
             'skills/mortise-website/references/looks.md' => 'shipped by 0.9.1',
@@ -107,7 +107,7 @@ final class UpgradeTest extends SiteTestCase
 
     public static function linked(): array
     {
-        return [['pages'], ['skills']];
+        return [['pages'], ['skills'], ['skills/mortise-website/references']];
     }
 
     public function testAFailedMovePutsTheOthersBack(): void
@@ -123,6 +123,29 @@ final class UpgradeTest extends SiteTestCase
         }
         $this->assertSame($before, $this->tree());
         $this->assertFileDoesNotExist("{$this->root}/src");
+    }
+
+    public function testAMoveThatCannotBeDoneIsAnError(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        Files::move("{$this->root}/not-there", "{$this->root}/anywhere");
+    }
+
+    public function testKeepsAFileOfTheOwnersWithTheNameOfAGuide(): void
+    {
+        $this->write(['LANGUAGE.md' => "# Languages we speak\n"]);
+        $this->upgrade();
+        $this->assertSame("# Languages we speak\n", $this->read('LANGUAGE.md'));
+    }
+
+    public function testDoesNotWriteThroughALinkedClass(): void
+    {
+        rename("{$this->root}/app/Bookings.php", "{$this->root}/shared.php");
+        if (!@symlink("{$this->root}/shared.php", "{$this->root}/app/Bookings.php")) {
+            $this->markTestSkipped('No permission to make a symlink.');
+        }
+        $this->upgrade();
+        $this->assertSame(self::BOOK, $this->read('shared.php'));
     }
 
     public function testFinishesAfterBeingStoppedHalfway(): void
