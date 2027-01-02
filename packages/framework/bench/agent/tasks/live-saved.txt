@@ -1,0 +1,1 @@
+Add a page /shopping with buttons "Add bread" and "Add milk" and a button "Clear", showing "Bread: N" and "Milk: N", both starting at 0. "Clear" puts both back to 0. The visitor must find the same numbers after reloading the page or coming back the next day.

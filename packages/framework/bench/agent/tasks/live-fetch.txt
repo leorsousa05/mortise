@@ -1,0 +1,1 @@
+Add a page /market with the fruit prices in public/prices.json, which staff change during the day without building the site again, so the browser must read the file. Use a live component. Show each as in "Apple: 2 euros", "Loading prices" until they arrive, and "Prices unavailable" with a button "Retry" when the file cannot be read.
