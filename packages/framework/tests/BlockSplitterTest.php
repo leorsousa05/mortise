@@ -52,7 +52,7 @@ final class BlockSplitterTest extends TestCase
     }
     public function testReadsTheCapitalizedBlocks(): void
     {
-        $blocks = BlockSplitter::split("<Server>\nprop int \$a;\n</Server>\n<p></p>\n<Client>\nexport function mount() {}\n</Client>", 'components/A.mor');
+        $blocks = BlockSplitter::split("<Server>\nprop int \$a;\n</Server>\n<p></p>\n<Client>\nexport function mount() {}\n</Client>", 'src/components/A.mor');
         $this->assertStringContainsString('prop int', $blocks->server);
         $this->assertStringContainsString('mount', $blocks->client);
     }
@@ -61,7 +61,7 @@ final class BlockSplitterTest extends TestCase
     {
         foreach (['server' => 'Server', 'client' => 'Client'] as $old => $new) {
             try {
-                BlockSplitter::split("<$old>\n</$old>\n<p></p>", 'pages/a.mor');
+                BlockSplitter::split("<$old>\n</$old>\n<p></p>", 'src/pages/a.mor');
                 $this->fail("<$old> was accepted");
             } catch (CompileError $e) {
                 $this->assertStringContainsString("<$old> is now written <$new>", $e->getMessage());
@@ -73,7 +73,7 @@ final class BlockSplitterTest extends TestCase
     {
         foreach (['Server', 'Live', 'Client'] as $name) {
             try {
-                (new \Mortise\Compiler\ComponentMap())->add($name, "components/$name.mor", '<p></p>');
+                (new \Mortise\Compiler\ComponentMap())->add($name, "src/components/$name.mor", '<p></p>');
                 $this->fail("$name was accepted");
             } catch (CompileError $e) {
                 $this->assertStringContainsString('is a block name', $e->getMessage());
@@ -84,7 +84,7 @@ final class BlockSplitterTest extends TestCase
     {
         foreach (['<Server>', '<server>', '<SERVER>'] as $tag) {
             try {
-                \Mortise\Compiler\MarkupParser::parse("<div>\n  $tag</div>", 'pages/a.mor');
+                \Mortise\Compiler\MarkupParser::parse("<div>\n  $tag</div>", 'src/pages/a.mor');
                 $this->fail("$tag was accepted");
             } catch (CompileError $e) {
                 $this->assertStringContainsString('Write <Server> at the start of a line', $e->getMessage());

@@ -10,7 +10,7 @@ final class LiveFormsTest extends SiteTestCase
 {
     private function tests(string $component, string $steps): array
     {
-        $this->write(['components/Form.mor' => $component, 'tests/f.test' => $steps]);
+        $this->write(['src/components/Form.mor' => $component, 'tests/f.test' => $steps]);
 
         return (new TestRunner($this->root))->run();
     }
@@ -28,7 +28,7 @@ final class LiveFormsTest extends SiteTestCase
             . "<div><label>Bike <select bind:value={bike}>{#each bikes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}</select></label><p>chose {bike}</p></div>\n";
 
         $this->assertSame([], $this->tests($component, "test \"x\"\n  render <Form bikes={[{id: 1, name: 'Road'}, {id: 2, name: 'City'}]} />\n  expect text \"chose 2\"\n  type \"1\" into \"Bike\"\n  expect text \"chose 1\"\n"));
-        $this->write(['pages/index.mor' => "<Server>\n  function head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n</Server>\n<h1>T</h1>\n<Form bikes={[['id' => 1, 'name' => 'Road'], ['id' => 2, 'name' => 'City']]} client=\"load\" />"]);
+        $this->write(['src/pages/index.mor' => "<Server>\n  function head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n</Server>\n<h1>T</h1>\n<Form bikes={[['id' => 1, 'name' => 'Road'], ['id' => 2, 'name' => 'City']]} client=\"load\" />"]);
         $this->assertSame([], array_values(array_filter((new Builder($this->root))->build(), fn ($p) => $p->code[0] === 'E')));
         $this->assertStringContainsString('value="2" selected', preg_replace('/ data-[\w-]+(="[^"]*")?/', '', file_get_contents(glob("{$this->root}/dist/public/_html/*/index.html")[0])));
     }
@@ -65,7 +65,7 @@ final class LiveFormsTest extends SiteTestCase
     #[DataProvider('mistakes')]
     public function testMistakes(string $component, string $message): void
     {
-        $this->write(['components/Form.mor' => $component, 'pages/index.mor' => '<Form client="load" />']);
+        $this->write(['src/components/Form.mor' => $component, 'src/pages/index.mor' => '<Form client="load" />']);
         $said = (new Builder($this->root))->check();
 
         $this->assertStringContainsString($message, implode("\n", array_column($said, 'message')));
@@ -74,9 +74,9 @@ final class LiveFormsTest extends SiteTestCase
     public function testAFieldOfAFixedListIsNoChangeToOtherRows(): void
     {
         $this->write([
-            'components/Form.mor' => "<Server>\n  prop array \$bikes = [];\n</Server>\n<Live>\n  fromServer bikes: [{name: text}];\n  state one = 'a';\n  state me = {name: 'x'};\n  action rename = me.name = 'y';\n</Live>\n"
+            'src/components/Form.mor' => "<Server>\n  prop array \$bikes = [];\n</Server>\n<Live>\n  fromServer bikes: [{name: text}];\n  state one = 'a';\n  state me = {name: 'x'};\n  action rename = me.name = 'y';\n</Live>\n"
                 . "<div><select bind:value={one}>{#each bikes as b (b.name)}<option value={b.name}>{b.name}</option>{/each}</select><button on:click={rename()}>{me.name}</button></div>\n",
-            'pages/index.mor' => '<Form bikes={[]} client="load" />',
+            'src/pages/index.mor' => '<Form bikes={[]} client="load" />',
         ]);
 
         $this->assertStringNotContainsString('printed once', implode("\n", array_column((new Builder($this->root))->check(), 'message')));

@@ -33,15 +33,15 @@ final class PublishingTest extends SiteTestCase
 
     public function testHiddenFilesBesideTheCodeAreNotPublished(): void
     {
-        $this->write(['config/.env' => 'KEY=1', 'app/.env.local' => 'KEY=1', 'app/.cache/a.php' => '<?php', 'app/Shop.php' => '<?php final class Shop {}']);
+        $this->write(['config/.env' => 'KEY=1', 'src/app/.env.local' => 'KEY=1', 'src/app/.cache/a.php' => '<?php', 'src/app/Shop.php' => '<?php final class Shop {}']);
         $this->write(['.env' => 'KEY=1']);
         symlink("{$this->root}/.env", "{$this->root}/config/local.php");
         $this->assertSame([], (new Builder($this->root))->build());
         $private = "{$this->root}/dist/private";
         $this->assertFileDoesNotExist("$private/config/local.php");
         $this->assertFileExists("$private/config/site.php");
-        $this->assertFileExists("$private/app/Shop.php");
-        foreach (['config/.env', 'app/.env.local', 'app/.cache/a.php'] as $hidden) {
+        $this->assertFileExists("$private/src/app/Shop.php");
+        foreach (['config/.env', 'src/app/.env.local', 'src/app/.cache/a.php'] as $hidden) {
             $this->assertFileDoesNotExist("$private/$hidden");
         }
     }

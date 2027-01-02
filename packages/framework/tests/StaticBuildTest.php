@@ -11,11 +11,11 @@ final class StaticBuildTest extends SiteTestCase
         parent::setUp();
         $this->write([
             'config/site.php' => "<?php return ['url' => 'https://me.test/proj', 'name' => 'Site', 'image' => '/share.svg'];",
-            'client/a.js' => "export const a = 1;\n",
-            'components/I.mor' => "<i></i>\n<Client>\nimport 'client/a.js';\nexport function mount() {}\n</Client>\n",
-            'pages/index.mor' => self::HEAD . '<a href="/about">a</a><I />',
-            'pages/about.mor' => "<Server>\nfunction head(Head \$head): void { \$head->title('A'); \$head->description('A'); }\n</Server>\n<a href=\"/\">h</a><a href=\"about\">relative</a><pre>&lt;a href=\"/x\"&gt;</pre>",
-            'pages/404.mor' => self::HEAD . '<a href="/">home</a>',
+            'src/client/a.js' => "export const a = 1;\n",
+            'src/components/I.mor' => "<i></i>\n<Client>\nimport 'client/a.js';\nexport function mount() {}\n</Client>\n",
+            'src/pages/index.mor' => self::HEAD . '<a href="/about">a</a><I />',
+            'src/pages/about.mor' => "<Server>\nfunction head(Head \$head): void { \$head->title('A'); \$head->description('A'); }\n</Server>\n<a href=\"/\">h</a><a href=\"about\">relative</a><pre>&lt;a href=\"/x\"&gt;</pre>",
+            'src/pages/404.mor' => self::HEAD . '<a href="/">home</a>',
         ]);
     }
 
@@ -63,10 +63,10 @@ final class StaticBuildTest extends SiteTestCase
     {
         $head = "function head(Head \$head): void { \$head->title('F'); \$head->description('F'); }";
         $this->write([
-            'pages/live.mor' => "<Server>\ndynamic;\n$head\n</Server>\nx",
-            'pages/form.mor' => "<Server>\nfunction submit(Request \$r) { redirect('/'); }\n$head\n</Server>\nx",
+            'src/pages/live.mor' => "<Server>\ndynamic;\n$head\n</Server>\nx",
+            'src/pages/form.mor' => "<Server>\nfunction submit(Request \$r) { redirect('/'); }\n$head\n</Server>\nx",
         ]);
-        $expected = [['E029', 'pages/form.mor'], ['E029', 'pages/live.mor']];
+        $expected = [['E029', 'src/pages/form.mor'], ['E029', 'src/pages/live.mor']];
         $this->assertSame($expected, $this->codes((new Builder($this->root, true))->check()));
         $this->assertSame($expected, $this->codes((new Builder($this->root, true))->build()));
     }
@@ -80,7 +80,7 @@ final class StaticBuildTest extends SiteTestCase
 
     public function testAFileThatWouldReplaceAPageOrShowPhpSourceIsReported(): void
     {
-        $this->write(['public/about/index.html' => 'mine', 'pages/about.mor' => self::HEAD . 'x']);
+        $this->write(['public/about/index.html' => 'mine', 'src/pages/about.mor' => self::HEAD . 'x']);
         foreach (['tool.php', 'a.phtml', 'b.phar', 'c.php.bak', 'd.inc'] as $name) {
             $this->write(["public/$name" => '<?php $password = 1;']);
             $this->assertSame([['E017', "public/$name"]], $this->codes((new Builder($this->root, true))->build()), $name);
@@ -93,14 +93,14 @@ final class StaticBuildTest extends SiteTestCase
     public function testCheckReadsRelativeLinksFromThePagesFolder(): void
     {
         // Served from /about/, "about" means /about/about.
-        $this->assertSame([['E020', 'pages/about.mor']], $this->codes((new Builder($this->root, true))->check()));
+        $this->assertSame([['E020', 'src/pages/about.mor']], $this->codes((new Builder($this->root, true))->check()));
     }
 
     public function testTheWebsiteColoursCodeWithoutChangingOrRunningIt(): void
     {
         $site = dirname(__DIR__, 3) . '/site';
-        require_once "$site/app/Site.php";
-        $sources = array_map(file_get_contents(...), glob("$site/components/*.mor"));
+        require_once "$site/src/app/Site.php";
+        $sources = array_map(file_get_contents(...), glob("$site/src/components/*.mor"));
         foreach ([...$sources, '<p>{$_GET["q"]}</p>', "it's <script>x</script> & 'y'"] as $code) {
             $html = \Site::highlight($code);
             $this->assertSame($code, html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5));
@@ -121,10 +121,10 @@ final class StaticBuildTest extends SiteTestCase
             $this->markTestSkipped('The share picture needs GD.');
         }
         $site = __DIR__ . '/../../../site';
-        foreach (['client', 'components', 'pages'] as $folder) {
+        foreach (['src'] as $folder) {
             exec('rm -rf ' . escapeshellarg("{$this->root}/$folder"));
         }
-        foreach (['app', 'components', 'config', 'layouts', 'pages', 'public'] as $folder) {
+        foreach (['src', 'config', 'public'] as $folder) {
             exec('cp -r ' . escapeshellarg("$site/$folder") . ' ' . escapeshellarg($this->root));
         }
         $this->assertSame([], $this->codes((new Builder($this->root, true))->check()));

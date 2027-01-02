@@ -26,11 +26,11 @@ final class LivePartsTest extends TestCase
     {
         $map = new ComponentMap('Parts' . ++self::$next . '_');
         foreach ($sources as $name => $source) {
-            $map->add($name, "components/$name.mor", $source);
+            $map->add($name, "src/components/$name.mor", $source);
         }
         foreach ($sources as $name => $source) {
             $file = tempnam(sys_get_temp_dir(), 'live');
-            file_put_contents($file, (new Compiler($map))->compile($source, "components/$name.mor", $map->className($name)));
+            file_put_contents($file, (new Compiler($map))->compile($source, "src/components/$name.mor", $map->className($name)));
             require $file;
             unlink($file);
         }

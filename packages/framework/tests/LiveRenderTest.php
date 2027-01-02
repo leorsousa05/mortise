@@ -14,7 +14,7 @@ final class LiveRenderTest extends TestCase
     private static function render(string $source, array $props = []): string
     {
         $class = 'LiveRender' . ++self::$next;
-        $code = (new Compiler(new ComponentMap()))->compile($source, 'components/A.mor', $class);
+        $code = (new Compiler(new ComponentMap()))->compile($source, 'src/components/A.mor', $class);
         $file = tempnam(sys_get_temp_dir(), 'live');
         file_put_contents($file, $code);
         require $file;
@@ -36,7 +36,7 @@ final class LiveRenderTest extends TestCase
         $this->assertStringContainsString('data-island="/_mortise/a-', $html);
         $this->assertStringContainsString('data-when="visible"', $html);
 
-        $module = Compiler::island(self::COUNTER, 'components/A.mor')['code'];
+        $module = Compiler::island(self::COUNTER, 'src/components/A.mor')['code'];
         $this->assertStringContainsString('export function mount(el, context)', $module);
     }
 

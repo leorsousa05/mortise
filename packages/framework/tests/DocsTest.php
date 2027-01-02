@@ -22,7 +22,7 @@ final class DocsTest extends SiteTestCase
     /** Replaces the little test site with the one a new user gets. */
     private function useSkeleton(): void
     {
-        foreach (['config', 'layouts', 'pages', 'components', 'public'] as $folder) {
+        foreach (['config', 'src', 'public'] as $folder) {
             Files::delete("{$this->root}/$folder");
             Files::copy(self::SKELETON . "/$folder", "{$this->root}/$folder");
         }

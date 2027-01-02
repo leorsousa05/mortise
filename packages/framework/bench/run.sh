@@ -11,10 +11,10 @@ trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 # dash skips the EXIT trap on Ctrl-C unless the signal is turned into an exit.
 trap 'exit 130' INT TERM
 mkdir -p "$work"
-cp -r "$skeleton/config" "$skeleton/layouts" "$skeleton/pages" "$skeleton/components" "$skeleton/public" "$skeleton/app" "$work/"
+cp -r "$skeleton/config" "$skeleton/src" "$skeleton/public" "$work/"
 echo '{ "require": { "mortise/framework": "@dev" }, "repositories": [ { "type": "path", "url": "/framework" } ] }' > "$work/composer.json"
 echo "<?php return ['url' => 'http://localhost'];" > "$work/config/site.php"
-printf "<Server>\n  dynamic;\n  function head(Head \$head): void { \$head->title('Now'); \$head->description('Rendered on each request.'); }\n</Server>\n<p>{date('H:i:s')}</p>\n" > "$work/pages/now.mor"
+printf "<Server>\n  dynamic;\n  function head(Head \$head): void { \$head->title('Now'); \$head->description('Rendered on each request.'); }\n</Server>\n<p>{date('H:i:s')}</p>\n" > "$work/src/pages/now.mor"
 
 run() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$framework":/framework:ro -v "$work":/site -w /site composer:2 "$@"; }
 run composer install -q --no-dev

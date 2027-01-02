@@ -34,7 +34,7 @@ final class Builder
     private array $sources = [];
     /** @var ?list<string> compiled files still to lint; null: lint each as it is written */
     private ?array $unlinted = null;
-    /** @var ?array<string, string> the scripts in client/, read once */
+    /** @var ?array<string, string> the scripts in src/client/, read once */
     private ?array $shared = null;
     /** True for "check": dynamic pages are rendered too, and nothing is kept. */
     private bool $checking = false;
@@ -58,7 +58,7 @@ final class Builder
     public function __construct(private readonly string $root, private readonly bool $static = false)
     {
         \Mortise\Runtime\Context::$root = $root;
-        App::classes("$root/app");
+        App::classes("$root/src/app");
     }
 
     /** @return list<Diagnostic> empty when dist/ was written */
@@ -121,7 +121,7 @@ final class Builder
                 // What "mortise dev" would see, so that a form passes the same-origin test.
                 $url = 'http://127.0.0.1:8000';
                 $request = new Request($post === null ? 'GET' : 'POST', $path, $query, $post ?? [], ['origin' => $url]);
-                App::classes("{$this->root}/app");
+                App::classes("{$this->root}/src/app");
                 $log = static function (\Throwable $e) use (&$error): void {
                     $error = $e;
                 };
@@ -282,11 +282,11 @@ final class Builder
         foreach ($this->sources as $class => $file) {
             $compiled["$work/private/compiled/$class.php"] = $file;
         }
-        App::classes("{$this->root}/app");
+        App::classes("{$this->root}/src/app");
         array_push($this->problems, ...Checks::missingFunctions($compiled));
         foreach ($this->shared() as $file => $code) {
             if ($wrong = Checks::javascript($code)) {
-                $this->problem($file, $wrong[0], $wrong[1], Code::BadClient);
+                $this->problem("src/$file", $wrong[0], $wrong[1], Code::BadClient);
             }
         }
         if ($this->problems) {
@@ -294,7 +294,7 @@ final class Builder
         }
         $this->render($pages, $this->manifest($site, $pages, $layouts, $notFound), null);
 
-        $sources = [...$this->files('layouts'), ...$this->files('components'), ...$this->files('pages')];
+        $sources = [...$this->files('src/layouts'), ...$this->files('src/components'), ...$this->files('src/pages')];
         $checks = new Checks($this->root, $site, $sources, $this->router ?? new Router(), $this->known, $this->shared(), $this->static);
         array_push($this->problems, ...$checks->run($this->rendered));
     }
@@ -406,11 +406,11 @@ final class Builder
         copy("$resources/index.php", "$public/index.php");
         file_put_contents("$public/.htaccess", str_replace('{build}', $id, file_get_contents("$resources/htaccess")));
 
-        // data/ is what app/ reads: left behind, a page that works here fails on the host.
+        // data/ is what src/app/ reads: left behind, a page that works here fails on the host.
         foreach ($this->publishable('data') as $name => $path) {
             Files::copy($path, "$private/data/$name");
         }
-        foreach (['app', 'config'] as $folder) {
+        foreach (['src/app', 'config'] as $folder) {
             foreach (Files::all("{$this->root}/$folder") as $name => $path) {
                 // A .env left beside the code must not travel to the host.
                 if (!preg_match(DevServer::HIDDEN, $name) && !str_starts_with(basename((string) Files::real($path)), '.')) {
@@ -448,12 +448,12 @@ final class Builder
         return $assets;
     }
 
-    /** @return array<string, string> the scripts in client/, code by file */
+    /** @return array<string, string> the scripts in src/client/, code by file */
     private function shared(): array
     {
         if ($this->shared === null) {
             $this->shared = [];
-            foreach ($this->publishable('client') as $name => $path) {
+            foreach ($this->publishable('src/client') as $name => $path) {
                 if (str_ends_with($name, '.js')) {
                     $this->shared["client/$name"] = file_get_contents($path);
                 }
@@ -560,14 +560,14 @@ final class Builder
     private function compileEach(string $prefix, string $private, string $public): array
     {
         $map = new ComponentMap($prefix);
-        $components = $this->files('components');
+        $components = $this->files('src/components');
         foreach ($components as $file => $source) {
             $this->attempt(fn () => $map->add(basename($file, '.mor'), $file, $source));
         }
         $compiler = new Compiler($map, $this->language);
 
         $layouts = [];
-        foreach ($this->files('layouts') as $file => $source) {
+        foreach ($this->files('src/layouts') as $file => $source) {
             $class = $prefix . 'L_' . count($layouts);
             $this->emit($compiler, $source, $file, $class, false, $private, $public);
             $name = basename($file, '.mor');
@@ -584,10 +584,10 @@ final class Builder
         $notFound = null;
         $router = new Router();
         $count = 0;
-        foreach ($this->files('pages') as $file => $source) {
+        foreach ($this->files('src/pages') as $file => $source) {
             // Not count($pages): the 404 page takes a number without joining them.
             $class = $prefix . 'P_' . ++$count;
-            if (!preg_match('~^pages/((\[\w+\]|[\p{L}\p{M}\p{N}_-]+)(/|\.mor$))+$~Du', $file)) {
+            if (!preg_match('~^src/pages/((\[\w+\]|[\p{L}\p{M}\p{N}_-]+)(/|\.mor$))+$~Du', $file)) {
                 $this->problem($file, 1, 'A page file or folder name is letters, numbers, _ and -, or [name]');
                 continue;
             }
@@ -608,9 +608,9 @@ final class Builder
                 }
             }
             if (!isset($layouts[$server->layout ?? 'main'])) {
-                $this->problem($file, 1, 'There is no layouts/' . ($server->layout ?? 'main') . '.mor');
+                $this->problem($file, 1, 'There is no src/layouts/' . ($server->layout ?? 'main') . '.mor');
             }
-            if ($file === 'pages/404.mor') {
+            if ($file === 'src/pages/404.mor') {
                 $notFound = $class;
                 if ($server->dynamic) {
                     $this->problem($file, 1, 'The 404 page cannot be dynamic');
@@ -618,7 +618,7 @@ final class Builder
                 continue;
             }
 
-            $pattern = Router::pattern(substr($file, strlen('pages/')));
+            $pattern = Router::pattern(substr($file, strlen('src/pages/')));
             try {
                 $router->add($pattern, $class);
             } catch (\InvalidArgumentException $e) {
@@ -816,9 +816,9 @@ final class Builder
             $failure = null;
             $response = $kernel->handle(new Request('GET', '/__missing__.'));
             if ($response->status !== 404) {
-                $this->failed('pages/404.mor', '404', 500, $failure);
+                $this->failed('src/pages/404.mor', '404', 500, $failure);
             } elseif ($this->checking) {
-                $this->rendered[] = ['url' => '/404', 'file' => 'pages/404.mor', 'html' => $response->body];
+                $this->rendered[] = ['url' => '/404', 'file' => 'src/pages/404.mor', 'html' => $response->body];
             } elseif ($this->static) {
                 file_put_contents("$out/404.html", BasePath::add($response->body, $this->base));
             }
@@ -922,22 +922,22 @@ final class Builder
             default => $code->fix(),
         };
 
-        // app/ classes are not compiled: PHP's own file and line are the ones to open.
+        // src/app/ classes are not compiled: PHP's own file and line are the ones to open.
         // A wrong argument is the exception: it is fixed where it was passed, not in the class that refused it.
         $passed = $e instanceof \TypeError && preg_match('/, called in (.+?) on line (\d+)/', $e->getMessage(), $from) ? $from : null;
         // Both resolved: the root may be given with short Windows names, PHP's files are not.
-        $app = Files::real("{$this->root}/app");
+        $app = Files::real("{$this->root}/src/app");
         $thrown = (string) Files::real($passed[1] ?? $e->getFile());
         if ($app !== false && str_starts_with($thrown, "$app/")) {
             if (!$passed) {
                 $message .= " (called from $file:$line)";
             }
-            [$file, $line] = ['app' . substr($thrown, strlen($app)), $passed ? (int) $passed[2] : $e->getLine()];
+            [$file, $line] = ['src/app' . substr($thrown, strlen($app)), $passed ? (int) $passed[2] : $e->getLine()];
         }
 
         // A key that the layout's constructor refused can only come from the page's layoutProps().
         $class = $e->getTrace()[0]['class'] ?? '';
-        if (str_starts_with($e->getMessage(), 'Unknown prop:') && str_starts_with($sources[$class] ?? '', 'layouts/')) {
+        if (str_starts_with($e->getMessage(), 'Unknown prop:') && str_starts_with($sources[$class] ?? '', 'src/layouts/')) {
             $page = is_file("{$this->root}/$otherwise") ? file("{$this->root}/$otherwise") : [];
             $declared = preg_grep('/function\s+layoutProps\b/i', $page);
             [$file, $line] = [$otherwise, $declared ? array_key_first($declared) + 1 : 1];

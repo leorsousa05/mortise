@@ -10,7 +10,7 @@ final class App
     }
 
     /**
-     * The site's own classes, found by name: app/Shop/Cart.php holds Shop\Cart. Composer's
+     * The site's own classes, found by name: src/app/Shop/Cart.php holds Shop\Cart. Composer's
      * autoloader goes first; this one spares running it again after each new file.
      */
     public static function classes(string $folder): void
@@ -36,7 +36,7 @@ final class App
     public function kernel(bool $debug = false, ?string $url = null, ?\Closure $paths = null, ?\Closure $log = null): Kernel
     {
         $manifest = require "{$this->private}/manifest.php";
-        self::classes("{$this->private}/app");
+        self::classes("{$this->private}/src/app");
         spl_autoload_register(function (string $class): void {
             if (str_starts_with($class, 'M') && is_file($file = "{$this->private}/compiled/$class.php")) {
                 require $file;

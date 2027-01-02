@@ -6,7 +6,7 @@ Each passes `check`. Take the part you need and change names, words and look to 
 
 A page says which section it is with `layoutProps()`. No JavaScript: on a narrow screen the links wrap.
 
-```mor layouts/main.mor
+```mor src/layouts/main.mor
 <Server>
   prop string $section = '';
 </Server>
@@ -44,7 +44,7 @@ nav a { padding-block: 0.75rem; }
 
 Here the posts are in the class. They can come from files in `data/` instead.
 
-```php app/Articles.php
+```php src/app/Articles.php
 <?php
 
 final class Articles
@@ -57,7 +57,7 @@ final class Articles
 }
 ```
 
-```mor pages/blog/index.mor
+```mor src/pages/blog/index.mor
 <Server>
   function head(Head $head): void
   {
@@ -79,7 +79,7 @@ final class Articles
 </ul>
 ```
 
-```mor pages/blog/[slug].mor
+```mor src/pages/blog/[slug].mor
 <Server>
   prop string $slug;
   state array $article;
@@ -112,9 +112,9 @@ final class Articles
 
 ## Contact form that keeps the message
 
-It saves to `storage/`, refuses oversized input, and drops robots that fill the hidden field. It does not send mail or limit how often one visitor posts: add those in `app/` if the site needs them. Messages are personal data: say on the page what happens to them.
+It saves to `storage/`, refuses oversized input, and drops robots that fill the hidden field. It does not send mail or limit how often one visitor posts: add those in `src/app/` if the site needs them. Messages are personal data: say on the page what happens to them.
 
-```php app/Messages.php
+```php src/app/Messages.php
 <?php
 
 final class Messages
@@ -131,7 +131,7 @@ final class Messages
 }
 ```
 
-```mor pages/contact.mor
+```mor src/pages/contact.mor
 <Server>
   function submit(Request $request)
   {
@@ -191,7 +191,7 @@ input, textarea { width: min(100%, 32rem); box-sizing: border-box; }
 </style>
 ```
 
-```mor pages/thanks.mor
+```mor src/pages/thanks.mor
 <Server>
   function head(Head $head): void
   {
@@ -208,7 +208,7 @@ input, textarea { width: min(100%, 32rem); box-sizing: border-box; }
 
 The text is readable without JavaScript; the button appears once it works. `name@example.com` above is a placeholder: use the real address.
 
-```mor components/CopyText.mor
+```mor src/components/CopyText.mor
 <Server>
   prop string $text;
 </Server>

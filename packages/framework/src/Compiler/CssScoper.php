@@ -138,7 +138,7 @@ final class CssScoper
         }
         // The page's own <html> and <body> are in the layout, so from any other file these never match.
         $last = preg_split('/[\s>+\~]+/', preg_replace('/\\\\.|\([^()]*\)|\[[^]]*\]/s', '', $selector));
-        if (preg_match('~^(pages|components)/~', $this->file) && preg_match('/^(html|body|:root)(?![\w-])/i', end($last), $m)) {
+        if (preg_match('~^src/(pages|components)/~', $this->file) && preg_match('/^(html|body|:root)(?![\w-])/i', end($last), $m)) {
             $this->fail("'$selector' styles nothing here: {$m[1]} is in the layout; put the rule in the layout's <style> or in a file in public/");
         }
         $depth = 0;

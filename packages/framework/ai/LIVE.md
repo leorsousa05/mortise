@@ -4,7 +4,7 @@ A component whose screen follows its state. PHP renders the first view, so the c
 
 ## A counter
 
-```mor components/Tally.mor
+```mor src/components/Tally.mor
 <Server>
   prop int $start = 0;
 </Server>
@@ -23,7 +23,7 @@ A component whose screen follows its state. PHP renders the first view, so the c
 </div>
 ```
 
-```mor pages/tally.mor
+```mor src/pages/tally.mor
 <Server>
   function head(Head $head): void { $head->title('Tally counter'); $head->description('Count things up, one click at a time.'); }
 </Server>
@@ -34,7 +34,7 @@ A component whose screen follows its state. PHP renders the first view, so the c
 
 ## The block
 
-`<Live>` is in a file in `components/`, beside optional `<Server>` and `<style>`. The markup has exactly one element around it. `client="load"`, `"idle"` or `"visible"` (the default) says when it starts. Declarations end with `;`.
+`<Live>` is in a file in `src/components/`, beside optional `<Server>` and `<style>`. The markup has exactly one element around it. `client="load"`, `"idle"` or `"visible"` (the default) says when it starts. Declarations end with `;`.
 
 | Declaration | Meaning |
 | --- | --- |
@@ -75,7 +75,7 @@ It looks like JavaScript and is not: write names without `$`, and only what is l
 
 ## A list that filters
 
-```mor components/ProductSearch.mor
+```mor src/components/ProductSearch.mor
 <Server>
   prop array $products;
 </Server>
@@ -95,7 +95,7 @@ It looks like JavaScript and is not: write names without `$`, and only what is l
 </div>
 ```
 
-```mor pages/products.mor
+```mor src/pages/products.mor
 <Server>
   state array $products;
 
@@ -111,7 +111,7 @@ It looks like JavaScript and is not: write names without `$`, and only what is l
 
 The form posts to the page's `submit()` as usual (see LANGUAGE.md); the component only makes it nicer to fill in. Give the fields a `name` and the form `method="post"` and an `action`. `old` and `errors` are reserved names, so pass them on under others. A disabled button stops bad input in the browser only: `submit()` checks it again. The first view is printed disabled too and stays so without JavaScript: when visitors must be able to send without it, leave `disabled` out and let `submit()` answer.
 
-```mor components/Signup.mor
+```mor src/components/Signup.mor
 <Server>
   prop array $sent = [];
   prop array $wrong = [];
@@ -132,7 +132,7 @@ The form posts to the page's `submit()` as usual (see LANGUAGE.md); the componen
 </form>
 ```
 
-```mor pages/signup.mor
+```mor src/pages/signup.mor
 <Server>
   function submit(Request $request)
   {
@@ -172,7 +172,7 @@ The form posts to the page's `submit()` as usual (see LANGUAGE.md); the componen
 - In a `{#each}` or `{#if}`, a plain component or slot goes inside an element; `<Image>` can stand alone.
 - An island keeps its `client=`, and follows the component through `shared` and `store()`.
 
-```mor components/Badge.mor
+```mor src/components/Badge.mor
 <Server>
   prop string $label;
 </Server>
@@ -180,7 +180,7 @@ The form posts to the page's `submit()` as usual (see LANGUAGE.md); the componen
 <small>{$label}</small>
 ```
 
-```mor components/Gallery.mor
+```mor src/components/Gallery.mor
 <Server>
   prop array $pictures;
 </Server>
@@ -201,7 +201,7 @@ The form posts to the page's `submit()` as usual (see LANGUAGE.md); the componen
 </div>
 ```
 
-```mor pages/gallery.mor
+```mor src/pages/gallery.mor
 <Server>
   function head(Head $head): void { $head->title('Gallery'); $head->description('Our pictures, with search.'); }
 </Server>
@@ -216,7 +216,7 @@ The form posts to the page's `submit()` as usual (see LANGUAGE.md); the componen
 
 A live component can use others, also in `{#each}` and `{#if}`. Values go down as attributes, news comes up with `emit`.
 
-```mor components/SnackRow.mor
+```mor src/components/SnackRow.mor
 <Server>
   prop array $snack;
 </Server>
@@ -232,7 +232,7 @@ A live component can use others, also in `{#each}` and `{#if}`. Values go down a
 </li>
 ```
 
-```mor components/SnackList.mor
+```mor src/components/SnackList.mor
 <Server>
   prop array $snacks;
 </Server>
@@ -250,7 +250,7 @@ A live component can use others, also in `{#each}` and `{#if}`. Values go down a
 </div>
 ```
 
-```mor pages/snacks.mor
+```mor src/pages/snacks.mor
 <Server>
   function head(Head $head): void { $head->title('Snacks'); $head->description('Pick snacks and see the total.'); }
 </Server>
@@ -268,7 +268,7 @@ A live component can use others, also in `{#each}` and `{#if}`. Values go down a
 
 Components that are not inside one another, such as a buy button and a cart, share a value by declaring it the same way. Change it in events and actions as you change state.
 
-```mor components/BuyBread.mor
+```mor src/components/BuyBread.mor
 <Live>
   shared basket: [{id: number, name: text}] = [];
   action add(name) = basket = addItem(basket, {id: length(basket) + 1, name: name});
@@ -277,7 +277,7 @@ Components that are not inside one another, such as a buy button and a cart, sha
 <div><button on:click={add('Rye')}>Buy rye</button></div>
 ```
 
-```mor components/Basket.mor
+```mor src/components/Basket.mor
 <Live>
   shared basket: [{id: number, name: text}] = [];
 </Live>
@@ -288,7 +288,7 @@ Components that are not inside one another, such as a buy button and a cart, sha
 </div>
 ```
 
-```mor pages/bakery.mor
+```mor src/pages/bakery.mor
 <Server>
   function head(Head $head): void { $head->title('Bakery'); $head->description('Buy bread and see your basket.'); }
 </Server>
@@ -307,7 +307,7 @@ Components that are not inside one another, such as a buy button and a cart, sha
 
 `saved` is a `shared` value that the browser keeps between visits, such as a cart: it survives a reload and a form that comes back with an error. Copy this pattern whole.
 
-```mor components/OrderForm.mor
+```mor src/components/OrderForm.mor
 <Server>
   prop array $breads;
 </Server>
@@ -332,7 +332,7 @@ Components that are not inside one another, such as a buy button and a cart, sha
 </div>
 ```
 
-```mor pages/order.mor
+```mor src/pages/order.mor
 <Server>
   state array $breads;
 
@@ -367,7 +367,7 @@ Components that are not inside one another, such as a buy button and a cart, sha
 
 Nothing else can empty a saved value after the order, so the page that follows does it. Anyone who opens that page empties the cart, so link to it from nowhere else:
 
-```mor components/ForgetOrder.mor
+```mor src/components/ForgetOrder.mor
 <span hidden></span>
 
 <Client>
@@ -377,7 +377,7 @@ Nothing else can empty a saved value after the order, so the page that follows d
 </Client>
 ```
 
-```mor pages/order/thanks.mor
+```mor src/pages/order/thanks.mor
 <Server>
   function head(Head $head): void { $head->title('Thank you'); $head->description('Your order arrived.'); $head->meta('robots', 'noindex'); }
 </Server>
@@ -398,7 +398,7 @@ Nothing else can empty a saved value after the order, so the page that follows d
 
 `fetch` reads a JSON file in `public/` after the page is open, for what changes without a new build, such as stock. It says what the file holds, and gives three values: `stock`, `stock.loading` and `stock.error`.
 
-```mor components/Stock.mor
+```mor src/components/Stock.mor
 <Live>
   fetch stock: [{bread: text, left: number}] from '/stock.json';
   computed loaves = sum(stock, s => s.left);
@@ -414,7 +414,7 @@ Nothing else can empty a saved value after the order, so the page that follows d
 </div>
 ```
 
-```mor pages/stock.mor
+```mor src/pages/stock.mor
 <Server>
   function head(Head $head): void { $head->title('Bread left today'); $head->description('What is still on the shelf.'); }
 </Server>

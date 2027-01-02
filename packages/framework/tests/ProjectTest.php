@@ -9,9 +9,9 @@ final class ProjectTest extends SiteTestCase
 {
     public function testListsComponentsWithTheirProps(): void
     {
-        $this->write(['components/form/Input.mor' => "<Server>\nprop string \$name;\nprop int \$max = 10;\n</Server>\n<label><slot /><slot name=\"hint\" /></label>\n<Client>\nexport function mount() {}\n</Client>\n"]);
+        $this->write(['src/components/form/Input.mor' => "<Server>\nprop string \$name;\nprop int \$max = 10;\n</Server>\n<label><slot /><slot name=\"hint\" /></label>\n<Client>\nexport function mount() {}\n</Client>\n"]);
         $this->assertSame([[
-            'name' => 'Input', 'file' => 'components/form/Input.mor',
+            'name' => 'Input', 'file' => 'src/components/form/Input.mor',
             'props' => [
                 ['name' => 'name', 'type' => 'string', 'required' => true, 'default' => null],
                 ['name' => 'max', 'type' => 'int', 'required' => false, 'default' => '10'],
@@ -23,11 +23,11 @@ final class ProjectTest extends SiteTestCase
     public function testNewPagesAndComponentsPassCheck(): void
     {
         $project = new Project($this->root);
-        $this->assertSame('pages/about-us.mor', $project->makePage('about-us'));
-        $this->assertSame('pages/blog/index.mor', $project->makePage('blog/index.mor'));
-        $this->assertSame('pages/blog/[slug].mor', $project->makePage('blog/[slug]'));
-        $this->assertSame('components/form/Field.mor', $project->makeComponent('form/Field'));
-        $this->write(['pages/uses.mor' => self::HEAD . '<Field title="x" />']);
+        $this->assertSame('src/pages/about-us.mor', $project->makePage('about-us'));
+        $this->assertSame('src/pages/blog/index.mor', $project->makePage('blog/index.mor'));
+        $this->assertSame('src/pages/blog/[slug].mor', $project->makePage('blog/[slug]'));
+        $this->assertSame('src/components/form/Field.mor', $project->makeComponent('form/Field'));
+        $this->write(['src/pages/uses.mor' => self::HEAD . '<Field title="x" />']);
 
         $this->assertSame([], (new Builder($this->root))->check());
     }
@@ -66,7 +66,7 @@ final class ProjectTest extends SiteTestCase
     #[DataProvider('refused')]
     public function testRefusesBadOrTakenNames(string $method, string $name): void
     {
-        $this->write(['components/Taken.mor' => '<i></i>', 'pages/blog/index.mor' => 'x', 'pages/b/[slug].mor' => 'x']);
+        $this->write(['src/components/Taken.mor' => '<i></i>', 'src/pages/blog/index.mor' => 'x', 'src/pages/b/[slug].mor' => 'x']);
         $this->expectException(\InvalidArgumentException::class);
         (new Project($this->root))->$method($name);
     }
@@ -114,7 +114,7 @@ final class ProjectTest extends SiteTestCase
         $project->makePage('blog/[slug]');
         $project->makePage('news/index');
         $project->makePage('old/news/index');
-        $file = "{$this->root}/pages/blog/[slug].mor";
+        $file = "{$this->root}/src/pages/blog/[slug].mor";
         file_put_contents($file, str_replace('return [];', "return [['slug' => 'a'], ['slug' => 'b']];", file_get_contents($file)));
 
         $this->assertSame([], (new Builder($this->root))->check());

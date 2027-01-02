@@ -23,9 +23,9 @@ final class Project
     public function components(): array
     {
         $map = new ComponentMap();
-        foreach (Files::all("{$this->root}/components") as $name => $path) {
+        foreach (Files::all("{$this->root}/src/components") as $name => $path) {
             if (str_ends_with($name, '.mor')) {
-                $map->add(basename($name, '.mor'), "components/$name", file_get_contents($path));
+                $map->add(basename($name, '.mor'), "src/components/$name", file_get_contents($path));
             }
         }
 
@@ -92,19 +92,19 @@ final class Project
         }
 
         $router = new Router();
-        foreach ($this->sources('pages', '.mor') as $file) {
+        foreach ($this->sources('src/pages', '.mor') as $file) {
             $read($file, function (string $source) use ($file, &$context, $props, $router, $problem): void {
                 $blocks = BlockSplitter::split($source, $file);
                 $server = ServerBlock::parse($blocks->server ?? '', $blocks->serverLine ?: 1, $file);
-                if ($file !== 'pages/404.mor') {
+                if ($file !== 'src/pages/404.mor') {
                     try {
-                        $router->add(Router::pattern(substr($file, strlen('pages/'))), $file);
+                        $router->add(Router::pattern(substr($file, strlen('src/pages/'))), $file);
                     } catch (\InvalidArgumentException $e) {
                         $problem($file, 1, $e->getMessage());
                     }
                 }
                 $context['pages'][] = [
-                    'url' => $file === 'pages/404.mor' ? null : Router::pattern(substr($file, strlen('pages/'))),
+                    'url' => $file === 'src/pages/404.mor' ? null : Router::pattern(substr($file, strlen('src/pages/'))),
                     'file' => $file,
                     'layout' => $server->layout ?? 'main',
                     'props' => $props($server->props),
@@ -117,7 +117,7 @@ final class Project
         foreach (['layouts', 'components'] as $folder) {
             // One map for the folder, so that a name taken twice is noticed.
             $map = new ComponentMap();
-            foreach ($this->sources($folder, '.mor') as $file) {
+            foreach ($this->sources("src/$folder", '.mor') as $file) {
                 $read($file, function (string $source) use ($folder, $file, &$context, $props, $map): void {
                     // A layout is not a tag, so its name has no rules to keep.
                     $names = $folder === 'layouts' ? new ComponentMap() : $map;
@@ -142,7 +142,7 @@ final class Project
                 });
             }
         }
-        foreach ($this->sources('app', '.php') as $file) {
+        foreach ($this->sources('src/app', '.php') as $file) {
             if (($code = $contents($file)) === null) {
                 continue;
             }
@@ -155,7 +155,7 @@ final class Project
             }
             $context['app'][] = ['file' => $file, 'declares' => self::declared($code)];
         }
-        foreach ($this->sources('client', '.js') as $file) {
+        foreach ($this->sources('src/client', '.js') as $file) {
             if (($code = $contents($file)) !== null) {
                 $context['client'][] = ['file' => $file, 'exports' => self::exported($code)];
             }
@@ -276,19 +276,19 @@ final class Project
 
         // The same rules as the build: reserved and repeated names, and no two pages for one address.
         try {
-            ServerBlock::parse($server, 1, "pages/$name.mor");
+            ServerBlock::parse($server, 1, "src/pages/$name.mor");
         } catch (CompileError $e) {
             throw new \InvalidArgumentException($e->getMessage());
         }
         $router = new Router();
-        foreach (array_keys(Files::all("{$this->root}/pages")) as $existing) {
+        foreach (array_keys(Files::all("{$this->root}/src/pages")) as $existing) {
             str_ends_with($existing, '.mor') && $router->add(Router::pattern($existing), $existing);
         }
         $router->add(Router::pattern("$name.mor"), $name);
         // No two pages have the same address, so no two new pages have one description.
         $address = Router::pattern("$name.mor");
 
-        return $this->create("pages/$name.mor", <<<PAGE
+        return $this->create("src/pages/$name.mor", <<<PAGE
         <Server>
         $server  function head(Head \$head): void
           {
@@ -310,13 +310,13 @@ final class Project
             throw new \InvalidArgumentException("'$name' is not a component name such as Card or form/Input (\"Image\" is built in)");
         }
         // The tag is the file name alone, wherever the file is.
-        foreach (array_keys(Files::all("{$this->root}/components")) as $existing) {
+        foreach (array_keys(Files::all("{$this->root}/src/components")) as $existing) {
             if (strcasecmp(basename($existing, '.mor'), basename($name)) === 0) {
-                throw new \InvalidArgumentException("components/$existing already answers to <" . basename($name) . '>');
+                throw new \InvalidArgumentException("src/components/$existing already answers to <" . basename($name) . '>');
             }
         }
 
-        return $this->create("components/$name.mor", <<<'COMPONENT'
+        return $this->create("src/components/$name.mor", <<<'COMPONENT'
         <Server>
           prop string $title;
         </Server>

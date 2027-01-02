@@ -25,8 +25,8 @@ final class SiteCodeTest extends SiteTestCase
     {
         parent::setUp();
         $this->write([
-            'app/Shop/Greeting.php' => '<?php namespace Shop; final class Greeting { public static function text(): string { return "hello "; } }',
-            'pages/form.mor' => self::PAGE,
+            'src/app/Shop/Greeting.php' => '<?php namespace Shop; final class Greeting { public static function text(): string { return "hello "; } }',
+            'src/pages/form.mor' => self::PAGE,
         ]);
     }
 
@@ -48,10 +48,10 @@ final class SiteCodeTest extends SiteTestCase
     public function testALookupNeitherLoadsAFileTwiceNorLeavesApp(): void
     {
         $this->write([
-            'app/Tools.php' => '<?php namespace Shop; final class Tools {}',
+            'src/app/Tools.php' => '<?php namespace Shop; final class Tools {}',
             'outside.php' => '<?php throw new \LogicException("loaded from outside app/");',
         ]);
-        App::classes("{$this->root}/app");
+        App::classes("{$this->root}/src/app");
         // The file declares another name than its own, so both lookups come to it.
         $this->assertFalse(class_exists('Tools'));
         $this->assertFalse(class_exists('Tools'));

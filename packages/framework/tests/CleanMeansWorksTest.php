@@ -16,7 +16,7 @@ final class CleanMeansWorksTest extends SiteTestCase
 
     private function page(string $server, string $markup = 'x'): void
     {
-        $this->write(['pages/p.mor' => "<Server>\nfunction head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n$server</Server>\n$markup\n"]);
+        $this->write(['src/pages/p.mor' => "<Server>\nfunction head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n$server</Server>\n$markup\n"]);
     }
 
     /** @return iterable<string, array{string, string}> */
@@ -40,12 +40,12 @@ final class CleanMeansWorksTest extends SiteTestCase
         $this->page($server, $markup);
         $problems = $this->problems();
         $this->assertNotSame([], $problems);
-        $this->assertSame('pages/p.mor', $problems[0][1]);
+        $this->assertSame('src/pages/p.mor', $problems[0][1]);
     }
 
     public function testCorrectCodeIsNotReported(): void
     {
-        $this->write(['app/Orders.php' => '<?php final class Orders { public const LIMIT = 3; public static function save(string $a): void {} public function all(): array { return []; } }']);
+        $this->write(['src/app/Orders.php' => '<?php final class Orders { public const LIMIT = 3; public static function save(string $a): void {} public function all(): array { return []; } }']);
         $this->page(
             "state array \$items = [];\nstate int \$count = 0;\n"
             . "function load(): void { \$this->items = array_map(fn (string \$a): string => \$a, []); \$this->count = \$this->total(); try { new \\DateTime(); } catch (\\Exception|\\Error \$e) {} }\n"
@@ -74,27 +74,27 @@ final class CleanMeansWorksTest extends SiteTestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('valid')]
     public function testValidCodeIsLeftAlone(string $server, string $markup): void
     {
-        $this->write(['app/SharedBits.php' => '<?php trait SharedBits {}']);
+        $this->write(['src/app/SharedBits.php' => '<?php trait SharedBits {}']);
         $this->page($server, $markup);
         $this->assertSame([], $this->problems());
     }
 
     public function testALayoutWithoutASlotLosesThePage(): void
     {
-        $this->write(['layouts/main.mor' => '<!doctype html><html lang="en"><head></head><body><a href="/">home</a></body></html>']);
-        $this->assertSame([['E030', 'layouts/main.mor', 1]], $this->problems());
+        $this->write(['src/layouts/main.mor' => '<!doctype html><html lang="en"><head></head><body><a href="/">home</a></body></html>']);
+        $this->assertSame([['E030', 'src/layouts/main.mor', 1]], $this->problems());
     }
 
     public function testAFunctionNothingCallsIsAMisspelling(): void
     {
         $this->page("function laod(): void {}\n");
-        $this->assertSame([['E031', 'pages/p.mor', 3]], $this->problems());
+        $this->assertSame([['E031', 'src/pages/p.mor', 3]], $this->problems());
     }
 
     public function testAPageHookInAComponentNeverRuns(): void
     {
-        $this->write(['components/Card.mor' => "<Server>\nfunction submit() {}\n</Server>\n<p>c</p>"]);
-        $this->assertSame([['E031', 'components/Card.mor', 2]], $this->problems());
+        $this->write(['src/components/Card.mor' => "<Server>\nfunction submit() {}\n</Server>\n<p>c</p>"]);
+        $this->assertSame([['E031', 'src/components/Card.mor', 2]], $this->problems());
     }
 
     public function testBrokenBrowserCodeIsFound(): void
@@ -102,24 +102,24 @@ final class CleanMeansWorksTest extends SiteTestCase
         if (trim((string) shell_exec('node --version')) === '') {
             $this->markTestSkipped('node is not installed');
         }
-        $this->write(['components/Bad.mor' => "<div></div>\n<Client>\nexport function mount(el { nonsense ((\n</Client>\n"]);
-        $this->assertSame([['E015', 'components/Bad.mor', 3]], $this->problems());
+        $this->write(['src/components/Bad.mor' => "<div></div>\n<Client>\nexport function mount(el { nonsense ((\n</Client>\n"]);
+        $this->assertSame([['E015', 'src/components/Bad.mor', 3]], $this->problems());
     }
 
     public function testASlotInACommentIsNotASlot(): void
     {
         $this->write([
-            'components/Box.mor' => '<div><!-- <slot /> --><!--
+            'src/components/Box.mor' => '<div><!-- <slot /> --><!--
                 <slot name="head" />
             --></div>',
-            'pages/p.mor' => self::HEAD . '<Box>lost</Box>',
+            'src/pages/p.mor' => self::HEAD . '<Box>lost</Box>',
         ]);
-        $this->assertSame([['E012', 'pages/p.mor', 4]], $this->problems());
+        $this->assertSame([['E012', 'src/pages/p.mor', 4]], $this->problems());
     }
 
     public function testTwoLayoutsCannotShareAName(): void
     {
-        $this->write(['layouts/old/main.mor' => '<!doctype html><html lang="en"><head></head><body><slot /></body></html>']);
-        $this->assertSame([['E005', 'layouts/old/main.mor', 1]], $this->problems());
+        $this->write(['src/layouts/old/main.mor' => '<!doctype html><html lang="en"><head></head><body><slot /></body></html>']);
+        $this->assertSame([['E005', 'src/layouts/old/main.mor', 1]], $this->problems());
     }
 }
