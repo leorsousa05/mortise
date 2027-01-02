@@ -84,7 +84,7 @@ A component whose screen follows its state, written in a small language that loo
 <button on:click={count += 1}>Clicked {count} times</button>
 ```
 
-From 0.8, not yet released, live components can hold others (values go down as attributes, `emit` sends news up) and share values across a page with `shared`, or keep them between visits with `saved`. `<Image>`, plain and `<Client>` components and `<slot />` work inside them, where PHP can print them. `fetch` reads a JSON file of the site, with loading, error and `retry`.
+Live components can hold others (values go down as attributes, `emit` sends news up) and share values across a page with `shared`, or keep them between visits with `saved`. `<Image>`, plain and `<Client>` components and `<slot />` work inside them, where PHP can print them. `fetch` reads a JSON file of the site, with loading, error and `retry`.
 
 ## What you get
 
@@ -114,6 +114,10 @@ From 0.8, not yet released, live components can hold others (values go down as a
 | `mortise sync` | Updates the docs for agents in your project |
 
 Run them as `vendor/bin/mortise`.
+
+## Upgrading to 0.8
+
+Run `composer require mortise/framework:^0.8` and `vendor/bin/mortise sync`. `retry` is now a reserved word in `<Live>`: rename an action or value with that name.
 
 ## Upgrading to 0.7
 
