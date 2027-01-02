@@ -1,6 +1,6 @@
 # Mortise: the language
 
-A site is pages, layouts and components in `.mor` files, rendered by PHP. Pages are static HTML by default; JavaScript is sent only for components that ask for it. To design or publish a site, read `skills/mortise-website/SKILL.md`.
+A site is pages, layouts and components in `.mor` files, rendered by PHP. Pages are static HTML by default; JavaScript is sent only for components that ask for it. To design or publish a site, read `docs/mortise/website/SKILL.md`.
 
 ## Layout of a project
 

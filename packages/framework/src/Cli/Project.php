@@ -349,6 +349,15 @@ final class Project
         return $copied;
     }
 
+    /** @return list<string> the files written, from the project's top */
+    public function guides(): array
+    {
+        return [
+            ...$this->sync(__DIR__ . '/../../ai', 'docs/mortise/'),
+            ...$this->sync(__DIR__ . '/../../../../skills/mortise-website', 'docs/mortise/website/'),
+        ];
+    }
+
     /**
      * Copies the starter site into the project. A file that is there stays as it is.
      * @return array{list<string>, list<string>} the files written, and those kept

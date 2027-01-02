@@ -42,6 +42,14 @@ final class InitTest extends TestCase
         $this->assertStringContainsString('"config": {}', $composer);
     }
 
+    public function testANewSiteHasAClearTop(): void
+    {
+        $this->init();
+        (new Project($this->root))->guides();
+
+        $this->assertSame(['.gitignore', 'AGENTS.md', 'CLAUDE.md', 'config', 'docs', 'public', 'src'], array_values(array_diff(scandir($this->root), ['.', '..'])));
+    }
+
     public function testASecondRunChangesNothing(): void
     {
         file_put_contents("{$this->root}/composer.json", '{"scripts":{"test":"x"}}');

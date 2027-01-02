@@ -69,7 +69,7 @@ enum Code: string
             self::DuplicateKeyframes => 'Rename one: @keyframes names are shared by the whole site.',
             self::UnsetState => 'Set it in load(), or give it a default.',
             self::MissingFunction => 'Fix the name, or install the PHP extension that has it (mb_* is mbstring, image* is gd).',
-            self::BadFact => 'Pass the real value in the form LANGUAGE.md shows. If you do not know it, ask; leave the call out until then.',
+            self::BadFact => 'Pass the real value in the form docs/mortise/LANGUAGE.md shows. If you do not know it, ask; leave the call out until then.',
             self::DuplicateTitle => 'Give each page its own title that says what is on it.',
             self::DuplicateDescription => 'Write one sentence for each page about what that page offers.',
             self::PageLanguage => 'Write the language of the text on <html lang="..."> in the layout, the same as \'language\' in config/site.php.',
