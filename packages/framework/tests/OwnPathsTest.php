@@ -13,6 +13,7 @@ final class OwnPathsTest extends SiteTestCase
         return [
             'two up' => ["__DIR__ . '/../../storage'", true],
             'into a top folder name' => ["__DIR__ . '/../storage'", true],
+            'a folder for uploads' => ["__DIR__ . '/../uploads'", true],
             'interpolated' => ['__DIR__ . "/../storage/$x"', true],
             'dirname' => ["dirname(__DIR__) . '/storage'", true],
             'dirname alone is src/' => ['dirname(__DIR__)', true],

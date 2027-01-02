@@ -28,6 +28,9 @@ final class Upgrade
         if (!$old && !$done) {
             throw new \InvalidArgumentException('There is no pages/ or src/pages/ here: run it in the folder of the project');
         }
+        if (is_dir("{$this->root}/pages") && $done) {
+            throw new \InvalidArgumentException('pages/ and src/pages/ both exist; keep one of them, then run this again');
+        }
         foreach ([...self::FOLDERS, 'src', 'docs', 'docs/mortise', 'skills', 'skills/mortise-website', 'skills/mortise-website/references'] as $folder) {
             if (Files::isLink("{$this->root}/$folder")) {
                 throw new \InvalidArgumentException("$folder is a link; replace it with the folder it points to, then run this again");
@@ -60,6 +63,8 @@ final class Upgrade
             // A link would send the write somewhere else.
             if (is_link($path)) {
                 $reports[] = self::report(Code::Build, $file, 1, "$file is a link and names old folders; change it yourself");
+            } elseif (!is_writable($path)) {
+                throw new \InvalidArgumentException("$file cannot be written; allow it, then run this again");
             } else {
                 $edits[$file] = $new;
             }
@@ -90,13 +95,17 @@ final class Upgrade
         $this->move($plan['moves']);
         // Everything from here on can be done again, so a second run finishes what was stopped.
         foreach ($plan['edits'] as $file => $text) {
-            file_put_contents("{$this->root}/$file", $text);
+            if (@file_put_contents("{$this->root}/$file", $text) === false) {
+                throw new \RuntimeException("Could not write $file; run this again when it can be written");
+            }
         }
         if ($plan['guides']) {
             (new Project($this->root))->guides();
         }
         foreach ($plan['removes'] as $file) {
-            unlink("{$this->root}/$file");
+            if (!@unlink("{$this->root}/$file")) {
+                throw new \RuntimeException("Could not remove $file; run this again when it can be removed");
+            }
         }
         foreach (['skills/mortise-website/references', 'skills/mortise-website', 'skills'] as $folder) {
             if ($plan['removes'] && is_dir($path = "{$this->root}/$folder") && count(scandir($path)) === 2) {
@@ -163,7 +172,12 @@ final class Upgrade
                 $files["src/$folder/$name"] = $path;
             }
         }
-        foreach (['config', 'public', 'data', 'tests'] as $folder) {
+        // Any PHP of the project can reach into a folder that moves. Packages, builds and visitors' data are not its code.
+        $not = ['.', '..', 'src', 'vendor', 'dist', 'node_modules', 'storage', 'docs', ...self::FOLDERS];
+        foreach (array_diff(scandir($this->root), $not) as $folder) {
+            if ($folder[0] === '.') {
+                continue;
+            }
             foreach (Files::all("{$this->root}/$folder") as $name => $path) {
                 $files["$folder/$name"] = $path;
             }
@@ -193,7 +207,7 @@ final class Upgrade
             foreach (OwnPaths::uses($code, $file) as $use) {
                 $reports[] = self::pathReport($file, $use['line']);
             }
-            if (preg_match('~^(config|public)/~', $file)) {
+            if (!str_starts_with($file, 'src/')) {
                 foreach (\PhpToken::tokenize($code) as $token) {
                     if ($token->is([T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE])
                         && preg_match('~^' . self::OLD . '/|/' . self::OLD . '(/|$)~', trim($token->text, '\'"'))) {
@@ -241,7 +255,7 @@ final class Upgrade
     /** So that a file that was ignored stays ignored. */
     private static function ignored(string $text): string
     {
-        return preg_replace(['~\.mortise-cache~', '~^(!?/?)(' . self::OLD . '/)~m'], ['.mortise', '$1src/$2'], $text);
+        return preg_replace(['~\.mortise-cache~', '~^(!?/?)(' . self::OLD . '/)~m', '~^(!?/)(' . self::OLD . ')(?=\r?$)~m'], ['.mortise', '$1src/$2', '$1src/$2'], $text);
     }
 
     private static function pathReport(string $file, int $line): Diagnostic
