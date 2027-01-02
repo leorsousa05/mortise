@@ -23,6 +23,31 @@ final class DevServerTest extends SiteTestCase
         $this->assertSame(404, $this->get('/nope')->status);
     }
 
+    public function testAPageReloadsWhenASourceChanges(): void
+    {
+        $this->write(['src/app/Note.php' => '<?php // one', 'data/n.json' => '1']);
+        $body = $this->get('/')->body;
+        $version = $this->get('/_mortise/dev-version')->body;
+        $this->assertStringContainsString("<script src=\"/_mortise/dev-reload.js\" data-version=\"$version\" defer></script>", $body);
+        $this->assertStringContainsString('location.reload', $this->get('/_mortise/dev-reload.js')->body);
+        foreach (['src/pages/index.mor' => self::HEAD . '<p>new</p>', 'src/app/Note.php' => '<?php // two', 'data/n.json' => '22'] as $file => $content) {
+            $this->write([$file => $content]);
+            clearstatcache();
+            $this->assertNotSame($version, $version = $this->get('/_mortise/dev-version')->body, $file);
+        }
+    }
+
+    public function testTheProblemsPageReloadsTooAndOtherAnswersAreLeftAlone(): void
+    {
+        $this->write(['src/pages/index.mor' => '<Nope />', 'public/a.css' => 'p{}']);
+        $this->assertStringContainsString('dev-reload.js', $this->get('/')->body);
+        $this->assertSame('p{}', $this->get('/a.css')->body);
+        $this->write(['src/pages/index.mor' => self::HEAD . '<p>ok</p>', 'src/pages/s.mor' => "<Server>dynamic; function submit() { invalid(['a' => 'b']); }</Server>\n<p>form</p>"]);
+        $post = new Request('POST', '/s', headers: ['host' => 'localhost:8000', 'origin' => 'http://localhost:8000']);
+        // Reloading the answer to a form would ask to send it again.
+        $this->assertStringNotContainsString('dev-reload.js', (new DevServer($this->root, 'http://127.0.0.1:8000'))->handle($post)->body);
+    }
+
     public function testWaitsForAnotherServerOfTheSameProject(): void
     {
         $this->get('/');
@@ -118,7 +143,8 @@ final class DevServerTest extends SiteTestCase
         $this->assertSame(['body{}', 'text/css; charset=utf-8'], [$css->body, $css->headers['Content-Type']]);
         $this->assertSame('manual', $this->get('/docs/')->body);
         preg_match_all('~/_mortise/[\w.-]+\.js~', $this->get('/')->body, $scripts);
-        $this->assertCount(2, array_unique($scripts[0]));
+        // The island, the island runtime and the reload script of "dev".
+        $this->assertCount(3, array_unique($scripts[0]));
         foreach ($scripts[0] as $url) {
             $this->assertSame([200, 'text/javascript; charset=utf-8'], [$this->get($url)->status, $this->get($url)->headers['Content-Type']]);
         }

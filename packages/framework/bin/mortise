@@ -7,7 +7,7 @@ require $autoload;
 $usage = <<<'USAGE'
 Usage: mortise <command>
   init                    put the starter site in an empty project
-  dev [--port=8000]       serve the site locally, recompiling on change
+  dev [--port=8000]       serve the site locally, reloading the browser on change
   check [--json] [--static]  compile and render every page, and report problems
   build [--json] [--static]  write dist/; --static: plain files, no PHP on the host
   render /path [--post name=value]... [--json]  what that address answers; --post sends the form
@@ -56,12 +56,21 @@ if ($command === 'dev') {
     putenv("MORTISE_URL=http://127.0.0.1:$port");
     // Only this machine can reach it: it shows errors and paths.
     $server = ['-S', "127.0.0.1:$port", __DIR__ . '/../resources/dev.php'];
-    // Becoming the server, so that stopping this process stops it. A child would be left running.
-    if (function_exists('pcntl_exec')) {
-        pcntl_exec(PHP_BINARY, $server);
+    $process = proc_open([PHP_BINARY, ...$server], [2 => ['pipe', 'w']], $pipes);
+    // Stopping this process must stop the server too.
+    if (function_exists('pcntl_signal')) {
+        pcntl_async_signals(true);
+        foreach ([SIGINT, SIGTERM, SIGHUP] as $signal) {
+            pcntl_signal($signal, static fn () => proc_terminate($process), false);
+        }
     }
-    passthru(implode(' ', array_map(escapeshellarg(...), [PHP_BINARY, ...$server])), $code);
-    exit($code);
+    // PHP's server logs two lines a request, and an open page asks for changes every second.
+    while (($line = fgets($pipes[2])) !== false) {
+        if (!preg_match('~ (Accepted|Closing)\s*$|/_mortise/dev-version~', $line)) {
+            fwrite(STDERR, $line);
+        }
+    }
+    exit(proc_close($process));
 }
 
 try {

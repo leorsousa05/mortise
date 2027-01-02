@@ -108,7 +108,7 @@ Live components can hold others (values go down as attributes, `emit` sends news
 | Command | What it does |
 | --- | --- |
 | `mortise init` | Puts the starter site in the project, keeping files you have |
-| `mortise dev` | Serves the site and recompiles on change |
+| `mortise dev` | Serves the site, recompiles on change and reloads the browser |
 | `mortise check` | Renders every page, tries live components and reports problems (`--json`) |
 | `mortise test` | Runs `tests/*.test` on live components (`--json`) |
 | `mortise render /about` | Prints one page and its problems; `--post name=value` sends its form (`--json`) |
