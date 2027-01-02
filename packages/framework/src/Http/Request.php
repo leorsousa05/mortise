@@ -28,6 +28,12 @@ final class Request
         return is_string($this->post[$name] ?? null) ? $this->post[$name] : '';
     }
 
+    /** The same request with one posted field less. */
+    public function without(string $name): self
+    {
+        return new self($this->method, $this->path, $this->query, array_diff_key($this->post, [$name => 0]), $this->headers, $this->ip);
+    }
+
     /** A query parameter as text. */
     public function param(string $name): string
     {

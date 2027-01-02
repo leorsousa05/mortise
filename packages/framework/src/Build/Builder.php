@@ -530,6 +530,14 @@ final class Builder
             }
         }
         $this->language = $site['language'] ?? 'en';
+        // Posts from one address in ten minutes; false: no spam protection.
+        if (isset($config['spam'])) {
+            if ($config['spam'] === false || (is_int($config['spam']) && $config['spam'] > 0)) {
+                $site['spam'] = $config['spam'];
+            } else {
+                $this->problem('config/site.php', 1, "'spam' in config/site.php must be false or a number of posts, such as 20");
+            }
+        }
 
         return $site;
     }
