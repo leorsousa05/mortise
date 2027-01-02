@@ -35,11 +35,14 @@ async function browser(path, { fetch: answer = (url) => fetch(url), saved = [] }
   window.IntersectionObserver = window.requestIdleCallback = undefined;
   const dir = mkdtempSync(join(tmpdir(), 'bench-'));
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
-  const fetched = new Set();
-  const save = async (pathname) => {
+  // By promise: two components that import one file both wait until it is written.
+  const fetched = new Map();
+  const save = (pathname) => {
     const name = pathname.split('/').pop();
-    if (fetched.has(name)) return;
-    fetched.add(name);
+    if (!fetched.has(name)) fetched.set(name, download(pathname, name));
+    return fetched.get(name);
+  };
+  const download = async (pathname, name) => {
     const code = (await get(pathname)).body;
     for (const [, other] of code.matchAll(/\bfrom\s+'\.\/([\w-]+\.js)'/g)) await save(new URL(other, base + pathname).pathname);
     writeFileSync(join(dir, name), code);
