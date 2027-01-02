@@ -20,6 +20,41 @@ final class Shape
         };
     }
 
+    /** Why a reply or a file does not fit, naming the place; null when it does. */
+    public function wrong(mixed $value, string $at): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $fits = match ($this->kind) {
+            'number' => is_int($value) || is_float($value),
+            'text' => is_string($value),
+            'bool' => is_bool($value),
+            'list' => is_array($value) && array_is_list($value),
+            'record' => $value instanceof \stdClass || (is_array($value) && ($value === [] || !array_is_list($value))),
+            default => true,
+        };
+        if (!$fits) {
+            return "$at is " . (is_array($value) && array_is_list($value) ? 'a list' : get_debug_type($value)) . ", not $this";
+        }
+        if ($this->kind === 'list') {
+            foreach ($value as $i => $one) {
+                if (($why = $this->item->wrong($one, "{$at}[$i]")) !== null) {
+                    return $why;
+                }
+            }
+        }
+        $value = $this->kind === 'record' ? (array) $value : [];
+        foreach ($this->fields as $name => $field) {
+            $why = array_key_exists($name, $value) ? $field->wrong($value[$name], "$at.$name") : "$at.$name is missing";
+            if ($why !== null) {
+                return $why;
+            }
+        }
+
+        return null;
+    }
+
     /** A value from PHP, cut down to what is declared: a field that is not named never reaches the browser. */
     public function pick(mixed $value): mixed
     {

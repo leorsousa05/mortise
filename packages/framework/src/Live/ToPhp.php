@@ -18,6 +18,7 @@ final class ToPhp
             'record' => '(object) [' . implode(', ', array_map(fn ($key, $value) => var_export($key, true) . " => $value", $node->value, $args)) . ']',
             'and' => "(($args[0]) === true && ($args[1]) === true)",
             'or' => "(($args[0]) === true || ($args[1]) === true)",
+            'loading', 'error' => "\${$node->type}_{$node->value}",
             'coalesce' => "(($args[0]) ?? ($args[1]))",
             'cond' => "(($args[0]) === true ? ($args[1]) : ($args[2]))",
             'lambda' => "fn(\$l_{$node->value}) => $args[0]",
@@ -30,6 +31,11 @@ final class ToPhp
     {
         $code = '';
         foreach ($statements as $statement) {
+            if ($statement->type === 'call' && $statement->value === 'retry') {
+                $of = ($statement->args[0] ?? null)?->value;
+                $code .= "\$this->__retry('$of'); ";
+                continue;
+            }
             if ($statement->type === 'call') {
                 $args = array_map(fn (Node $n) => self::expression($n, $language), $statement->args);
                 if ($statement->value === 'emit') {

@@ -49,6 +49,7 @@ final class Builder
     /** The site's language, and whether any component is live. */
     private string $language = 'en';
     private bool $live = false;
+    private bool $fetches = false;
 
     /** Tenths of a second to wait for another run of this site to finish. */
     public int $patience = 600;
@@ -337,7 +338,7 @@ final class Builder
         }
         // Only a site with a live component gets these.
         if ($this->live) {
-            foreach (['ops.js' => LiveEmitter::opsSource(), 'live.js' => LiveEmitter::runtimeSource()] as $file => $code) {
+            foreach (['ops.js' => LiveEmitter::opsSource(), 'live.js' => LiveEmitter::runtimeSource()] + ($this->fetches ? ['fetch.js' => LiveEmitter::fetchSource()] : []) as $file => $code) {
                 file_put_contents($public . Islands::url($file, $code), $code);
             }
         }
@@ -644,9 +645,11 @@ final class Builder
             if ($island = Compiler::island($source, $file, $this->language, $compiler->map)) {
                 $blocks = BlockSplitter::split($source, $file);
                 $this->live = $this->live || $blocks->live !== null;
+                $this->fetches = $this->fetches || str_contains($island['code'], 'import { asker }');
                 file_put_contents($public . $island['url'], $island['code']);
                 if ($this->checking && $blocks->live !== null) {
                     $block = \Mortise\Live\Parser::block($blocks->live, $file, $blocks->liveLine);
+                    $this->checkFetched($file, $blocks->liveLine, $block);
                     foreach (\Mortise\Live\Emitter::unseen($block, \Mortise\Compiler\MarkupParser::parse($blocks->markup, $file, true)) as $hidden) {
                         $this->problem($file, $hidden, 'This {#if} starts false, so what is inside is not in the page', Code::HiddenContent);
                     }
@@ -661,6 +664,28 @@ final class Builder
                 }
             }
         });
+    }
+
+    /** A fetch of a fixed address must find its file, holding what it says. */
+    private function checkFetched(string $file, int $line, \Mortise\Live\LiveBlock $block): void
+    {
+        foreach ($block->fetch as $name => [$address, $shape]) {
+            if ($address->type !== 'literal' || !is_string($address->value)) {
+                continue;
+            }
+            $path = 'public' . rawurldecode(strtok($address->value, '?#'));
+            if (!is_file("{$this->root}/$path")) {
+                $this->problem($file, $line, "There is no $path, which fetch $name reads", Code::BrokenLink);
+                continue;
+            }
+            // A browser skips a byte order mark.
+            $data = json_decode(preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents("{$this->root}/$path")));
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                $this->problem($file, $line, "$path is not JSON, which fetch $name reads", Code::LiveType);
+            } elseif (($why = $shape->wrong($data, $name)) !== null) {
+                $this->problem($file, $line, "$path does not fit fetch $name: $why", Code::LiveType);
+            }
+        }
     }
 
     /** Some code parses but does not compile, such as "$this = 1". PHP itself is the judge. */

@@ -109,6 +109,20 @@ final class Types
         foreach ($this->block->shared as $name => [, $shape]) {
             $this->scope[$name] = $shape;
         }
+        foreach ($this->block->fetch as $name => [$address]) {
+            if ($wrong = $this->unreadable($address)) {
+                $this->problem("The address of '$name' cannot read '$wrong': use fromServer, state or shared values", $address->line);
+                continue;
+            }
+            $found = $this->shape($address);
+            if (!in_array($found->kind, ['text', 'null', 'any'], true)) {
+                $this->problem("The address of '$name' is a text, not $found", $address->line);
+            }
+        }
+        foreach ($this->block->fetch as $name => [, $shape]) {
+            $this->scope[$name] = $shape;
+            $this->fixed[$name] = 'is fetched';
+        }
         foreach ($this->block->computed as $name => $value) {
             $this->scope[$name] = $this->shape($value);
             $this->fixed[$name] = 'is computed';
@@ -124,8 +138,32 @@ final class Types
         }
     }
 
+    /** A computed or fetched name in an address: those are worked out after it. */
+    private function unreadable(Node $node): ?string
+    {
+        $later = $this->block->computed + $this->block->fetch;
+        if (in_array($node->type, ['name', 'loading', 'error'], true) && isset($later[$node->value])) {
+            return $node->value;
+        }
+        foreach ($node->args as $arg) {
+            if (($name = $this->unreadable($arg)) !== null) {
+                return $name;
+            }
+        }
+
+        return null;
+    }
+
     private function statement(Node $statement): void
     {
+        if ($statement->type === 'call' && $statement->value === 'retry') {
+            [$one] = $statement->args + [null];
+            if (count($statement->args) !== 1 || $one->type !== 'name' || !isset($this->block->fetch[$one->value])) {
+                $this->problem('Write retry(prices), with the name of a fetch', $statement->line);
+            }
+
+            return;
+        }
         if ($statement->type === 'call' && $statement->value === 'emit') {
             [$name, $value] = $statement->args + [null, null];
             if (count($statement->args) > 2 || $name?->type !== 'literal' || !is_string($name->value) || !preg_match('/^[a-z][A-Za-z]*$/', $name->value)) {
@@ -292,6 +330,9 @@ final class Types
                 $this->condition($node->args[0]);
 
                 return self::same($this->shape($node->args[1]), $this->shape($node->args[2]));
+            case 'loading':
+            case 'error':
+                return new Shape('bool');
             case 'lambda':
                 $this->problem('x => … stands only inside filter, map, find, some, every, sum or sort', $node->line);
 
@@ -309,6 +350,14 @@ final class Types
         $any = new Shape('any');
         $number = new Shape('number');
         $text = new Shape('text');
+        [$of, $part] = $node->args + [null, null];
+        if ($name === 'get' && $of->type === 'name' && isset($this->block->fetch[$of->value])
+            // A row by its place is fine, and so is a lambda parameter of the same name.
+            && is_string($part->value) && $part->value !== 'length' && ($this->scope[$of->value] ?? null) === $this->block->fetch[$of->value][1] && !isset($this->block->fetch[$of->value][1]->fields[$part->value])) {
+            $this->problem("'{$of->value}' is the data itself; there are {$of->value}.loading and {$of->value}.error", $node->line);
+
+            return $any;
+        }
         $operator = ['sub' => '-', 'mul' => '*', 'div' => '/', 'mod' => '%', 'neg' => '-'][$name] ?? null;
         if ($operator !== null) {
             foreach ($node->args as $arg) {

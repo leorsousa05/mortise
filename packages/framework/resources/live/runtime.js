@@ -17,7 +17,7 @@ const fits = (value, shape) => {
 export function live(el, ops, context, file, update, parts, shared = []) {
   const doc = el.ownerDocument;
   // This file sits in <the site's folder>/_mortise/.
-  const folder = context.folder ?? (import.meta.url.startsWith('http') ? new URL('..', import.meta.url).pathname : '/');
+  const folder = context.folder ??= (import.meta.url.startsWith('http') ? new URL('..', import.meta.url).pathname : '/');
   const fail = (line, error) => doc.defaultView.console.error(`${file}:${line}: ${error.message}`);
   const safely = (line, work) => {
     try {

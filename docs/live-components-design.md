@@ -127,11 +127,11 @@ What a visitor types before the component starts is read into its state, not ove
 
 ```
 shared cart: [{id: number, qty: number}] = [];
-fetch prices from '/prices.json';
+fetch prices: [{id: number, price: number}] from '/prices.json';
 ```
 
 - `shared` is one value for all live components on a page, built on today's `store()`, so islands can read it too. Declaring it twice with different shapes or first values is an error. The runtime wraps lists and single values for `store()`, which holds only records **(call)**. `saved` is the same, kept between visits with `persist`; a page empties it from a `<Client>` block.
-- `fetch` reads a JSON file or address of the same site **(call)**. The address may use state; a changed address cancels the older request, a late reply is ignored, and `retry(prices)` asks again **(call)**. It gives `prices`, `prices.loading` and `prices.error`. PHP renders the loading view, so content that matters for search belongs in props, not in `fetch`.
+- `fetch` reads a JSON file in `public/` **(call)**. Pages cannot answer JSON. Its code is a file of its own, under 1.5 KB compressed, that only components with a `fetch` load. The value is `null` while loading and after a failure. The address may use state; a changed address cancels the older request, a late reply is ignored, and `retry(prices)` asks again **(call)**. It gives `prices`, `prices.loading` and `prices.error`. PHP renders the loading view, so content that matters for search belongs in props, not in `fetch`.
 
 ## Testing (ideas borrowed from the Blood language)
 

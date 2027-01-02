@@ -10,7 +10,7 @@ use Mortise\Runtime\Renderer;
 use Mortise\Runtime\Islands;
 
 $out = $argv[1];
-foreach (['ops.js' => Emitter::opsSource(), 'live.js' => Emitter::runtimeSource()] as $name => $code) {
+foreach (['ops.js' => Emitter::opsSource(), 'live.js' => Emitter::runtimeSource(), 'fetch.js' => Emitter::fetchSource()] as $name => $code) {
     file_put_contents($out . '/' . basename(Islands::url($name, $code)), $code);
 }
 $all = json_decode(stream_get_contents(STDIN), true);

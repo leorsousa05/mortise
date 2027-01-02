@@ -22,6 +22,8 @@ abstract class Component
     protected array $__before = [];
     /** @var array<string, string> what a live component printed once, such as a plain component inside it */
     public array $__once = [];
+    /** @var array<string, array{mixed, mixed, bool, bool, \Mortise\Live\Shape}> address, value, loading, error and shape of each fetch */
+    public array $__fetches = [];
     /** What the parent last passed. */
     public array $__given = [];
     /** Which of its parent's components this one is; null for one a page or plain component holds. */
@@ -75,6 +77,21 @@ abstract class Component
         $this->__renderer->share($name, $value);
     }
 
+    /** A new address starts over; the page itself never asks, so it shows the loading view. */
+    protected function __fetched(string $name, mixed $address, \Mortise\Live\Shape $shape): array
+    {
+        if (($this->__fetches[$name][0] ?? false) !== $address) {
+            $this->__fetches[$name] = [$address, null, $address !== null, false, $shape];
+        }
+
+        return array_slice($this->__fetches[$name], 1, 3);
+    }
+
+    protected function __retry(string $name): void
+    {
+        unset($this->__fetches[$name]);
+    }
+
     protected function __emit(string $name, mixed $value = null): void
     {
         $this->__told[] = [$name, Render::copy($value)];
@@ -84,6 +101,7 @@ abstract class Component
     {
         $this->__live = Render::copy($this->__live);
         $this->__given = Render::copy($this->__given);
+        $this->__fetches = Render::copy($this->__fetches);
         $this->__children = array_map(fn (self $child) => clone $child, $this->__children);
         $this->__before = [];
     }

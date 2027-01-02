@@ -43,6 +43,7 @@ A component whose screen follows its state. PHP renders the first view, so the c
 | `state cart: [{id: number, qty: number}] = [];` | An empty list needs its shape |
 | `shared cart: [{id: number, qty: number}] = [];` | One value for every live component on the page (see below) |
 | `saved order: [{id: number, qty: number}] = [];` | Like `shared`, and kept in the browser between visits (see below) |
+| `fetch stock: [{id: number, left: number}] from '/stock.json';` | A JSON file of this site, read in the browser (see below) |
 | `computed found = …;` | Calculated from the others, and kept up to date |
 | `action add(p) = cart = addItem(cart, p);` | One change, named |
 
@@ -55,7 +56,7 @@ It looks like JavaScript and is not: write names without `$`, and only what is l
 - Values: numbers, `'text'`, `true`, `false`, `null`, `[1, 2]`, `{id: 1, qty: 2}`.
 - `+ - * / %`, `== != < <= > >=`, `&& || !`, `??`, `a ? b : c`, `item.name`, `list[0]`, `list.length`.
 - Functions: `length`, `filter(list, x => …)`, `map`, `find`, `some`, `every`, `sum(list, x => …)`, `sort(list, x => …)`, `slice(list, from, to)`, `includes(list or text, what)`, `join(list, ', ')`, `toLowerCase`, `toUpperCase`, `trim`, `round`, `min`, `max`, `formatMoney(value, 'EUR')`, `formatNumber(value, 2)`, `addItem(list, item)`, `removeItem(list, item)`, `updateItem(list, item, {qty: 2})`. `a.f(x)` is `f(a, x)`.
-- No loops, functions of your own, DOM or network.
+- No loops, functions of your own or DOM, and no network but `fetch`.
 - A condition is true or false: `count > 0`, not `count`.
 - State changes only in events and actions, with `=`, `+=`, `-=`; several are separated by `;`.
 
@@ -391,6 +392,52 @@ Nothing else can empty a saved value after the order, so the page that follows d
 - Adding or retyping a field drops what visitors had saved. Removing one does not: the old field stays in the copy.
 - PHP shows the first value until the script runs, and `mortise test` cannot reload a page.
 - A `<Client>` block using the same name passes `{ persist: true }` and keeps the value under `value`. With two tabs open, the last change wins.
+
+## Fetched data
+
+`fetch` reads a JSON file in `public/` after the page is open, for what changes without a new build, such as stock. It says what the file holds, and gives three values: `stock`, `stock.loading` and `stock.error`.
+
+```mor components/Stock.mor
+<Live>
+  fetch stock: [{bread: text, left: number}] from '/stock.json';
+  computed loaves = sum(stock, s => s.left);
+</Live>
+
+<div>
+  {#if stock.loading}<p>Looking in the shop…</p>{/if}
+  {#if stock.error}<p>We could not look. <button on:click={retry(stock)}>Try again</button></p>{/if}
+  <ul>
+    {#each stock as s (s.bread)}<li>{s.bread}: {s.left}</li>{/each}
+  </ul>
+  {#if !stock.loading && !stock.error}<p>{loaves} loaves left</p>{/if}
+</div>
+```
+
+```mor pages/stock.mor
+<Server>
+  function head(Head $head): void { $head->title('Bread left today'); $head->description('What is still on the shelf.'); }
+</Server>
+
+<h1>Bread left today</h1>
+<Stock client="load" />
+```
+
+- The value is `null` while it loads, after a failure and when its address is `null`. `length`, `sum` and `{#each}` take that as empty, so look at `.loading` and `.error` before saying there is nothing.
+- The address may follow `state`, `shared` and `fromServer`: `from id == null ? null : '/stock/' + id + '.json'`. A new address starts over, and a late reply is ignored. Nothing is encoded, so build it from ids, never from typed text.
+- The file holds what the shape says, or it is an error; fields you leave out are dropped. **The whole file is public**, also those.
+- Search engines and visitors without JavaScript see only the loading view: content that matters goes in a prop.
+- PHP cannot print what is fetched: no `<Image>`, plain component or `<Client>` block shows it. Handed to a live component, give a value to use until it arrives: `rows={stock ?? []}`.
+- `check` opens the file of a fixed address and compares it with the shape. A test answers with `reply`:
+
+```
+test "stock arrives after a failure"
+  render <Stock />
+  expect text "Looking"
+  reply "/stock.json" with error
+  click "Try again"
+  reply "/stock.json" with [{bread: 'Rye', left: 3}]
+  expect text "3 loaves left"
+```
 
 ## Testing
 
