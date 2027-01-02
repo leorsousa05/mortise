@@ -26,7 +26,7 @@ use Random\Randomizer;
  */
 final class TestRunner
 {
-    private const STEPS = 'Write visit "/path" or render <Name />, then click "…", type "…" into "…", reply "/file.json" with error (or a value), expect [no] text "…", expect at "/path", expect saved "name" with "…" or expect disabled "…" (or enabled)';
+    private const STEPS = 'Write visit "/path" or render <Name />, then click "…", type "…" into "…", reply "/file.json" with error (or a value), expect [no] text "…", expect at "/path", expect saved "name" with "…", expect mail to "a@b.c" with "…" or expect disabled "…" (or enabled)';
     private const BLOCKS = ['address', 'article', 'aside', 'br', 'button', 'dd', 'div', 'dl', 'dt', 'fieldset', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'label', 'li', 'main', 'nav', 'ol', 'option', 'p', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul'];
 
     /** @var list<Component> what the test rendered, side by side as on a page */
@@ -133,6 +133,8 @@ final class TestRunner
             }
         } elseif (preg_match('/^expect saved "(.*?)" with "(.*)"$/', $line, $m)) {
             $this->expectSaved($m[1], $m[2]);
+        } elseif (preg_match('/^expect mail to "(.*?)" with "(.*)"$/', $line, $m)) {
+            $this->expectSaved('outbox', $m[2], $m[1]);
         } elseif (preg_match('~^render <([A-Z]\w*)(.*?)/?>$~', $line, $m)) {
             $this->visiting = false;
             $this->render($m[1], $m[2]);
@@ -157,12 +159,16 @@ final class TestRunner
         }
     }
 
-    private function expectSaved(string $name, string $value): void
+    /** @param ?string $to only messages of mail() to this address */
+    private function expectSaved(string $name, string $value, ?string $to = null): void
     {
         if (!$this->visiting) {
             throw new \RuntimeException('Start the test with visit "/path"');
         }
         $lines = Saved::lines(Saved::file($name));
+        if ($to !== null) {
+            $lines = array_values(array_filter($lines, fn ($line) => ($line['to'] ?? null) === $to));
+        }
         foreach ($lines as $line) {
             $found = false;
             array_walk_recursive($line, function (mixed $one) use (&$found, $value): void {
@@ -171,6 +177,9 @@ final class TestRunner
             if ($found) {
                 return;
             }
+        }
+        if ($to !== null) {
+            throw new \RuntimeException($lines ? "No mail to $to has \"$value\"" : "No mail was sent to $to");
         }
         throw new \RuntimeException($lines ? "No line saved in \"$name\" has \"$value\"" : "Nothing was saved in \"$name\"");
     }

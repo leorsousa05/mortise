@@ -33,6 +33,15 @@ function invalid(array $errors, int $status = 422): never
 }
 
 namespace Mortise {
+    /**
+     * Sends a text message, with the settings of config/mail.php. False when it could not, and the
+     * reason is logged: save what a visitor sent before calling this.
+     */
+    function mail(string $to, string $subject, string $text, ?string $replyTo = null): bool
+    {
+        return Runtime\Mail::send($to, $subject, $text, $replyTo);
+    }
+
     /** Adds what a visitor sent, with the date, to storage/<name>.jsonl. */
     function save(string $name, array $data): void
     {

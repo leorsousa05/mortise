@@ -13,4 +13,7 @@ final class Context
 
     /** Where root('storage') leads in "mortise test", in place of the project's own. */
     public static ?string $storage = null;
+
+    /** Whether mail() really sends: only on a built site. */
+    public static bool $sends = false;
 }
