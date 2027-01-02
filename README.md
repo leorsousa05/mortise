@@ -32,7 +32,14 @@ Set `url`, `name` and `language` in `config/site.php`. Then open your coding age
 
 > Build a site for a barber shop: home, services with prices and a booking request form. Ask me for any fact you do not know.
 
-It reads `AGENTS.md` and `LANGUAGE.md`, which `init` puts there.
+It reads `AGENTS.md` and `docs/mortise/LANGUAGE.md`, which `init` puts there. The project looks like this:
+
+```
+src/          pages/, components/, layouts/, app/, client/: what you write
+public/       served as it is
+config/       site.php
+docs/mortise/ the reference and the website skill
+```
 
 <div align="center">
 <a href="https://leorsousa05.github.io/mortise/"><img src="https://raw.githubusercontent.com/leorsousa05/mortise/main/docs/assets/website.png" alt="Home page of the Mortise website: the words Say it. It ships. on yellow, a 3D wooden joint and the install command" width="720"></a>
@@ -70,7 +77,7 @@ export function mount(el, { data, on }) {
 </Client>
 ```
 
-Save it as `components/Hello.mor` and use it as `<Hello name="Ana" />`. CSS stays inside the component, and the script loads only on pages that use it.
+Save it as `src/components/Hello.mor` and use it as `<Hello name="Ana" />`. CSS stays inside the component, and the script loads only on pages that use it.
 
 ## Live components
 
@@ -92,7 +99,7 @@ Live components can hold others (values go down as attributes, `emit` sends news
 | --- | --- |
 | **Pages** | Routes from file names, layouts, components with typed props, slots, forms with cross-site protection |
 | **SEO** | `sitemap.xml`, `robots.txt`, `llms.txt`, canonical and share tags, breadcrumbs, `article()`, `product()`, `faq()`, `localBusiness()` |
-| **Browser** | Islands that load on demand, shared files in `client/`, a small shared `store`; island runtime under 3 KB gzip. A page with live components also loads about 8 KB gzip of shared script, plus about 1.5 KB where one uses `fetch` and a module for each component |
+| **Browser** | Islands that load on demand, shared files in `src/client/`, a small shared `store`; island runtime under 3 KB gzip. A page with live components also loads about 8 KB gzip of shared script, plus about 1.5 KB where one uses `fetch` and a module for each component |
 | **Speed** | Static pages served without starting PHP, `<Image>` with WebP copies and lazy loading |
 | **Agents** | One language reference, a [website-building skill](skills/mortise-website/SKILL.md) for any agent, `check --json` with a fix for each problem |
 
@@ -112,8 +119,22 @@ Live components can hold others (values go down as attributes, `emit` sends news
 | `mortise make:component Card` | New component |
 | `mortise list` | Components and their props (`--json`) |
 | `mortise sync` | Updates the docs for agents in your project |
+| `mortise upgrade` | Moves a 0.9 project to the `src/` layout (`--dry-run` shows the plan) |
 
 Run them as `vendor/bin/mortise`.
+
+## Upgrading to 0.10
+
+Your code moves into `src/`, and the guides into `docs/mortise/`. Commit or copy the project and stop `mortise dev`, then:
+
+```bash
+composer require mortise/framework:^0.10
+vendor/bin/mortise upgrade --dry-run
+vendor/bin/mortise upgrade
+vendor/bin/mortise check
+```
+
+`upgrade` moves the folders and rewrites `__DIR__ . '/../storage'` in `app/` to `\Mortise\root('storage')`. It lists every other path it cannot be sure of: fix those before you publish. On your host, keep `private/storage/`.
 
 ## Upgrading to 0.9
 
