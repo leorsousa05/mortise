@@ -467,6 +467,18 @@ test "buying fills the basket"
   expect text "1 in the basket"
 ```
 
-`click` takes the button, link or checkbox with that text, label or `aria-label`; `type` takes the field with that label, `aria-label` or placeholder. `expect disabled "Sign up"` and `expect enabled "Sign up"` look at a button or checkbox. Sending a form runs no `submit()`: try that with `vendor/bin/mortise render /signup --post email=x`.
+`click` takes the button, link or checkbox with that text, label or `aria-label`; `type` takes the field with that label, `aria-label` or placeholder. `expect disabled "Sign up"` and `expect enabled "Sign up"` look at a button or checkbox. In a component test, sending a form runs no `submit()`: test the page.
+
+A page test starts with `visit` and runs the real `submit()` with an empty `\Mortise\root('storage')` of its own; no mail is sent. Browser checks such as `required` are skipped, so that yours are tested.
+
+```
+test "a message is saved and the owner told"
+  visit "/contact"
+  type "ana@example.com" into "Email"
+  click "Send"
+  expect at "/thanks"
+  expect saved "messages" with "ana@example.com"
+  expect mail to "owner@example.com" with "ana@example.com"
+```
 
 `vendor/bin/mortise check` also clicks and types at random in every live component. When that breaks one (E036), the report ends with the shortest test that does it. For this it runs each live component's `load()`, also that of the ones inside and again when it fails, and the `head()` of those inside, with made-up values such as `'item 1'`: keep both to reading.

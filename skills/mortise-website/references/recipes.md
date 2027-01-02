@@ -112,32 +112,12 @@ final class Articles
 
 ## Contact form that keeps the message
 
-It saves to `storage/`, refuses oversized input, and drops robots that fill the hidden field. It does not send mail or limit how often one visitor posts: add those in `src/app/` if the site needs them. Messages are personal data: say on the page what happens to them.
-
-```php src/app/Messages.php
-<?php
-
-final class Messages
-{
-    public static function save(string $email, string $text): void
-    {
-        $folder = \Mortise\root('storage');
-        is_dir($folder) || mkdir($folder, 0700, true);
-        $line = json_encode(['at' => date('c'), 'email' => $email, 'text' => $text], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
-        if (file_put_contents("$folder/messages.jsonl", "$line\n", FILE_APPEND | LOCK_EX) === false) {
-            throw new \RuntimeException('The message was not saved');
-        }
-    }
-}
-```
+It saves with `\Mortise\save()`, refuses oversized input and tells the owner by mail (set that up as in `LANGUAGE.md`, Forms, or take the `mail` line out). Robots and floods are stopped by the framework. Messages are personal data: say on the page what happens to them. Test it with a page test in `tests/`.
 
 ```mor src/pages/contact.mor
 <Server>
   function submit(Request $request)
   {
-      if ($request->input('website') !== '') {
-          redirect('/thanks');
-      }
       $email = trim($request->input('email'));
       $text = trim($request->input('message'));
       $errors = [];
@@ -150,7 +130,9 @@ final class Messages
       if ($errors) {
           invalid($errors);
       }
-      \Messages::save($email, $text);
+      \Mortise\save('messages', ['email' => $email, 'text' => $text]);
+      // Saved first: a mail that fails loses nothing.
+      \Mortise\mail('owner@example.com', 'New message', "$text\n\nFrom $email", replyTo: $email);
       redirect('/thanks');
   }
 
@@ -178,7 +160,6 @@ final class Messages
     <textarea id="message" name="message" rows="6" maxlength="5000" required>{$old['message'] ?? ''}</textarea>
   </p>
   {#if isset($errors['message'])}<p role="alert">{$errors['message']}</p>{/if}
-  <p class="trap" aria-hidden="true"><label>Leave empty <input name="website" tabindex="-1" autocomplete="off"></label></p>
   <button>Send message</button>
 </form>
 <CopyText text="name@example.com" client="visible" />
@@ -187,7 +168,6 @@ final class Messages
 label { display: block; }
 input, textarea, button { font: inherit; padding: 0.6rem; }
 input, textarea { width: min(100%, 32rem); box-sizing: border-box; }
-.trap { position: absolute; left: -999rem; }
 </style>
 ```
 

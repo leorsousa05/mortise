@@ -14,7 +14,7 @@ description: Use for any work on a website built with Mortise - a new site, a pa
 3. After every change, run `vendor/bin/mortise check --json` and fix all of it.
 4. `check` does not run JavaScript or judge the design. Run `vendor/bin/mortise dev` and look at each page, narrow and wide, light and dark. If you cannot see it, say so.
 
-A component that no page renders is not checked for runtime errors. Try a form with `render /contact --post email=a@b.co`, which really runs `submit()`.
+A component that no page renders is not checked for runtime errors. Test every form with a `visit` test in `tests/` (`mortise test`); `render /contact --post` also runs `submit()`, but on the real `storage/`.
 
 ## Rules that decide quality
 
