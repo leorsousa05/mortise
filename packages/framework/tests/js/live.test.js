@@ -97,6 +97,13 @@ components.Box = component(SAVED, '<div><p>{length(box)}</p></div>');
 components.Label = { source: "<Server>\n  prop string $text;\n</Server>\n<em>{$text}</em>\n", props: null };
 components.Parts = component('state n = 0;',
   '<div><Label text="one" /><div class="slot"><slot /></div><button on:click={n += 1}>go</button><p>{n}</p></div>');
+components.Prices = component("state id = 1;\nfetch prices: [{id: number, name: text}] from id == 0 ? null : '/p/' + id + '.json';",
+  '<div><button class="next" on:click={id += 1}>n</button><button class="back" on:click={id -= 1}>b</button>'
+  + '<button class="again" on:click={retry(prices)}>r</button><s>{prices.loading ? \'wait\' : prices.error ? \'failed\' : \'ok\'}</s>'
+  + '<ul>{#each prices as p (p.id)}<li>{p.name}</li>{/each}</ul></div>');
+components.Odd = component("state path = '/../secret.json';\nfetch a: [number] from path;",
+  '<div><button class="a" on:click={path = \'//evil.test/a.json\'}>1</button><s>{a.error ? \'failed\' : \'wait\'}</s></div>');
+components.Typed = { source: "<Server>\n  prop ?string $path = null;\n</Server>\n<Live>\n  fromServer path: text;\n  fetch a: [number] from path;\n</Live>\n<div><s>{a.error ? 'failed' : 'wait'}</s></div>\n", props: {} };
 components.Shop = component('state open = false;', '<div><button class="open" on:click={open = !open}>o</button><Buy />{#if open}<Basket />{/if}</div>');
 
 const dir = mkdtempSync(join(tmpdir(), 'mortise-live-'));
@@ -430,4 +437,83 @@ test('what PHP printed once is left alone, whatever marks it holds', async () =>
   assert.equal(page.text('em'), 'one');
   assert.equal(page.text('.slot i'), 'said');
   assert.deepEqual(page.errors, []);
+});
+
+// jsdom has no fetch: replies are released by the test.
+async function fetching(name, data) {
+  const asked = [];
+  const module = await import(pathToFileURL(join(dir, pages[name].module)));
+  const { window } = new JSDOM(pages[name].html, { url: 'https://site.test/shop/' });
+  const errors = [];
+  window.console = { error: (...args) => errors.push(args.join(' ')) };
+  window.fetch = (url, options) => new Promise((resolve) => asked.push({ url, options, reply: (body, status = 200, from = url) => resolve({ ok: status === 200, status, url: from, json: async () => JSON.parse(body) }) }));
+  const el = window.document.querySelector('[data-island]');
+  const before = el.outerHTML;
+  module.mount(el, { data: { ...JSON.parse(el.dataset.props), ...data }, folder: '/shop/' });
+  const tick = () => new Promise((done) => setTimeout(done, 10));
+  await tick();
+  const text = (s) => el.querySelector(s).textContent;
+  const click = async (s) => { el.querySelector(s).click(); await tick(); };
+  const names = () => [...el.querySelectorAll('li')].map((li) => li.textContent);
+  return { el, before, errors, asked, tick, text, click, names };
+}
+
+test('fetch asks the site, shows loading, the reply, a failure and a retry', async () => {
+  const f = await fetching('Prices');
+  assert.equal(f.el.outerHTML, f.before);
+  assert.equal(f.asked[0].url, 'https://site.test/shop/p/1.json');
+  assert.equal(f.asked[0].options.mode, 'same-origin');
+  assert.equal(f.asked[0].options.cache, 'no-cache');
+  assert.equal(f.text('s'), 'wait');
+  f.asked[0].reply('', 404);
+  await f.tick();
+  assert.equal(f.text('s'), 'failed');
+  await f.click('.again');
+  assert.equal(f.text('s'), 'wait');
+  f.asked[1].reply('[{"id":1,"name":"<b>Rye</b>","cost":9}]');
+  await f.tick();
+  assert.equal(f.text('s'), 'ok');
+  assert.deepEqual(f.names(), ['<b>Rye</b>']);
+  assert.equal(f.el.querySelector('li b'), null);
+});
+
+test('a late reply is ignored, and one of another shape is an error with its place', async () => {
+  const f = await fetching('Prices');
+  await f.click('.next');
+  await f.click('.back');
+  assert.equal(f.asked.length, 3);
+  f.asked[1].reply('[{"id":2,"name":"late"}]');
+  f.asked[0].reply('[{"id":1,"name":"late"}]');
+  await f.tick();
+  assert.deepEqual(f.names(), []);
+  f.asked[2].reply('[{"id":1,"name":5}]');
+  await f.tick();
+  assert.equal(f.text('s'), 'failed');
+  assert.match(f.errors.join(), /prices\[0\]\.name/);
+  await f.click('.back');
+  assert.equal(f.text('s'), 'ok');
+  assert.equal(f.asked.length, 3);
+});
+
+test('an address that leaves the site or its folder is never asked', async () => {
+  const f = await fetching('Odd');
+  await f.click('.a');
+  assert.equal(f.asked.length, 0);
+  assert.equal(f.text('s'), 'failed');
+});
+
+test('fetch has its own small file', () => {
+  const size = gzipSync(readFileSync(new URL('../../resources/live/fetch.js', import.meta.url))).length;
+  assert.ok(size < 1536, `${size} bytes`);
+});
+
+test('fetch never asks through .. or an encoded slash, nor takes a redirect out of the folder', async () => {
+  for (const [path, asks] of [['/p/../secret.json', 0], ['/p/..%2f..%2fadmin.json', 0], ['/p/%5cx.json', 0], ['/ok.json', 1]]) {
+    const f = await fetching('Typed', { path });
+    assert.equal(f.asked.length, asks, path);
+    if (!asks) continue;
+    f.asked[0].reply('[1]', 200, 'https://site.test/elsewhere.json');
+    await f.tick();
+    assert.equal(f.text('s'), 'failed');
+  }
 });

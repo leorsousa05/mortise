@@ -133,6 +133,9 @@ final class Emitter
             $values .= "\$l_$name = \$this->__shared('$name', " . $this->toPhp($value) . '); ';
         }
         $computed = '';
+        foreach ($block->fetch as $name => [$address, $shape]) {
+            $computed .= "[\$l_$name, \$loading_$name, \$error_$name] = \$this->__fetched('$name', " . $this->toPhp($address) . ', ' . self::shape($shape) . '); ';
+        }
         foreach ($block->computed as $name => $value) {
             $computed .= "\$l_$name = " . $this->toPhp($value) . '; ';
         }
@@ -145,8 +148,11 @@ final class Emitter
             . " \$this->__live = [$state];";
 
         // What "mortise test" does instead of a browser: one event, on the state it keeps.
-        $all = array_keys($block->fromServer + $block->state + $block->shared + $block->computed);
+        $all = array_keys($block->fromServer + $block->state + $block->shared + $block->fetch + $block->computed);
         $references = [...array_map(fn ($n) => "&\$l_$n", $all), ...array_map(fn ($n) => "&\$a_$n", array_keys($block->actions))];
+        foreach (array_keys($block->fetch) as $name) {
+            array_push($references, "&\$loading_$name", "&\$error_$name");
+        }
         $use = $references ? ' use (' . implode(', ', $references) . ')' : '';
         $actions = '';
         foreach ($block->actions as $name => [$params, $statement]) {
@@ -183,6 +189,13 @@ final class Emitter
             $shared[] = "['$name', " . json_encode(self::plain($shape), JSON_THROW_ON_ERROR) . ", $first, () => l_$name, (value) => { l_$name = value; }" . (isset($block->saved[$name]) ? ', true]' : ']');
         }
         $update = '';
+        $file = json_encode($this->file, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        foreach ($block->fetch as $name => [$address, $shape]) {
+            $code .= "  let l_$name = null, loading_$name = false, error_$name = false;\n"
+                . "  const ask_$name = asker(el, context, $file, '$name', " . json_encode(self::plain($shape), JSON_THROW_ON_ERROR)
+                . ", (value, loading, error) => { l_$name = value; loading_$name = loading; error_$name = error; }, () => show());\n";
+            $update .= "    ask_$name(" . ToJs::expression($address, $this->language) . ");\n";
+        }
         foreach ($block->computed as $name => $value) {
             $code .= "  let l_$name;\n";
             $update .= "    l_$name = " . ToJs::expression($value, $this->language) . ";\n";
@@ -197,13 +210,16 @@ final class Emitter
             $update = "    if (data) ({ $names } = data);\n$update";
         }
         $body = $code . "  const update = (data) => {\n$update  };\n"
-            . '  return live(el, ops, context, ' . json_encode($this->file, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
+            . ($block->fetch ? '  const show = live(' : '  return live(') . 'el, ops, context, ' . $file
             . ", update, [\n" . implode('', array_map(fn ($part) => "    $part,\n", $parts))
-            . '  ]' . ($shared ? ', [' . implode(', ', $shared) . ']' : '') . ");\n";
+            . '  ]' . ($shared ? ', [' . implode(', ', $shared) . ']' : '') . ");\n" . ($block->fetch ? "  return show;\n" : '');
 
         $ops = basename(Islands::url('ops.js', self::opsSource()));
         $live = basename(Islands::url('live.js', self::runtimeSource()));
 
+        if ($block->fetch) {
+            $live .= "';\nimport { asker } from './" . basename(Islands::url('fetch.js', self::fetchSource()));
+        }
         foreach ($this->imports as $name => $file) {
             $live .= "';\nimport { mount as c_$name } from './$file";
         }
@@ -255,7 +271,7 @@ final class Emitter
             $this->fail($expr->line, '{@html} is not allowed in a live component: put it in a plain component');
         }
 
-        return Parser::expression($expr->code, $this->file, $expr->line);
+        return $this->block->read(Parser::expression($expr->code, $this->file, $expr->line));
     }
 
     /** A value that will be shown as text. */
@@ -414,6 +430,8 @@ final class Emitter
                 $this->fail($attribute->line, "'$name' is not a value <$tag> takes: name it in fromServer of <$tag>");
             } elseif (isset($php[$name])) {
                 $this->fail($attribute->line, "'$name' is written twice");
+            } elseif ($attribute->value instanceof Expr && ($fetched = $this->pending($this->parse($attribute->value))) !== null) {
+                $this->fail($attribute->line, "'$fetched' is null until it arrives: write $name={… ?? []}, or another value to use until then");
             } else {
                 [$one, $other, $shape] = $this->passed($attribute);
                 $sent[$name] = [$attribute, $shape];
@@ -454,6 +472,19 @@ final class Emitter
             "echo \$this->__nested($id, [" . implode(', ', $this->keys) . "], " . var_export($child['class'], true) . ", [" . implode(', ', $php) . '], ' . ($child['server'] ? 'true' : 'false') . ');',
             ["['child', $id, c_$tag, () => ({ " . implode(', ', $js) . ' }), { ' . implode(', ', array_map(fn ($name, $code) => "$name: $code", array_keys($hears), $hears)) . " }, $line]"],
         ];
+    }
+
+    /** The fetch whose data a value may be, and so null until it arrives. */
+    private function pending(Node $node): ?string
+    {
+        return match ($node->type) {
+            'name' => isset($this->block->fetch[$node->value]) ? $node->value
+                : (isset($this->block->computed[$node->value]) ? $this->pending($this->block->computed[$node->value]) : null),
+            'op' => $node->value === 'get' && $node->args[1]->value !== 'length' ? $this->pending($node->args[0]) : null,
+            'cond' => $this->pending($node->args[1]) ?? $this->pending($node->args[2]),
+            'coalesce' => $this->pending($node->args[1]),
+            default => null,
+        };
     }
 
     private function live(string $tag): ?array
@@ -544,9 +575,12 @@ final class Emitter
     /** The first name in an expression whose value can change in the browser, or null. */
     private function moves(Node $node, string $tag, int $line): ?string
     {
+        if ($node->type === 'loading' || $node->type === 'error') {
+            return $node->value;
+        }
         if ($node->type === 'name') {
             $name = $node->value;
-            if (isset($this->block->state[$name]) || isset($this->block->shared[$name])) {
+            if (isset($this->block->state[$name]) || isset($this->block->shared[$name]) || isset($this->block->fetch[$name])) {
                 return $name;
             }
             if (isset($this->block->computed[$name])) {
@@ -609,7 +643,7 @@ final class Emitter
         if ($this->types->has('event')) {
             $this->fail($line, "'event' is what <$tag> sends here: rename yours");
         }
-        $statements = Parser::statements($value->code, $this->file, $value->line);
+        $statements = array_map($this->block->read(...), Parser::statements($value->code, $this->file, $value->line));
         foreach ($statements as $statement) {
             $this->types->event($statement, ['event' => $emits[$name]]);
         }
@@ -688,7 +722,7 @@ final class Emitter
                 $this->fail($attribute->line, "on:$event has no .$mod: there are .prevent, and for keys ." . implode(', .', self::KEYS));
             }
         }
-        $statements = Parser::statements($value->code, $this->file, $value->line);
+        $statements = array_map($this->block->read(...), Parser::statements($value->code, $this->file, $value->line));
         foreach ($statements as $statement) {
             $this->types->event($statement);
         }
@@ -818,7 +852,7 @@ final class Emitter
         foreach ($block->branches as $i => [$code, $children, $line]) {
             $row = $this->one($children, $line, '{#if} in a live component holds one element: wrap what it shows in it');
             if ($code !== null) {
-                $condition = Parser::expression($code, $this->file, $line);
+                $condition = $this->block->read(Parser::expression($code, $this->file, $line));
                 if (!in_array($this->types->value($condition)->kind, ['bool', 'any'], true)) {
                     $this->fail($line, 'A condition must be true or false: compare, such as count > 0 or name != \'\'');
                 }
@@ -866,7 +900,7 @@ final class Emitter
     {
         $rows = $this->one($block->children, $block->line, '{#each} in a live component repeats one element: wrap the rows in it');
         [$items, $name, $key] = [$block->items, $block->value, $block->key];
-        $list = Parser::expression($items, $this->file, $block->line);
+        $list = $this->block->read(Parser::expression($items, $this->file, $block->line));
         $shape = $this->types->value($list);
         if (!in_array($shape->kind, ['list', 'any'], true)) {
             $this->fail($block->line, "{#each} needs a list, not {$shape->kind}");
@@ -874,7 +908,7 @@ final class Emitter
         $item = $shape->item ?? new Shape('any');
         $this->types->enter($name, $item, $block->line);
         try {
-            $keyNode = Parser::expression((string) $key, $this->file, $block->line);
+            $keyNode = $this->block->read(Parser::expression((string) $key, $this->file, $block->line));
             if (!in_array($this->types->value($keyNode)->kind, ['number', 'text', 'any', 'null'], true)) {
                 $this->fail($block->line, "The brackets of {#each} need a number or a text that tells the rows apart, such as ($name.id)");
             }
@@ -956,6 +990,11 @@ final class Emitter
     public static function opsSource(): string
     {
         return file_get_contents(__DIR__ . '/../../resources/live/ops.js');
+    }
+
+    public static function fetchSource(): string
+    {
+        return file_get_contents(__DIR__ . '/../../resources/live/fetch.js');
     }
 
     public static function runtimeSource(): string

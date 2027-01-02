@@ -48,7 +48,8 @@ final class DocsTest extends SiteTestCase
             }
         }
         $this->assertGreaterThan(8, count($examples));
-        $this->write($examples + ['public/photo.svg' => '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>']);
+        $this->write($examples + ['public/photo.svg' => '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>',
+            'public/stock.json' => '[{"bread": "Rye", "left": 3}]']);
 
         $this->assertSame(self::NO_PICTURE, $this->check());
     }

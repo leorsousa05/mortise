@@ -127,6 +127,7 @@ final class Project
                     $live = $block === null ? null
                         : ['fromServer' => (object) array_map(strval(...), $block->fromServer)]
                         + array_filter(['shared' => $block->shared ? (object) array_combine($names = array_keys($block->shared), array_map(fn ($name) => (isset($block->saved[$name]) ? 'saved ' : '') . $block->shared[$name][1], $names)) : null])
+                        + array_filter(['fetch' => $block->fetch ? (object) array_map(fn (array $one) => (string) $one[1], $block->fetch) : null])
                         // By text, so that a component that does not compile still says it.
                         + array_filter(['emits' => preg_match_all("/\\bemit\\(\\s*'([a-z][A-Za-z]*)'/", $blocks->live . $blocks->markup, $sent) ? array_values(array_unique($sent[1])) : null]);
                     $context[$folder][] = [

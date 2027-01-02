@@ -24,7 +24,7 @@ use Random\Randomizer;
  */
 final class TestRunner
 {
-    private const STEPS = 'Write render <Name />, click "…", type "…" into "…", expect [no] text "…" or expect disabled "…" (or enabled)';
+    private const STEPS = 'Write render <Name />, click "…", type "…" into "…", reply "/file.json" with error (or a value), expect [no] text "…" or expect disabled "…" (or enabled)';
     private const BLOCKS = ['address', 'article', 'aside', 'br', 'button', 'dd', 'div', 'dl', 'dt', 'fieldset', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'label', 'li', 'main', 'nav', 'ol', 'option', 'p', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul'];
 
     /** @var list<Component> what the test rendered, side by side as on a page */
@@ -112,6 +112,8 @@ final class TestRunner
             $this->render($m[1], $m[2]);
         } elseif (preg_match('/^click "(.*)"$/', $line, $m)) {
             $this->click($m[1]);
+        } elseif (preg_match('/^reply "([^"]*)" with (.+)$/', $line, $m)) {
+            $this->reply($m[1], $m[2]);
         } elseif (preg_match('/^type "(.*)" into "(.*)"$/', $line, $m)) {
             $this->type($m[1], $m[2]);
         } elseif (preg_match('/^expect (disabled|enabled) "(.*)"$/', $line, $m)) {
@@ -127,6 +129,41 @@ final class TestRunner
         } else {
             throw new \RuntimeException(self::STEPS);
         }
+    }
+
+    /** What the browser would fetch: every request for this address gets the reply. */
+    private function reply(string $address, string $with): void
+    {
+        $value = $with === 'error' ? null : self::constant(Parser::expression($with, 'tests', 1));
+        $waiting = $this->waiting();
+        if (!isset($waiting[$address])) {
+            throw new \RuntimeException("Nothing is waiting for \"$address\". Waiting: " . ($waiting ? '"' . implode('", "', array_keys($waiting)) . '"' : 'nothing'));
+        }
+        foreach ($waiting[$address] as [$component, $name]) {
+            $shape = $component->__fetches[$name][4];
+            if (($why = $shape->wrong($value, $name)) !== null) {
+                throw new \RuntimeException("The reply does not fit: $why");
+            }
+            $component->__fetches[$name] = [$address, $with === 'error' ? null : $shape->pick($value), false, $with === 'error', $shape];
+        }
+    }
+
+    /** @return array<string, list<array{object, string}>> the components and names waiting for each address */
+    private function waiting(): array
+    {
+        $this->page();
+        $waiting = [];
+        $look = function (object $component) use (&$look, &$waiting): void {
+            foreach ($component->__fetches as $name => [$address, , $loading]) {
+                if ($loading) {
+                    $waiting[$address][] = [$component, $name];
+                }
+            }
+            array_map($look, $component->__children);
+        };
+        array_map($look, $this->components);
+
+        return $waiting;
     }
 
     private function render(string $name, string $attributes): void
@@ -328,6 +365,15 @@ final class TestRunner
             }
             if ($values) {
                 $steps[] = 'type "' . $values[$random->getInt(0, count($values) - 1)] . "\" into \"$name\"";
+            }
+        }
+
+        foreach ($this->waiting() as $address => [[$component, $name]]) {
+            $shape = $component->__fetches[$name][4];
+            $steps[] = "reply \"$address\" with error";
+            $steps[] = "reply \"$address\" with " . self::sample($shape);
+            if ($shape->kind === 'list') {
+                $steps[] = "reply \"$address\" with []";
             }
         }
 

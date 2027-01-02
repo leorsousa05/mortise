@@ -394,7 +394,7 @@ export function mount(el, { data, state, on }) {
 - `el` is the element. `data` is what `clientData()` returned, and nothing else of the component reaches the browser.
 - `state(object, onChange)` calls `onChange` after each assignment.
 - `on(event, selector, (event, match) => …)` listens inside the island.
-- Shared code is in `client/`: `client/money.js` is imported with `import { price } from 'client/money.js'`, always that full name, never `./`. Needs Safari 16.4; a strict Content-Security-Policy must allow the inline import map.
+- Shared code is in `client/`: `client/money.js` is imported with `import { price } from 'client/money.js'`, always that full name, never `./`. Needs Safari 16.4; a strict Content-Security-Policy must allow the inline import map, and `connect-src 'self'` for a live `fetch`.
 - `store(name, initial, onChange, { persist: true })` is one object for every island of the page. `onChange(object)` runs at once, then after each change (top-level keys only). A saved copy replaces the initial value, so read a key with a fallback. `persist` keeps it in `localStorage`: pass it in every island that uses the store, and treat what it holds as visitor input.
 - `client="load"`, `"idle"` or `"visible"` (default) says when it starts.
 - Treat `data` as untrusted: never put it into `innerHTML`. If you print visitor HTML with `{@html}`, the sanitizer must remove `data-island`, `data-when`, `data-props`, `data-m`, `data-live` and comments.

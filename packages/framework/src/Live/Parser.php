@@ -97,7 +97,7 @@ final class Parser
         $seen = [];
         $declare = function () use ($parser, &$seen): string {
             $name = $parser->name();
-            if (isset($seen[$name]) || isset(self::FUNCTIONS[$name]) || $name === 'emit') {
+            if (isset($seen[$name]) || isset(self::FUNCTIONS[$name]) || $name === 'emit' || $name === 'retry') {
                 $parser->fail(isset($seen[$name]) ? "'$name' is declared twice" : "'$name' is the name of a function");
             }
             $seen[$name] = true;
@@ -132,6 +132,23 @@ final class Parser
                 if ($kind === 'saved') {
                     $block->saved[$name] = true;
                 }
+            } elseif ($kind === 'fetch') {
+                $name = $declare();
+                $example = "fetch $name: [shape] from '/$name.json'";
+                if (!$parser->take(':')) {
+                    $parser->fail("Say what it holds: $example");
+                }
+                $shape = $parser->shape();
+                if ($parser->peek() !== 'from') {
+                    $parser->fail("Write $example");
+                }
+                $parser->name();
+                if ($shape->kind === 'record' && ($taken = array_intersect(['loading', 'error'], array_keys($shape->fields)))) {
+                    $parser->fail("A fetched record cannot have a field called " . reset($taken) . ": $name." . reset($taken) . ' is about the request');
+                }
+                $address = $parser->value();
+                $parser->ofThisSite($address);
+                $block->fetch[$name] = [$address, $shape];
             } elseif ($kind === 'computed') {
                 $name = $declare();
                 $parser->expect('=');
@@ -154,7 +171,7 @@ final class Parser
                 $parser->expect('=');
                 $block->actions[$name] = [$params, $parser->statement()];
             } else {
-                $parser->fail("'$kind' cannot start a declaration: write fromServer, state, shared, saved, computed or action");
+                $parser->fail("'$kind' cannot start a declaration: write fromServer, state, shared, saved, fetch, computed or action");
             }
             if ($parser->peek() !== null) {
                 $parser->expect(';');
@@ -167,7 +184,34 @@ final class Parser
             }
         }
 
+        foreach ($block->computed as $name => $value) {
+            $block->computed[$name] = $block->read($value);
+        }
+        foreach ($block->actions as $name => [$params, $statement]) {
+            $block->actions[$name] = [$params, $block->read($statement)];
+        }
+
         return $block;
+    }
+
+    /** The fixed start of an address; what follows it is checked by the browser. */
+    private function ofThisSite(Node $node): void
+    {
+        if ($node->type === 'cond' || $node->type === 'coalesce') {
+            array_map($this->ofThisSite(...), array_slice($node->args, $node->type === 'cond' ? 1 : 0));
+        } elseif ($node->type === 'op' && $node->value === 'add') {
+            $this->ofThisSite($node->args[0]);
+        } elseif ($node->type === 'literal' && is_string($node->value)) {
+            if (!preg_match('~^/(?![/\\\\])~', $node->value)) {
+                $this->fail("fetch reads files of this site: write '/prices.json' for public/prices.json. For another site, read it in load() of <Server>", $node->line);
+            }
+            if (preg_match('~\\\\|/\.\.(?:[/?#]|$)~', $node->value)) {
+                $this->fail("An address cannot go up with .. or hold a backslash: name the file from public/", $node->line);
+            }
+            if (str_starts_with($node->value, '/public/')) {
+                $this->fail("A file in public/ is served without that folder: write it without /public", $node->line);
+            }
+        }
     }
 
     /** No names: every component that shares a value starts it the same. */
