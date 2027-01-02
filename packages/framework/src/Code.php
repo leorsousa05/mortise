@@ -40,6 +40,7 @@ enum Code: string
     case LiveType = 'E034';
     case TestFailed = 'E035';
     case BrokenByUse = 'E036';
+    case OutsideSource = 'E037';
     /** A code starting with W is a warning. */
     case NoSample = 'W001';
     case DuplicateDescription = 'W002';
@@ -61,6 +62,7 @@ enum Code: string
             self::ForbiddenExpression => 'Keep this value static, or move the behaviour to <Client> or <style>.',
             self::UnsafeUrl => 'Use http, https, mailto, tel or a relative URL.',
             self::BadAttribute => 'Use each plain attribute name once.',
+            self::OutsideSource => 'Use \\Mortise\\root(\'storage/...\'): a path from the top of the project.',
             self::UnknownComponent => 'Create src/components/<Name>.mor, or use a lower-case HTML tag.',
             self::BadProp => 'Pass exactly the props the component declares; use {} for values that are not text.',
             self::PageHead => 'Set $head->title() and $head->description() in the page\'s head(), and write no <title> in the layout.',
