@@ -45,7 +45,7 @@ A component whose screen follows its state. PHP renders the first view, so the c
 | `saved order: [{id: number, qty: number}] = [];` | Like `shared`, and kept in the browser between visits (see below) |
 | `fetch stock: [{id: number, left: number}] from '/stock.json';` | A JSON file of this site, read in the browser (see below) |
 | `computed found = …;` | Calculated from the others, and kept up to date |
-| `action add(p) = cart = addItem(cart, p);` | One change, named |
+| `action add(p) = cart = addItem(cart, p);` | One change, named. With nothing to pass, `action toggle = open = !open;`, called as `toggle()` |
 
 Shapes are `number`, `text`, `bool`, `[shape]` and `{name: shape}`.
 
@@ -55,7 +55,7 @@ It looks like JavaScript and is not: write names without `$`, and only what is l
 
 - Values: numbers, `'text'`, `true`, `false`, `null`, `[1, 2]`, `{id: 1, qty: 2}`.
 - `+ - * / %`, `== != < <= > >=`, `&& || !`, `??`, `a ? b : c`, `item.name`, `list[0]`, `list.length`.
-- Functions: `length`, `filter(list, x => …)`, `map`, `find`, `some`, `every`, `sum(list, x => …)`, `sort(list, x => …)`, `slice(list, from, to)`, `includes(list or text, what)`, `join(list, ', ')`, `toLowerCase`, `toUpperCase`, `trim`, `round`, `min`, `max`, `formatMoney(value, 'EUR')`, `formatNumber(value, 2)`, `addItem(list, item)`, `removeItem(list, item)`, `updateItem(list, item, {qty: 2})`. `a.f(x)` is `f(a, x)`.
+- Functions: `length`, `filter(list, x => …)`, `map`, `find`, `some`, `every`, `sum(list, x => …)`, `sort(list, x => …)`, `slice(list, from, to)`, `includes(list or text, what)`, `join(list, ', ')`, `toLowerCase`, `toUpperCase`, `trim`, `round` (halves away from zero), `floor` (down), `min`, `max`, `formatMoney(value, 'EUR')`, `formatNumber(value, 2)`, `addItem(list, item)`, `removeItem(list, item)`, `updateItem(list, item, {qty: 2})`. `a.f(x)` is `f(a, x)`.
 - No loops, functions of your own or DOM, and no network but `fetch`.
 - A condition is true or false: `count > 0`, not `count`.
 - State changes only in events and actions, with `=`, `+=`, `-=`; several are separated by `;`.
@@ -67,8 +67,9 @@ It looks like JavaScript and is not: write names without `$`, and only what is l
 | `{total}` | Text, escaped. `{@html}` is not allowed |
 | `class="tab {open ? 'on' : ''}"`, `href={url}`, `hidden={…}`, `disabled={…}` | Attributes follow the state |
 | `on:click={count += 1}` | An event. Also `on:submit.prevent`, `on:keydown.enter` |
-| `bind:value={search}` | A text or number field, `<textarea>` or `<select>`, both ways |
+| `bind:value={search}` | A text or number field, `<textarea>` or `<select>`, both ways. The `<option>`s are fixed, or loop over a `fromServer` list: `{#each bikes as b (b.id)}<option value={b.id}>{b.name}</option>{/each}`. They cannot follow state |
 | `bind:checked={gift}` | A checkbox, both ways. Also a field of a row: `bind:checked={task.done}` |
+| `<input type="checkbox" value="bell" bind:group={picked}>` | Ticking puts the value in a list of texts or numbers, unticking takes it out. Also `value={job.id}` |
 | `{#if open}<p>…</p>{:else if …}<p>…</p>{:else}<p>…</p>{/if}` | One element per branch. What is left out is not in the page, so search engines miss it: to only hide, use `hidden={…}` |
 | `{#each found as p (p.id)}<li>…</li>{/each}` | A list. The brackets hold what tells rows apart; one element is repeated |
 

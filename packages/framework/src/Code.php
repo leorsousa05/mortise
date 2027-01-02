@@ -82,7 +82,7 @@ enum Code: string
             self::NoSharePicture => 'Ask the user for a picture (1200 x 630 works well), put it in public/ and set \'image\' in config/site.php. Do not make one up.',
             self::HiddenQuestion => 'Print every faq() question on the page, with its answer.',
             self::NoSiteName => 'Add \'name\' => ... to config/site.php. Ask the user if you do not know it.',
-            self::LiveSyntax => 'Use the live language: values, operators and the built-in functions; the message names what to write.',
+            self::LiveSyntax => 'Change that line as the message says. "vendor/bin/mortise guide live" prints the whole live language.',
             self::LiveType => 'Make the types match the declared shapes; the message names what to write.',
             self::TestFailed => 'Make the component and the test agree, then run it again',
             self::BrokenByUse => 'Change the component so that these steps work; to replay them, save these lines as tests/replay.test and run vendor/bin/mortise test tests/replay.test',

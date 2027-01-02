@@ -104,6 +104,10 @@ components.Prices = component("state id = 1;\nfetch prices: [{id: number, name: 
 components.Odd = component("state path = '/../secret.json';\nfetch a: [number] from path;",
   '<div><button class="a" on:click={path = \'//evil.test/a.json\'}>1</button><s>{a.error ? \'failed\' : \'wait\'}</s></div>');
 components.Typed = { source: "<Server>\n  prop ?string $path = null;\n</Server>\n<Live>\n  fromServer path: text;\n  fetch a: [number] from path;\n</Live>\n<div><s>{a.error ? 'failed' : 'wait'}</s></div>\n", props: {} };
+components.Extras = { source: "<Server>\n  prop array $bikes = [['id' => 1], ['id' => 2]];\n</Server>\n<Live>\n  fromServer bikes: [{id: number}];\n  state bike = 2;\n  state picked: [number] = [1];\n  state late = false;\n</Live>\n"
+  + "<div><select bind:value={bike}>{#each bikes as b (b.id)}<option value={b.id}>n{b.id}</option>{/each}</select>"
+  + "{#each bikes as b (b.id)}<label><input type=\"checkbox\" value={b.id} bind:group={picked}> x</label>{/each}<p>{bike}/{join(picked, ',')}</p>"
+  + "<button on:click={late = true}>more</button>{#if late}<div><select class=\"late\" bind:value={bike}>{#each bikes as b (b.id)}<option value={b.id}>n{b.id}</option>{/each}</select></div>{/if}</div>\n", props: {} };
 components.Shop = component('state open = false;', '<div><button class="open" on:click={open = !open}>o</button><Buy />{#if open}<Basket />{/if}</div>');
 
 const dir = mkdtempSync(join(tmpdir(), 'mortise-live-'));
@@ -516,4 +520,21 @@ test('fetch never asks through .. or an encoded slash, nor takes a redirect out 
     await f.tick();
     assert.equal(f.text('s'), 'failed');
   }
+});
+
+test('checkboxes fill a list, and a select takes its options from one', async () => {
+  const { el, window, errors } = await mount('Extras');
+  const select = el.querySelector('select');
+  const [one, two] = el.querySelectorAll('input');
+  assert.equal(select.value, '2');
+  assert.deepEqual([one.checked, two.checked], [true, false]);
+  two.click();
+  one.click();
+  assert.equal(el.querySelector('p').textContent.replace(/\s/g, ''), '2/2');
+  select.value = '1';
+  select.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(el.querySelector('p').textContent.replace(/\s/g, ''), '1/2');
+  el.querySelector('button').click();
+  assert.equal(el.querySelector('.late').value, '1');
+  assert.deepEqual(errors, []);
 });

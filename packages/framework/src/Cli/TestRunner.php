@@ -93,7 +93,8 @@ final class TestRunner
             }
         }
 
-        return $problems;
+        // Every test that renders a component with an error finds the same one.
+        return array_values(array_column(array_map(fn (Diagnostic $p) => ["$p->file:$p->line:$p->message", $p], $problems), 1, 0));
     }
 
     private static function asError(int $level, string $message): bool

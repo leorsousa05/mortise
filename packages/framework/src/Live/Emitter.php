@@ -42,6 +42,13 @@ final class Emitter
     private array $rows = [];
     /** @var list<array{value: string}> the <select> elements around */
     private array $selects = [];
+    /** @var array<int, int> how many blocks are around each bound <select> */
+    private array $depths = [];
+
+    /** @var array<string, Node> the list of each {#each} around, by the name of its row */
+    private array $items = [];
+
+    private bool $byRow = false;
     /** @var list<list<Node>> what decides which rows and branches show, for each {#if} and {#each} around */
     private array $blocks = [];
     /** @var array<string, true> the fromServer values that printed content depends on */
@@ -341,8 +348,12 @@ final class Emitter
                 [$bind, $attr] = $this->check($element, $attribute, $id);
                 $parts[] = $bind;
                 $php .= $attr;
+            } elseif ($name === 'bind:group') {
+                [$bind, $attr] = $this->group($element, $attribute, $id);
+                $parts[] = $bind;
+                $php .= $attr;
             } elseif (str_starts_with($name, 'bind:')) {
-                $this->fail($attribute->line, "There is no {$attribute->name}: there are bind:value and bind:checked");
+                $this->fail($attribute->line, "There is no {$attribute->name}: there are bind:value, bind:checked and bind:group");
             } elseif ($name === 'data-m' || $name === 'data-live') {
                 $this->fail($attribute->line, "$name is set by the component itself");
             } else {
@@ -534,9 +545,9 @@ final class Emitter
     }
 
     /** Fails unless every {#if} and {#each} around shows the same for as long as the page is open. */
-    private function still(string $tag, int $line, string $message): void
+    private function still(string $tag, int $line, string $message, int $from = 0): void
     {
-        foreach ($this->blocks as $nodes) {
+        foreach (array_slice($this->blocks, $from) as $nodes) {
             foreach ($nodes as $node) {
                 if (($name = $this->moves($node, $tag, $line)) !== null) {
                     $this->fail($line, sprintf($message, $name));
@@ -575,6 +586,9 @@ final class Emitter
     /** The first name in an expression whose value can change in the browser, or null. */
     private function moves(Node $node, string $tag, int $line): ?string
     {
+        if ($this->byRow && $node->type === 'name' && isset($this->items[$node->value])) {
+            return $this->moves($this->items[$node->value], $tag, $line) === null ? null : $node->value;
+        }
         if ($node->type === 'loading' || $node->type === 'error') {
             return $node->value;
         }
@@ -770,6 +784,7 @@ final class Emitter
         }
         if ($tag === 'select') {
             $this->selects[$id] = $printed;
+            $this->depths[$id] = count($this->blocks);
 
             return [$part, '', null];
         }
@@ -809,6 +824,59 @@ final class Emitter
         ];
     }
 
+    /**
+     * A checkbox that puts its value in a list and takes it out: bind:checked on "the list includes it".
+     *
+     * @return array{string, string} the part, and the attribute PHP prints
+     */
+    private function group(Element $element, Attribute $attribute, int $id): array
+    {
+        $types = array_filter($element->attributes, fn ($a) => strtolower($a->name) === 'type' && $a->value === ['checkbox']);
+        if (strtolower($element->tag) !== 'input' || !$types || !$attribute->value instanceof Expr) {
+            $this->fail($attribute->line, 'Write bind:group={list} on <input type="checkbox" value="…">');
+        }
+        $value = null;
+        foreach ($element->attributes as $other) {
+            $name = strtolower($other->name);
+            if ($name === 'checked' || $name === 'bind:checked') {
+                $this->fail($other->line, 'bind:group ticks the box itself');
+            }
+            $value = $name === 'value' ? $other : $value;
+        }
+        $parts = $value?->value instanceof Expr ? [$value->value] : ($value?->value ?? []);
+        if ($parts === [] || (count($parts) > 1)) {
+            $this->fail($attribute->line, 'A checkbox with bind:group needs value="…" or value={…}: what it puts in the list');
+        }
+        $target = $this->target($attribute);
+        $shape = $this->types->value($target);
+        $holds = $shape->item?->kind ?? 'any';
+        if ($shape->kind !== 'any' && ($shape->kind !== 'list' || !in_array($holds, ['text', 'number', 'null', 'any'], true))) {
+            $this->fail($attribute->line, "bind:group needs a list of texts or numbers, not $shape");
+        }
+        if ($parts[0] instanceof Expr) {
+            $of = $this->parse($parts[0]);
+        } else {
+            $text = html_entity_decode($parts[0], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $of = new Node('literal', $holds === 'number' && is_numeric($text) && is_finite((float) $text) ? (float) $text : $text, line: $value->line);
+        }
+        $kind = $this->types->value($of)->kind;
+        if (in_array($holds, ['text', 'number'], true) && !in_array($kind, [$holds, 'null', 'any'], true)) {
+            $this->fail($value->line, "This checkbox puts in a $kind, and the list holds {$holds}s: write value={…}");
+        }
+        $call = static fn (string $name, Node $list) => new Node('call', $name, [$list, $of], $attribute->line);
+        // Taken out first, so that it is never in the list twice.
+        $ticked = new Node('cond', null, [new Node('name', '__value', line: $attribute->line), $call('addItem', $call('removeItem', $target)), $call('removeItem', $target)], $attribute->line);
+        $assign = new Node('assign', '=', [$target, $ticked], $attribute->line);
+        $this->types->event($assign, ['__value' => new Shape('bool')]);
+        $this->handle("$id:change", '$l___value = $__value === \'1\'; ' . ToPhp::statements([$assign], $this->language));
+        $has = $call('includes', $target);
+
+        return [
+            "['check', $id, () => {$this->toJs($has)}, (l___value) => { " . ToJs::statements([$assign], $this->language) . "}, $attribute->line]",
+            "if ({$this->toPhp($has)} === true) { echo ' checked'; }",
+        ];
+    }
+
     /** What a bind: writes to. */
     private function target(Attribute $attribute): Node
     {
@@ -833,11 +901,33 @@ final class Emitter
     private function selected(Element $option): string
     {
         foreach ($option->attributes as $attribute) {
-            if ($attribute->name === 'value' && is_array($attribute->value) && !array_filter($attribute->value, fn ($p) => $p instanceof Expr)) {
-                $value = var_export(html_entity_decode(implode('', $attribute->value), ENT_QUOTES | ENT_HTML5, 'UTF-8'), true);
-
-                return 'if (' . end($this->selects) . " === $value) { echo ' selected'; }";
+            if ($attribute->name !== 'value' || $attribute->value === null) {
+                continue;
             }
+            // The select is set when the state changes, so its options must not change under it.
+            $advice = "The <option>s of a bound <select> cannot follow '%s': use fixed ones, or loop over a fromServer list";
+            // A row of a list that follows the state follows it too. What is read here is not printed once.
+            [$this->byRow, $read] = [true, $this->read];
+            $worked = array_filter(is_array($attribute->value) ? $attribute->value : [$attribute->value], fn ($p) => $p instanceof Expr);
+            if ($worked) {
+                // Only the blocks inside the select: one around it makes and removes it whole.
+                $this->still('option', $option->line, $advice, $this->depths[array_key_last($this->selects)]);
+            }
+            foreach ($worked as $part) {
+                if (($name = $this->moves($this->parse($part), 'option', $option->line)) !== null) {
+                    $this->fail($option->line, sprintf($advice, $name));
+                }
+            }
+            [$this->byRow, $this->read] = [false, $read];
+            [$value, , $shape] = $this->passed($attribute);
+            if (!in_array($shape->kind, ['text', 'number', 'null', 'any'], true)) {
+                $this->fail($option->line, "An <option> needs a text or a number as its value, not $shape");
+            }
+            if ($attribute->value instanceof Expr) {
+                $value = self::OPS . "print($value)";
+            }
+
+            return 'if (' . end($this->selects) . " === $value) { echo ' selected'; }";
         }
         $this->fail($option->line, 'An <option> of a bound <select> needs a fixed value="…"');
     }
@@ -907,6 +997,8 @@ final class Emitter
         }
         $item = $shape->item ?? new Shape('any');
         $this->types->enter($name, $item, $block->line);
+        $outer = $this->items;
+        $this->items[$name] = $list;
         try {
             $keyNode = $this->block->read(Parser::expression((string) $key, $this->file, $block->line));
             if (!in_array($this->types->value($keyNode)->kind, ['number', 'text', 'any', 'null'], true)) {
@@ -924,6 +1016,7 @@ final class Emitter
             $this->rows = $around;
         } finally {
             $this->types->leave();
+            $this->items = $outer;
         }
         $this->blank = "<!--e:$id--><!--/e-->";
         $keys = "\$__keys$id";

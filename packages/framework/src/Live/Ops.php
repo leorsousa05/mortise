@@ -322,6 +322,12 @@ final class Ops
         return $value < 0 ? -$whole : $whole;
     }
 
+    /** Down to a whole number. */
+    public static function floor(mixed $value): ?float
+    {
+        return self::isNumber($value) ? \floor((float) $value) : null;
+    }
+
     private static function extreme(array $values, callable $pick): ?float
     {
         $values = is_array($values[0] ?? null) ? $values[0] : $values;
