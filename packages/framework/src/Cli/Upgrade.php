@@ -66,8 +66,9 @@ final class Upgrade
         }
 
         $removes = [];
-        foreach (['LANGUAGE.md' => null, 'LIVE.md' => null] + Files::all(__DIR__ . '/../../../../skills/mortise-website') as $name => $from) {
-            $file = $from === null ? $name : "skills/mortise-website/$name";
+        // 0.9.1 shipped looks.md; "sync" never removed it.
+        $shipped = ['references/looks.md', ...array_keys(Files::all(__DIR__ . '/../../../../skills/mortise-website'))];
+        foreach (['LANGUAGE.md', 'LIVE.md', ...array_map(static fn (string $name) => "skills/mortise-website/$name", $shipped)] as $file) {
             if (is_file("{$this->root}/$file")) {
                 $removes[] = $file;
             }
