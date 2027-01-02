@@ -17,6 +17,7 @@ Usage: mortise <command>
   make:component <Name>   for example Card or form/Input
   sync                    update docs/mortise/ from the framework
   test [file] [--json]    run tests/*.test on live components
+  upgrade [--dry-run]     move a 0.9 project into src/ and docs/mortise/
   guide [topic]           one part of the reference; without a topic, the topics
 
 USAGE;
@@ -28,6 +29,20 @@ ini_set('display_errors', 'stderr');
 $root = getcwd();
 $project = new Mortise\Cli\Project($root);
 $print = static fn (mixed $data) => print(json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+
+// An old project is read by nothing else: half of it would seem to be missing.
+if (in_array($command, ['check', 'build', 'test', 'list', 'render', 'context', 'dev', 'init', 'make:page', 'make:component', 'sync'], true)
+    && ($old = $project->outdated())) {
+    if ($command === 'context' || ($command === 'render' && $json)) {
+        $print(($command === 'render' ? ['status' => null, 'location' => null, 'body' => ''] : []) + ['problems' => [$old]]);
+    } elseif ($json && $command !== 'sync') {
+        $print([$old]);
+    } else {
+        fwrite(STDERR, "{$old->file}:{$old->line}: {$old->code} {$old->message}\n  fix: {$old->fix}\n");
+    }
+    // Composer runs "sync" during an update, which must not fail.
+    exit($command === 'sync' ? 0 : 1);
+}
 
 if ($command === 'dev') {
     $port = 8000;
@@ -98,6 +113,32 @@ try {
                 echo $problems ? count($problems) . " failed\n" : "Tests passed\n";
             }
             exit($problems ? 1 : 0);
+        case 'upgrade':
+            // "--dryrun" must not quietly change the project.
+            if ($unknown = array_diff(array_slice($argv, 2), ['--dry-run'])) {
+                fwrite(STDERR, 'Unknown: ' . implode(' ', $unknown) . "\n\n$usage");
+                exit(2);
+            }
+            $dry = in_array('--dry-run', $argv, true);
+            $upgrade = new Mortise\Cli\Upgrade($root);
+            $plan = $upgrade->plan();
+            $lines = [];
+            foreach ($plan['moves'] as $from => $to) {
+                $lines[] = "move $from/ to $to/";
+            }
+            $lines = [...$lines, ...array_map(static fn (string $file) => "change $file", array_keys($plan['edits'])),
+                ...($plan['guides'] ? ['write docs/mortise/'] : []), ...array_map(static fn (string $file) => "remove $file", $plan['removes']),
+                ...($plan['cache'] ? ['delete .mortise-cache/'] : [])];
+            echo "Commit or copy the project first: upgrade does not use git.\n", $lines ? ($dry ? "Would:\n  " : "Doing:\n  ") . implode("\n  ", $lines) . "\n" : "Nothing to do\n";
+            $left = [...($dry ? [] : $upgrade->apply($plan)), ...$plan['reports']];
+            if ($left) {
+                echo "For you to fix:\n";
+                foreach ($left as $p) {
+                    echo "  {$p->file}:{$p->line}: {$p->code} {$p->message}\n    fix: {$p->fix}\n";
+                }
+            }
+            echo $dry ? "Nothing was changed\n" : "Then run vendor/bin/mortise check\n";
+            exit(0);
         case 'guide':
             echo isset($arguments[0]) ? rtrim(Mortise\Cli\Guide::topic($arguments[0])) : implode("\n", Mortise\Cli\Guide::topics()), "\n";
             exit(0);
@@ -149,7 +190,7 @@ try {
             fwrite(STDERR, $usage);
             exit(2);
     }
-} catch (InvalidArgumentException | Mortise\CompileError $e) {
+} catch (InvalidArgumentException | RuntimeException | Mortise\CompileError $e) {
     fwrite(STDERR, $e->getMessage() . "\n");
     exit($command === 'render' ? 2 : 1);
 }

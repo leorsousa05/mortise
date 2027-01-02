@@ -349,6 +349,17 @@ final class Project
         return $copied;
     }
 
+    /** A project from before src/: nothing but "upgrade" may work on it. */
+    public function outdated(): ?Diagnostic
+    {
+        if (!is_dir("{$this->root}/pages") || is_dir("{$this->root}/src/pages")) {
+            return null;
+        }
+
+        return new Diagnostic(Code::Build->value, 'pages', 1, 'This project has the layout of 0.9: pages, components, layouts, app and client are now under src/',
+            'Commit or copy the project, then run vendor/bin/mortise upgrade.');
+    }
+
     /** @return list<string> the files written, from the project's top */
     public function guides(): array
     {
