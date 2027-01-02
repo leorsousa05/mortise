@@ -30,7 +30,7 @@ A component that no page renders is not checked for runtime errors. Try a form w
 | Task | File |
 | --- | --- |
 | New site, new page, or writing its text | `references/content.md` |
-| Styling, layout, "make it look good" | `references/design.md` |
+| Styling, layout, "make it look good" | `references/design.md`, then `references/looks.md` |
 | Before saying a page is done | `references/accessibility.md` |
 | Navigation, contact form, blog or product list, small island | `references/recipes.md` |
 | Going live | `references/publishing.md` |
