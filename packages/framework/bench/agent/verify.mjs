@@ -20,13 +20,18 @@ const bin = 'vendor/mortise/framework/bin/mortise';
 const mortise = (...args) => execFileSync('php', [bin, ...args], { cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 // The page as a browser runs it: its markup, then the runtime and whatever the modules import.
-async function browser(path) {
+// fetch answers for the page's own fetch; saved is what localStorage held before.
+let visits = 0;
+async function browser(path, { fetch: answer = (url) => fetch(url), saved = [] } = {}) {
   const { JSDOM } = await import(pathToFileURL(join(framework, 'tests/js/node_modules/jsdom/lib/api.js')));
   const page = await get(path);
   ok(page.status === 200, `${path} is ${page.status}`);
   const { window } = new JSDOM(page.body, { url: base + path });
   Object.assign(globalThis, { window, document: window.document, matchMedia: () => ({ matches: false }), addEventListener: window.addEventListener.bind(window) });
   window.matchMedia = globalThis.matchMedia;
+  // jsdom has no fetch, and Node's takes neither its AbortController nor "same-origin".
+  window.fetch = answer;
+  for (const [key, value] of saved) window.localStorage.setItem(key, value);
   window.IntersectionObserver = window.requestIdleCallback = undefined;
   const dir = mkdtempSync(join(tmpdir(), 'bench-'));
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
@@ -44,7 +49,7 @@ async function browser(path) {
     await save(pathname);
     return import(pathToFileURL(join(dir, pathname.split('/').pop())));
   };
-  const { run } = await import(pathToFileURL(join(framework, 'resources/runtime.js')));
+  const { run } = await import(pathToFileURL(join(framework, 'resources/runtime.js')) + `?${visits++}`); // a new page, with its own stores
   run(window, load, '/_mortise/');
   await new Promise((r) => setTimeout(r, 400));
   return { window, html: page.body };
@@ -133,6 +138,54 @@ const tests = {
     click('Buy focaccia');
     ok(text().includes('2 in the basket'), 'two purchases do not give "2 in the basket"');
     ok(text().includes('Total: 7 euros'), 'rye and focaccia do not give "Total: 7 euros"');
+  },
+  async 'live-saved'() {
+    const first = await browser('/shopping');
+    const text = (window) => window.document.body.textContent.replace(/\s+/g, ' ');
+    const click = (window, words) => {
+      const button = [...window.document.querySelectorAll('button')].find((b) => b.textContent.replace(/\s+/g, ' ').trim() === words);
+      ok(button, `no button "${words}"`);
+      button.click();
+    };
+    const shows = (window, bread, milk, when) => ok(text(window).includes(`Bread: ${bread}`) && text(window).includes(`Milk: ${milk}`), `${when} does not show Bread: ${bread} and Milk: ${milk}`);
+    shows(first.window, 0, 0, 'a first visit');
+    click(first.window, 'Add bread');
+    click(first.window, 'Add bread');
+    click(first.window, 'Add milk');
+    shows(first.window, 2, 1, 'after adding, the page');
+    const again = await browser('/shopping', { saved: Object.entries(first.window.localStorage) });
+    shows(again.window, 2, 1, 'after a reload, the page');
+    click(again.window, 'Clear');
+    const last = await browser('/shopping', { saved: Object.entries(again.window.localStorage) });
+    shows(last.window, 0, 0, 'after Clear and a reload, the page');
+  },
+  async 'live-fetch'() {
+    let broken = true;
+    const { window, html } = await browser('/market', { fetch: async (url) => (broken ? { ok: false, status: 500, url: String(url) } : fetch(url)) });
+    const text = () => window.document.body.textContent.replace(/\s+/g, ' ');
+    const shown = (words) => [...window.document.querySelectorAll('body *')].some((e) => !e.closest('[hidden],script,style') && e.textContent.replace(/\s+/g, ' ').includes(words) && ![...e.children].some((c) => c.textContent.includes(words)));
+    ok(html.includes('Loading prices'), 'no "Loading prices" before JavaScript');
+    ok(!html.includes('Apple: 2'), 'the prices are built into the page');
+    ok(shown('Prices unavailable'), 'a failure does not show "Prices unavailable"');
+    const retry = [...window.document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Retry');
+    ok(retry, 'no button "Retry"');
+    broken = false;
+    retry.click();
+    await new Promise((r) => setTimeout(r, 400));
+    ok(text().includes('Apple: 2 euros') && text().includes('Pear: 3 euros'), 'Retry does not show the prices');
+    ok(!shown('Prices unavailable') && !shown('Loading prices'), 'the failure or loading text stays after the prices arrive');
+  },
+  async 'live-gallery'() {
+    const { window, html } = await browser('/gallery');
+    const seen = () => [...window.document.querySelectorAll('img')].filter((i) => !i.closest('[hidden]')).map((i) => i.alt);
+    ok(/<img[^>]+width=/.test(html), 'no picture with a size');
+    ok(['Rye', 'Oat', 'Spelt'].every((name) => seen().includes(name)), `before typing the pictures are ${JSON.stringify(seen())}`);
+    const input = window.document.querySelector('input');
+    ok(input, 'no search field');
+    await type(window, input, 'RY');
+    ok(JSON.stringify(seen()) === '["Rye"]', `typing RY shows ${JSON.stringify(seen())}`);
+    await type(window, input, '');
+    ok(seen().length === 3, 'an empty search does not bring all three back');
   },
   async 'bug-menu'() {
     const menu = await get('/menu');

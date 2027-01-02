@@ -1,0 +1,1 @@
+Add a page /gallery showing the pictures public/rye.svg, public/oat.svg and public/spelt.svg, each with <Image>, the name of the bread as its description and under it: Rye, Oat and Spelt. A search field labelled "Search" shows only the matching breads as the visitor types, whatever the capitals. All three must be in the page before any JavaScript runs.
