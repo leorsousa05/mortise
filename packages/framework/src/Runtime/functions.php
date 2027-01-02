@@ -1,5 +1,5 @@
 <?php
-namespace Mortise\Runtime;
+namespace Mortise\Runtime {
 
 use Mortise\Http\Request;
 
@@ -29,4 +29,15 @@ function redirect(string $url, bool $external = false): never
 function invalid(array $errors, int $status = 422): never
 {
     throw new Invalid($errors, $status);
+}
+}
+
+namespace Mortise {
+    /** A path from the top of the project; on a built site, from dist/private. */
+    function root(string $path = ''): string
+    {
+        $root = Runtime\Context::$root ?? throw new \LogicException('root() needs a project; none is running');
+
+        return $path === '' ? $root : "$root/$path";
+    }
 }

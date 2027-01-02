@@ -57,6 +57,7 @@ final class Builder
     /** @param bool $static plain files for a host that runs no PHP */
     public function __construct(private readonly string $root, private readonly bool $static = false)
     {
+        \Mortise\Runtime\Context::$root = $root;
         App::classes("$root/app");
     }
 

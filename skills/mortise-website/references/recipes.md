@@ -121,7 +121,7 @@ final class Messages
 {
     public static function save(string $email, string $text): void
     {
-        $folder = __DIR__ . '/../storage';
+        $folder = \Mortise\root('storage');
         is_dir($folder) || mkdir($folder, 0700, true);
         $line = json_encode(['at' => date('c'), 'email' => $email, 'text' => $text], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
         if (file_put_contents("$folder/messages.jsonl", "$line\n", FILE_APPEND | LOCK_EX) === false) {
