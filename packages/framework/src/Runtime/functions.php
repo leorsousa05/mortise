@@ -33,6 +33,12 @@ function invalid(array $errors, int $status = 422): never
 }
 
 namespace Mortise {
+    /** Adds what a visitor sent, with the date, to storage/<name>.jsonl. */
+    function save(string $name, array $data): void
+    {
+        Runtime\Saved::add($name, $data);
+    }
+
     /** A path from the top of the project; on a built site, from dist/private. */
     function root(string $path = ''): string
     {
