@@ -71,6 +71,14 @@ final class SpamTest extends SiteTestCase
         $this->assertSame(429, $this->send(['x' => '1'])->status);
     }
 
+    public function testAnIpv6NetworkCountsAsOneVisitor(): void
+    {
+        $this->site(", 'spam' => 1");
+        $this->assertSame(303, $this->send(['x' => '1'], '2001:db8:0:1::1')->status);
+        $this->assertSame(429, $this->send(['x' => '1'], '2001:db8:0:1:ffff::2')->status);
+        $this->assertSame(303, $this->send(['x' => '1'], '2001:db8:0:2::1')->status);
+    }
+
     public function testItCanBeTurnedOff(): void
     {
         $this->site(", 'spam' => false");

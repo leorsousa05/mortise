@@ -48,6 +48,7 @@ enum Code: string
     case HiddenQuestion = 'W004';
     case NoSiteName = 'W005';
     case HiddenContent = 'W006';
+    case MailNotIgnored = 'W007';
 
     public function fix(): string
     {
@@ -89,6 +90,7 @@ enum Code: string
             self::TestFailed => 'Make the component and the test agree, then run it again',
             self::BrokenByUse => 'Change the component so that these steps work; to replay them, save these lines as tests/replay.test and run vendor/bin/mortise test tests/replay.test',
             self::HiddenContent => 'Search engines do not see what {#if} leaves out: use hidden={…} on the element, which keeps it in the page.',
+            self::MailNotIgnored => 'Add the line /config/mail.php to .gitignore: the file holds a password.',
             self::NoSample => 'Add static function sample(): array with one value per [parameter], so check can render the page.',
             self::Build => 'Fix the file named here and build again.',
             self::BadImage => 'Put a valid JPEG, PNG, WebP, GIF or SVG in public/, at most 60 megapixels.',

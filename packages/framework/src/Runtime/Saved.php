@@ -17,8 +17,16 @@ final class Saved
     public static function add(string $name, array $data): void
     {
         $file = self::file($name);
+        if (array_key_exists('at', $data)) {
+            throw new \InvalidArgumentException("'at' holds the date of the line: give your field another name");
+        }
         $line = json_encode(['at' => date('c')] + $data, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE) . "\n";
         $folder = dirname($file);
+        // A line cut short by a full disk must not take this one with it.
+        clearstatcache(true, $file);
+        if (is_file($file) && filesize($file) > 0 && file_get_contents($file, false, null, filesize($file) - 1) !== "\n") {
+            $line = "\n$line";
+        }
         if ((!is_dir($folder) && !@mkdir($folder, 0700, true) && !is_dir($folder))
             || @file_put_contents($file, $line, FILE_APPEND | LOCK_EX) !== strlen($line)) {
             throw new \RuntimeException("Could not save to $file");
@@ -42,7 +50,8 @@ final class Saved
         $cell = static function (mixed $value): string {
             $text = is_string($value) ? $value : ($value === null ? '' : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
-            return preg_match('/^[=+\-@\t\r]/', $text) ? "'$text" : $text;
+            // After a ";" or a line break too: a spreadsheet set to another language splits there.
+            return preg_replace('/(?:^|[;\t\r\n"])\K(?=[=+\-@])|^(?=[\t\r])/', "'", $text) ?? "'$text";
         };
         fputcsv($out, array_map($cell, $columns), ',', '"', '', "\n");
         foreach ($lines as $line) {

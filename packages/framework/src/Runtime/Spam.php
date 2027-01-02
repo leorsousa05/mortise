@@ -45,11 +45,15 @@ final class Spam
                     $seen[$who] = $times;
                 }
             }
-            $who = hash_hmac('sha256', $ip, $salt);
+            // A visitor with IPv6 has a whole /64 of addresses to pick from, so that counts as one.
+            $packed = @inet_pton($ip);
+            $who = hash_hmac('sha256', $packed !== false && strlen($packed) === 16 ? bin2hex(substr($packed, 0, 8)) : $ip, $salt);
             $allowed = count($seen[$who] ?? []) < $limit;
             if ($allowed) {
                 $seen[$who][] = time();
             }
+            // A flood from many addresses must not make every post slower without end.
+            $seen = array_slice($seen, -5000, null, true);
             ftruncate($handle, 0);
             rewind($handle);
             fwrite($handle, json_encode(['salt' => $salt, 'seen' => $seen]));

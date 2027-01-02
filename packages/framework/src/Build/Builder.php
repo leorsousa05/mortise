@@ -238,8 +238,14 @@ final class Builder
                 file_exists($old) && Files::move($old, $dist);
                 throw $e;
             }
+            // What visitors sent to the built site goes on to the new one. A static one has no
+            // private place for it, so the old folder stays.
+            $kept = "$old/private/storage";
+            if (is_dir($kept) && is_dir("$dist/private")) {
+                Files::move($kept, "$dist/private/storage");
+            }
             // The new site is in place; a leftover is not worth failing for.
-            @Files::delete($old);
+            is_dir($kept) || @Files::delete($old);
         });
     }
 
@@ -298,6 +304,10 @@ final class Builder
         $sources = [...$this->files('src/layouts'), ...$this->files('src/components'), ...$this->files('src/pages')];
         $checks = new Checks($this->root, $site, $sources, $this->router ?? new Router(), $this->known, $this->shared(), $this->static);
         array_push($this->problems, ...$checks->run($this->rendered));
+        // New projects ignore it; one made before mail() does not.
+        if (is_file("{$this->root}/config/mail.php") && !str_contains((string) @file_get_contents("{$this->root}/.gitignore"), 'mail.php')) {
+            $this->problem('.gitignore', 1, 'config/mail.php is not ignored by git', Code::MailNotIgnored);
+        }
     }
 
     private function manifest(array $site, array $pages, array $layouts, ?string $notFound): array

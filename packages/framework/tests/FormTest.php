@@ -109,6 +109,40 @@ final class FormTest extends SiteTestCase
         $this->assertStringContainsString('"Send"', $failures[3]);
     }
 
+    public function testFollowsAddressesAsABrowserDoes(): void
+    {
+        $head = <<<'PHP'
+function head(Head $head): void { $head->title('T'); $head->description('D'); }
+PHP;
+        $submit = <<<'PHP'
+function submit(Request $request) { redirect('/shop/done'); }
+PHP;
+        $test = <<<'TEST'
+test "x"
+  visit "/shop/list"
+  click "Top"
+  expect at "/shop/list"
+  click "Two"
+  expect at "/shop/list?page=2"
+  click "Menu"
+  expect at "/menu.txt"
+  visit "/shop/list"
+  click "Send"
+  expect at "/shop/done"
+  visit "/shop/list"
+  click "Other"
+  expect at "/shop/done?mortise_extra=&q=1"
+TEST;
+        $failures = $this->run_($test, [
+            'public/menu.txt' => 'soup',
+            'src/pages/shop/done.mor' => "<Server>$head</Server>\n<p>done</p>",
+            'src/pages/shop/list.mor' => "<Server>$head $submit</Server>\n"
+                . '<a href="#main">Top</a> <a href="?page=2">Two</a> <a href="/menu.txt">Menu</a>'
+                . '<form method="post" action="/shop/list/"><input type="hidden" name="q" value="1"><button>Send</button><button formmethod="get" formaction="done">Other</button></form>',
+        ]);
+        $this->assertSame([], $failures);
+    }
+
     public function testASiteThatDoesNotCompileSaysWhy(): void
     {
         $failures = $this->run_("test \"x\"\n visit \"/\"\n", ['src/pages/index.mor' => '<Nope />']);

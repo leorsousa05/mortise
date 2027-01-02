@@ -66,6 +66,8 @@ final class TestRunner
             array_values(array_filter(array_keys(Files::all("{$this->root}/tests")), fn ($name) => str_ends_with($name, '.test'))),
         );
         $problems = [];
+        // From the start, so that no test reads or writes the real storage/.
+        $this->visitor = new Visitor($this->root);
         try {
         foreach ($files as $file) {
             $source = @file_get_contents("{$this->root}/$file");
@@ -81,7 +83,7 @@ final class TestRunner
                 }
                 if (preg_match('/^test "(.*)"$/', $line)) {
                     [$this->components, $this->renderer, $failed, $this->visiting] = [[], null, false, false];
-                    $this->visitor?->reset();
+                    $this->visitor->reset();
                     continue;
                 }
                 // After its first failure a test has nothing more to say.
@@ -105,7 +107,7 @@ final class TestRunner
         }
 
         } finally {
-            $this->visitor?->close();
+            $this->visitor->close();
             $this->visitor = null;
         }
 
@@ -186,14 +188,8 @@ final class TestRunner
 
     private function visit(string $path): void
     {
-        if (!$this->visitor) {
-            $visitor = new Visitor($this->root);
-            if ($problems = $visitor->compile()) {
-                $visitor->close();
-                throw CompileError::all($problems);
-            }
-            $this->visitor = $visitor;
-            $visitor->reset();
+        if ($problems = $this->visitor->compile()) {
+            throw CompileError::all($problems);
         }
         $this->visiting = true;
         $this->visitor->open($path);
