@@ -99,6 +99,14 @@ final class MailTest extends SiteTestCase
         $this->assertSame([], Saved::lines(Saved::file('outbox')));
     }
 
+    public function testCheckWarnsWhenTheMailPasswordCouldBeCommitted(): void
+    {
+        $this->write(['config/mail.php' => self::CONFIG, '.gitignore' => "vendor/\n"]);
+        $this->assertStringContainsString('W007', $this->command('check', '--json')[1]);
+        $this->write(['.gitignore' => "/config/mail.php\n"]);
+        $this->assertStringNotContainsString('W007', $this->command('check', '--json')[1]);
+    }
+
     public function testATestCanExpectMailAndSendsNone(): void
     {
         $this->write([

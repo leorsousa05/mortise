@@ -108,7 +108,8 @@ final class Kernel
         $limit = $this->site['spam'] ?? Spam::LIMIT;
         if ($post && $limit !== false) {
             if ($request->input(Spam::FIELD) !== '') {
-                // A robot is told it worked, so that it does not try another way.
+                // A robot is told it worked, so that it does not try another way. The log is for the owner.
+                error_log("Spam: dropped a post to {$request->path} with the hidden field filled");
                 return new Response(303, '', ['Location' => '/' . ltrim($request->path, '/\\')] + self::NEVER_CACHE);
             }
             if (!Spam::allows($request->ip(), $limit)) {

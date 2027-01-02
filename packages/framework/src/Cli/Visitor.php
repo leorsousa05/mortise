@@ -69,7 +69,7 @@ final class Visitor
     public function open(string $address, ?array $post = null): void
     {
         for ($hops = 0; $hops < 5; $hops++) {
-            if (!str_starts_with($address, '/') || str_starts_with($address, '//')) {
+            if (preg_match('~^([a-z][a-z0-9+.-]*:|//)~i', $address)) {
                 // Another site: where the visitor went is all there is to know.
                 [$this->path, $this->html] = [$address, ''];
 
@@ -85,6 +85,12 @@ final class Visitor
             }
             $location = $response->headers['Location'] ?? null;
             if ($location === null) {
+                // A file of public/, which the web server hands out itself.
+                if ($response->status === 404 && !str_contains($path, '..') && is_file("{$this->root}/public" . rawurldecode($path))) {
+                    [$this->path, $this->html] = [$address, ''];
+
+                    return;
+                }
                 if (!in_array($response->status, [200, 422, 429], true)) {
                     throw new \RuntimeException("\"$address\" answers {$response->status}");
                 }
@@ -92,9 +98,29 @@ final class Visitor
 
                 return;
             }
-            [$address, $post] = [$location, null];
+            $address = self::resolve($location, $address);
+            // 307 and 308 ask for the same post again.
+            $post = in_array($response->status, [307, 308], true) ? $post : null;
         }
         throw new \RuntimeException("\"$address\" redirects without end");
+    }
+
+    /** The address that a link of the page at $from leads to. */
+    private static function resolve(string $address, string $from): string
+    {
+        if (str_starts_with($address, self::URL . '/')) {
+            return substr($address, strlen(self::URL));
+        }
+        if (preg_match('~^([a-z][a-z0-9+.-]*:|/)~i', $address)) {
+            return $address;
+        }
+        $path = explode('?', explode('#', $from)[0])[0];
+
+        return match (true) {
+            $address === '' => $from,
+            $address[0] === '?' => $path . $address,
+            default => substr($path, 0, strrpos($path, '/') + 1) . $address,
+        };
     }
 
     /** @param array $field an element of the page */
@@ -114,7 +140,11 @@ final class Visitor
             return;
         }
         if ($element['tag'] === 'a') {
-            $this->open($attributes['href'] ?? $this->path);
+            $href = $attributes['href'] ?? '';
+            // A place on the same page loads nothing.
+            if (!str_starts_with($href, '#')) {
+                $this->open(self::resolve($href, $this->path));
+            }
 
             return;
         }
@@ -129,8 +159,8 @@ final class Visitor
         }
         // Through a query string, so that "a[]" and "a[b]" arrive as PHP reads them.
         $sent = implode('&', array_map(fn ($field) => rawurlencode($field[0]) . '=' . rawurlencode($field[1]), $fields));
-        $action = ($form['attributes']['action'] ?? '') ?: $this->path;
-        if (strtolower($form['attributes']['method'] ?? '') === 'post') {
+        $action = self::resolve($attributes['formaction'] ?? $form['attributes']['action'] ?? '', $this->path);
+        if (strtolower($attributes['formmethod'] ?? $form['attributes']['method'] ?? '') === 'post') {
             parse_str($sent, $post);
             $this->open($action, $post);
         } else {
