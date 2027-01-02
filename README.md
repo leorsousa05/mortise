@@ -119,6 +119,7 @@ Live components can hold others (values go down as attributes, `emit` sends news
 | `mortise make:component Card` | New component |
 | `mortise list` | Components and their props (`--json`) |
 | `mortise sync` | Updates the docs for agents in your project |
+| `mortise export orders` | Prints what `\Mortise\save()` kept as CSV |
 | `mortise upgrade` | Moves a 0.9 project to the `src/` layout (`--dry-run` shows the plan) |
 
 Run them as `vendor/bin/mortise`.

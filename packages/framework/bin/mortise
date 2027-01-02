@@ -17,6 +17,7 @@ Usage: mortise <command>
   make:component <Name>   for example Card or form/Input
   sync                    update docs/mortise/ from the framework
   test [file] [--json]    run tests/*.test on live components
+  export <name>           what Mortise\save() kept, as CSV; also takes a .jsonl file
   upgrade [--dry-run]     move a 0.9 project into src/ and docs/mortise/
   guide [topic]           one part of the reference; without a topic, the topics
 
@@ -190,6 +191,14 @@ try {
             $project->guides();
             echo 'Wrote ', count($written), " files\n", $kept ? 'Kept yours: ' . implode(', ', $kept) . "\n" : '',
                 "Next: set your address in config/site.php, then run vendor/bin/mortise dev\n";
+            exit(0);
+        case 'export':
+            $given = $arguments[0] ?? '';
+            $file = str_ends_with($given, '.jsonl') ? $given : Mortise\Runtime\Saved::file($given);
+            if (!is_file($file)) {
+                throw new RuntimeException("There is nothing saved at $file");
+            }
+            Mortise\Runtime\Saved::csv($file, STDOUT);
             exit(0);
         case 'sync':
             $copied = $project->guides();

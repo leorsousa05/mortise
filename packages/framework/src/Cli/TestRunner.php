@@ -15,6 +15,7 @@ use Mortise\Live\Parser;
 use Mortise\Live\Shape;
 use Mortise\Runtime\Component;
 use Mortise\Runtime\Renderer;
+use Mortise\Runtime\Saved;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
@@ -24,7 +25,7 @@ use Random\Randomizer;
  */
 final class TestRunner
 {
-    private const STEPS = 'Write visit "/path" or render <Name />, then click "…", type "…" into "…", reply "/file.json" with error (or a value), expect [no] text "…", expect at "/path" or expect disabled "…" (or enabled)';
+    private const STEPS = 'Write visit "/path" or render <Name />, then click "…", type "…" into "…", reply "/file.json" with error (or a value), expect [no] text "…", expect at "/path", expect saved "name" with "…" or expect disabled "…" (or enabled)';
     private const BLOCKS = ['address', 'article', 'aside', 'br', 'button', 'dd', 'div', 'dl', 'dt', 'fieldset', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'label', 'li', 'main', 'nav', 'ol', 'option', 'p', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul'];
 
     /** @var list<Component> what the test rendered, side by side as on a page */
@@ -129,6 +130,8 @@ final class TestRunner
             if (($at = $this->visitor?->path) !== $m[1] || !$this->visiting) {
                 throw new \RuntimeException($this->visiting ? "The page is \"$at\"" : 'Start the test with visit "/path"');
             }
+        } elseif (preg_match('/^expect saved "(.*?)" with "(.*)"$/', $line, $m)) {
+            $this->expectSaved($m[1], $m[2]);
         } elseif (preg_match('~^render <([A-Z]\w*)(.*?)/?>$~', $line, $m)) {
             $this->visiting = false;
             $this->render($m[1], $m[2]);
@@ -151,6 +154,24 @@ final class TestRunner
         } else {
             throw new \RuntimeException(self::STEPS);
         }
+    }
+
+    private function expectSaved(string $name, string $value): void
+    {
+        if (!$this->visiting) {
+            throw new \RuntimeException('Start the test with visit "/path"');
+        }
+        $lines = Saved::lines(Saved::file($name));
+        foreach ($lines as $line) {
+            $found = false;
+            array_walk_recursive($line, function (mixed $one) use (&$found, $value): void {
+                $found = $found || str_contains((string) $one, $value);
+            });
+            if ($found) {
+                return;
+            }
+        }
+        throw new \RuntimeException($lines ? "No line saved in \"$name\" has \"$value\"" : "Nothing was saved in \"$name\"");
     }
 
     private function visit(string $path): void
