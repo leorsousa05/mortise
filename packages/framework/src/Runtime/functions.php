@@ -38,6 +38,10 @@ namespace Mortise {
     {
         $root = Runtime\Context::$root ?? throw new \LogicException('root() needs a project; none is running');
 
+        if (Runtime\Context::$storage !== null && preg_match('~^storage(?=$|[/\\\\])~', $path)) {
+            return Runtime\Context::$storage . substr($path, 7);
+        }
+
         return $path === '' ? $root : "$root/$path";
     }
 }

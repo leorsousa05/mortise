@@ -24,7 +24,7 @@ use Random\Randomizer;
  */
 final class TestRunner
 {
-    private const STEPS = 'Write render <Name />, click "…", type "…" into "…", reply "/file.json" with error (or a value), expect [no] text "…" or expect disabled "…" (or enabled)';
+    private const STEPS = 'Write visit "/path" or render <Name />, then click "…", type "…" into "…", reply "/file.json" with error (or a value), expect [no] text "…", expect at "/path" or expect disabled "…" (or enabled)';
     private const BLOCKS = ['address', 'article', 'aside', 'br', 'button', 'dd', 'div', 'dl', 'dt', 'fieldset', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'label', 'li', 'main', 'nav', 'ol', 'option', 'p', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul'];
 
     /** @var list<Component> what the test rendered, side by side as on a page */
@@ -42,6 +42,10 @@ final class TestRunner
     /** @var ?array<string, Component> while exploring: one of each, so that load() runs only once */
     private ?array $ready = null;
     private static int $loaded = 0;
+    /** The pages, once a test has visited one. */
+    private ?Visitor $visitor = null;
+    /** Whether this test is on a page, not on a component. */
+    private bool $visiting = false;
 
     public function __construct(private readonly string $root)
     {
@@ -60,6 +64,7 @@ final class TestRunner
             array_values(array_filter(array_keys(Files::all("{$this->root}/tests")), fn ($name) => str_ends_with($name, '.test'))),
         );
         $problems = [];
+        try {
         foreach ($files as $file) {
             $source = @file_get_contents("{$this->root}/$file");
             if ($source === false) {
@@ -73,7 +78,8 @@ final class TestRunner
                     continue;
                 }
                 if (preg_match('/^test "(.*)"$/', $line)) {
-                    [$this->components, $this->renderer, $failed] = [[], null, false];
+                    [$this->components, $this->renderer, $failed, $this->visiting] = [[], null, false, false];
+                    $this->visitor?->reset();
                     continue;
                 }
                 // After its first failure a test has nothing more to say.
@@ -96,6 +102,11 @@ final class TestRunner
             }
         }
 
+        } finally {
+            $this->visitor?->close();
+            $this->visitor = null;
+        }
+
         // Every test that renders a component with an error finds the same one.
         return array_values(array_column(array_map(fn (Diagnostic $p) => ["$p->file:$p->line:$p->message", $p], $problems), 1, 0));
     }
@@ -112,7 +123,14 @@ final class TestRunner
 
     private function step(string $line): void
     {
-        if (preg_match('~^render <([A-Z]\w*)(.*?)/?>$~', $line, $m)) {
+        if (preg_match('/^visit "(.*)"$/', $line, $m)) {
+            $this->visit($m[1]);
+        } elseif (preg_match('/^expect at "(.*)"$/', $line, $m)) {
+            if (($at = $this->visitor?->path) !== $m[1] || !$this->visiting) {
+                throw new \RuntimeException($this->visiting ? "The page is \"$at\"" : 'Start the test with visit "/path"');
+            }
+        } elseif (preg_match('~^render <([A-Z]\w*)(.*?)/?>$~', $line, $m)) {
+            $this->visiting = false;
             $this->render($m[1], $m[2]);
         } elseif (preg_match('/^click "(.*)"$/', $line, $m)) {
             $this->click($m[1]);
@@ -133,6 +151,21 @@ final class TestRunner
         } else {
             throw new \RuntimeException(self::STEPS);
         }
+    }
+
+    private function visit(string $path): void
+    {
+        if (!$this->visitor) {
+            $visitor = new Visitor($this->root);
+            if ($problems = $visitor->compile()) {
+                $visitor->close();
+                throw CompileError::all($problems);
+            }
+            $this->visitor = $visitor;
+            $visitor->reset();
+        }
+        $this->visiting = true;
+        $this->visitor->open($path);
     }
 
     /** What the browser would fetch: every request for this address gets the reply. */
@@ -411,6 +444,10 @@ final class TestRunner
 
     private function page(): array
     {
+        if ($this->visiting) {
+            // Only what shows: not the head, nor the code of a script.
+            return self::tree(preg_replace('~<!doctype[^>]*>|<(head|script|style|template)\b[^>]*>.*?</\1\s*>~is', '', $this->visitor->html), null);
+        }
         if ($this->components === []) {
             throw new \RuntimeException('Start the test with render <Name />');
         }
@@ -438,7 +475,7 @@ final class TestRunner
      * Each element gets the component that printed it and the rows of its live lists it is in,
      * which is what an event needs to know. "from" says where a component inside another sits.
      */
-    private static function tree(string $html, Component $component): array
+    private static function tree(string $html, ?Component $component): array
     {
         $root = ['tag' => '', 'attributes' => [], 'children' => [], 'rows' => [], 'component' => $component, 'from' => null];
         // How many components inside each one were met: they are printed in the order kept.
@@ -452,6 +489,9 @@ final class TestRunner
         foreach ($tokens as $token) {
             $depth = count($open) - 1;
             if (isset($token[1])) {
+                if ($component === null) {
+                    continue;
+                }
                 if ($token[1] === 's') {
                     $still[] = count($open);
                 } elseif ($token[1] === '/s') {
@@ -483,7 +523,7 @@ final class TestRunner
                 if ($still) {
                     unset($attributes['data-m'], $attributes['data-live']);
                 }
-                if (isset($attributes['data-live'])) {
+                if ($component !== null && isset($attributes['data-live'])) {
                     $at = $met[spl_object_id($owner)] ?? 0;
                     $met[spl_object_id($owner)] = $at + 1;
                     $from = [$owner, $attributes['data-live'], $rows, $from];
@@ -603,6 +643,11 @@ final class TestRunner
         if (self::disabled($element)) {
             throw new \RuntimeException("\"$words\" is disabled");
         }
+        if ($this->visiting) {
+            $this->visitor->click($element, $words);
+
+            return;
+        }
         $type = $element['attributes']['type'] ?? '';
         $box = $type === 'checkbox' || $type === 'radio';
         $checked = isset($element['attributes']['checked']);
@@ -649,6 +694,11 @@ final class TestRunner
             }
             $value = $options[$value] ?? (in_array($value, $options, true) ? $value
                 : throw new \RuntimeException("\"$label\" has no option \"$value\". There are: \"" . implode('", "', array_keys($options)) . '"'));
+        }
+        if ($this->visiting) {
+            $this->visitor->type($field, $value);
+
+            return;
         }
         $input = $this->dispatch($field, 'input', $value)[0];
         if (!$this->dispatch($field, 'change', $value)[0] && !$input) {

@@ -10,4 +10,7 @@ final class Context
 
     /** What root() starts from. */
     public static ?string $root = null;
+
+    /** Where root('storage') leads in "mortise test", in place of the project's own. */
+    public static ?string $storage = null;
 }
