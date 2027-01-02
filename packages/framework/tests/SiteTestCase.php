@@ -29,6 +29,18 @@ abstract class SiteTestCase extends TestCase
         exec('rm -rf ' . escapeshellarg($this->root));
     }
 
+    /** @return array{int, string, string} exit code, output and errors of "mortise <arguments>" run in the project */
+    protected function command(string ...$arguments): array
+    {
+        $bin = var_export(dirname(__DIR__) . '/bin/mortise', true);
+        $this->write(['run.php' => "<?php \$_composer_autoload_path = " . var_export(dirname(__DIR__) . '/vendor/autoload.php', true) . "; require $bin;"]);
+        $process = proc_open([PHP_BINARY, 'run.php', ...$arguments], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $this->root);
+        $out = stream_get_contents($pipes[1]);
+        $errors = stream_get_contents($pipes[2]);
+
+        return [proc_close($process), $out, $errors];
+    }
+
     protected function write(array $files): void
     {
         foreach ($files as $name => $content) {

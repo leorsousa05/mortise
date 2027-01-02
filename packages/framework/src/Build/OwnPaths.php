@@ -27,6 +27,46 @@ final class OwnPaths
         return $found;
     }
 
+    /**
+     * __DIR__ . '/../storage…' inside a function becomes \Mortise\root('storage…'); all else stays as it is. A call
+     * cannot stand in a constant or a default, so those are left.
+     */
+    public static function useRoot(string $code): string
+    {
+        $tokens = \PhpToken::tokenize($code);
+        $code = array_values(array_filter(array_keys($tokens), static fn (int $i) => !$tokens[$i]->isIgnorable()));
+        $braces = [];
+        $opening = null;
+        foreach ($code as $at => $i) {
+            $token = $tokens[$i];
+            if ($token->is(T_FUNCTION)) {
+                $opening = 'function';
+            } elseif ($token->is([T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM]) && !$tokens[$code[$at - 1] ?? $i]->is(T_DOUBLE_COLON)) {
+                $opening = 'class';
+            } elseif ($token->text === ';') {
+                $opening = null;
+            } elseif ($token->text === '{' || $token->is([T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES])) {
+                $braces[] = $token->text === '{' ? $opening : null;
+                $opening = null;
+            } elseif ($token->text === '}') {
+                array_pop($braces);
+            }
+            $within = array_values(array_filter($braces));
+            if (!$token->is(T_DIR) || $opening === 'function' || end($within) !== 'function'
+                || ($tokens[$code[$at + 1] ?? $i]->text ?? '') !== '.'
+                || !preg_match('~^([\'"])/\.\./storage(/.*)?\1$~s', $tokens[$code[$at + 2] ?? $i]->text, $m)) {
+                continue;
+            }
+            $token->text = "\\Mortise\\root({$m[1]}storage" . ($m[2] ?? '') . "{$m[1]})";
+            for ($gone = $i + 1; $gone <= $code[$at + 2]; $gone++) {
+                // Line breaks stay, so that every line keeps its number.
+                $tokens[$gone]->text = str_repeat("\n", substr_count($tokens[$gone]->text, "\n"));
+            }
+        }
+
+        return implode('', array_column($tokens, 'text'));
+    }
+
     /** @param list<\PhpToken> $tokens */
     private static function leaves(array $tokens, int $at, string $file): bool
     {
