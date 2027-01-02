@@ -85,8 +85,8 @@ final class Compiler
 
     private static function translate(Blocks $blocks, string $file, string $language, ComponentMap $map): array
     {
-        if (str_starts_with($file, 'pages/') || str_starts_with($file, 'layouts/')) {
-            throw CompileError::at(Code::LiveSyntax, $file, $blocks->liveLine, '<Live> belongs in a file in components/');
+        if (str_starts_with($file, 'src/pages/') || str_starts_with($file, 'src/layouts/')) {
+            throw CompileError::at(Code::LiveSyntax, $file, $blocks->liveLine, '<Live> belongs in a file in src/components/');
         }
         if ($blocks->client !== null) {
             throw CompileError::at(Code::LiveSyntax, $file, $blocks->clientLine, 'A component has <Live> or <Client>, not both');
@@ -160,7 +160,7 @@ final class Compiler
         $live = $blocks->live === null ? null : self::live($blocks, $file, $this->language, $this->map);
         $nodes = $live !== null ? [] : MarkupParser::parse($blocks->markup, $file);
         $errors = [];
-        if (str_starts_with($file, 'layouts/') && !self::hasSlot($nodes)) {
+        if (str_starts_with($file, 'src/layouts/') && !self::hasSlot($nodes)) {
             $errors[] = CompileError::at(Code::NoSlot, $file, 1, 'This layout has no <slot />, so every page using it comes out empty')->diagnostic;
         }
         try {

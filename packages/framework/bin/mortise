@@ -11,7 +11,7 @@ Usage: mortise <command>
   check [--json] [--static]  compile and render every page, and report problems
   build [--json] [--static]  write dist/; --static: plain files, no PHP on the host
   render /path [--post name=value]... [--json]  what that address answers; --post sends the form
-  context                 pages, components, app/ classes and files, as one line of JSON
+  context                 pages, components, src/app/ classes and files, as one line of JSON
   list [--json]           components and their props
   make:page <path>        for example about, blog/index or blog/[slug]
   make:component <Name>   for example Card or form/Input

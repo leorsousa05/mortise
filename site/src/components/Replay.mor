@@ -2,10 +2,10 @@
   <div class="term">
     <ol>
       <li class="ask">Build a site for a bakery: breads, prices, opening times.</li>
-      <li>Wrote pages/index.mor, pages/breads.mor, components/Bread.mor</li>
+      <li>Wrote src/pages/index.mor, src/pages/breads.mor, src/components/Bread.mor</li>
       <li class="run">mortise check</li>
-      <li class="bad">pages/index.mor:11 E019 An &lt;img&gt; has no alt</li>
-      <li>Added alt text to pages/index.mor</li>
+      <li class="bad">src/pages/index.mor:11 E019 An &lt;img&gt; has no alt</li>
+      <li>Added alt text to src/pages/index.mor</li>
       <li class="run">mortise check</li>
       <li class="good">No problems</li>
       <li class="run">mortise build</li>

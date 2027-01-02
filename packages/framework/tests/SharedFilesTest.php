@@ -15,13 +15,13 @@ final class SharedFilesTest extends SiteTestCase
     {
         parent::setUp();
         $this->write([
-            'client/shop/money.js' => "  export const a = () => 1;\n",
-            'components/Price.mor' => self::ISLAND,
-            'layouts/main.mor' => '<!doctype html><html lang="en"><head><script type="module" src="/own.js"></script></head><body><slot /></body></html>',
+            'src/client/shop/money.js' => "  export const a = () => 1;\n",
+            'src/components/Price.mor' => self::ISLAND,
+            'src/layouts/main.mor' => '<!doctype html><html lang="en"><head><script type="module" src="/own.js"></script></head><body><slot /></body></html>',
             'public/own.js' => '',
-            'pages/index.mor' => self::HEAD . '<Price />',
-            'pages/live.mor' => "<Server>dynamic; function head(Head \$head): void { \$head->title('L'); \$head->description('L'); }</Server>\n<Price />",
-            'pages/plain.mor' => "<Server>function head(Head \$head): void { \$head->title('P'); \$head->description('P'); }</Server>\n<p>no island</p>",
+            'src/pages/index.mor' => self::HEAD . '<Price />',
+            'src/pages/live.mor' => "<Server>dynamic; function head(Head \$head): void { \$head->title('L'); \$head->description('L'); }</Server>\n<Price />",
+            'src/pages/plain.mor' => "<Server>function head(Head \$head): void { \$head->title('P'); \$head->description('P'); }</Server>\n<p>no island</p>",
         ]);
     }
 
@@ -51,8 +51,8 @@ final class SharedFilesTest extends SiteTestCase
 
     public function testNoMapWithoutSharedFiles(): void
     {
-        unlink("{$this->root}/client/shop/money.js");
-        $this->write(['components/Price.mor' => "<i></i>\n<Client>\nexport function mount() {}\n</Client>\n"]);
+        unlink("{$this->root}/src/client/shop/money.js");
+        $this->write(['src/components/Price.mor' => "<i></i>\n<Client>\nexport function mount() {}\n</Client>\n"]);
         $this->assertSame([], (new Builder($this->root))->build());
         $this->assertStringNotContainsString('importmap', file_get_contents(glob("{$this->root}/dist/public/_html/*/index.html")[0]));
     }
@@ -63,7 +63,7 @@ final class SharedFilesTest extends SiteTestCase
             ->handle(new Request('GET', $path, headers: ['host' => '127.0.0.1:8000']));
         $first = $this->map($get('/')->body)['client/shop/money.js'];
         $this->assertStringContainsString('javascript', $get($first)->headers['Content-Type']);
-        $this->write(['client/shop/money.js' => "export const a = () => 2;\n"]);
+        $this->write(['src/client/shop/money.js' => "export const a = () => 2;\n"]);
         clearstatcache();
         $second = $this->map($get('/')->body)['client/shop/money.js'];
         $this->assertNotSame($first, $second);
@@ -72,17 +72,17 @@ final class SharedFilesTest extends SiteTestCase
 
     public function testHiddenAndOutsideFilesAreNotPublished(): void
     {
-        $this->write(['client/.draft.js' => 'secret', 'outside.txt' => 'secret']);
+        $this->write(['src/client/.draft.js' => 'secret', 'outside.txt' => 'secret']);
         $this->assertSame([], (new Builder($this->root))->build());
         $this->assertSame(['client/shop/money.js'], array_keys($this->map(file_get_contents(glob("{$this->root}/dist/public/_html/*/index.html")[0]))));
-        symlink("{$this->root}/outside.txt", "{$this->root}/client/link.js");
+        symlink("{$this->root}/outside.txt", "{$this->root}/src/client/link.js");
         $found = array_map(fn ($d) => [$d->code, $d->file], (new Builder($this->root))->build());
-        $this->assertSame([['E017', 'client/link.js']], $found);
+        $this->assertSame([['E017', 'src/client/link.js']], $found);
     }
 
     public function testTheMapIsNotPutInsideAStyleOrTemplate(): void
     {
-        $this->write(['layouts/main.mor' => '<!doctype html><html lang="en"><head><template><script></script></template></head><body><slot /></body></html>']);
+        $this->write(['src/layouts/main.mor' => '<!doctype html><html lang="en"><head><template><script></script></template></head><body><slot /></body></html>']);
         $this->assertSame([], (new Builder($this->root))->build());
         $this->assertStringContainsString('<template><script></script></template>', file_get_contents(glob("{$this->root}/dist/public/_html/*/index.html")[0]));
     }
@@ -90,20 +90,20 @@ final class SharedFilesTest extends SiteTestCase
     public function testCheckReportsAnImportThatNamesNoFile(): void
     {
         $this->write([
-            'components/Price.mor' => "<i></i>\n<Client>\nimport {\n  a,\n} from 'client/nope.js';\nimport \"client/two.js\";\nexport function mount() { import('client/three.js'); }\n</Client>\n",
-            'client/x.js' => "// ok\nexport * from 'client/four.js';\nimport b from './shop/money.js';\n",
+            'src/components/Price.mor' => "<i></i>\n<Client>\nimport {\n  a,\n} from 'client/nope.js';\nimport \"client/two.js\";\nexport function mount() { import('client/three.js'); }\n</Client>\n",
+            'src/client/x.js' => "// ok\nexport * from 'client/four.js';\nimport b from './shop/money.js';\n",
         ]);
         $found = array_map(fn ($d) => [$d->code, $d->file, $d->line], (new Builder($this->root))->check());
         $this->assertSame([
-            ['E028', 'components/Price.mor', 5], ['E028', 'components/Price.mor', 6], ['E028', 'components/Price.mor', 7],
-            ['E028', 'client/x.js', 2], ['E028', 'client/x.js', 3],
+            ['E028', 'src/components/Price.mor', 5], ['E028', 'src/components/Price.mor', 6], ['E028', 'src/components/Price.mor', 7],
+            ['E028', 'src/client/x.js', 2], ['E028', 'src/client/x.js', 3],
         ], $found);
     }
 
     public function testImportsThatOnlyLookWrongAreNotReported(): void
     {
         $this->write([
-            'client/x.js' => "// import a from 'client/no.js';\n/* from 'client/no.js' */\nconst s = \"import 'client/no.js'\";\nconst t = `\nfrom 'client/no.js'`;\nimport { a } from 'client/shop/money.js';\nimport z from '/own.js';\nimport y from '../own.js';\nexport const load = (n) => import('client/' + n + '.js');\n",
+            'src/client/x.js' => "// import a from 'client/no.js';\n/* from 'client/no.js' */\nconst s = \"import 'client/no.js'\";\nconst t = `\nfrom 'client/no.js'`;\nimport { a } from 'client/shop/money.js';\nimport z from '/own.js';\nimport y from '../own.js';\nexport const load = (n) => import('client/' + n + '.js');\n",
         ]);
         $this->assertSame([], (new Builder($this->root))->check());
     }

@@ -6,14 +6,14 @@ A site is pages, layouts and components in `.mor` files, rendered by PHP. Pages 
 
 | Path | What is in it |
 | --- | --- |
-| `pages/` | One file per page. The path is the URL. |
-| `layouts/` | The HTML around pages. `main.mor` is the default. |
-| `components/` | Reusable parts, used by file name: `components/form/Field.mor` is `<Field>`. |
-| `app/` | Plain PHP classes only, one per file, found by name, case included: `app/Orders.php` is `\Orders`, `app/Shop/Cart.php` is `\Shop\Cart`. Never use visitor text as a class name. |
-| `client/` | JavaScript that islands share. Plain ES modules, served as written. |
+| `src/pages/` | One file per page. The path is the URL. |
+| `src/layouts/` | The HTML around pages. `main.mor` is the default. |
+| `src/components/` | Reusable parts, used by file name: `src/components/form/Field.mor` is `<Field>`. |
+| `src/app/` | Plain PHP classes only, one per file, found by name, case included: `src/app/Orders.php` is `\Orders`, `src/app/Shop/Cart.php` is `\Shop\Cart`. Never use visitor text as a class name. |
+| `src/client/` | JavaScript that islands share. Plain ES modules, served as written; the import name has no `src/`. |
 | `config/site.php` | `<?php return ['url' => 'https://example.com', 'name' => 'Shop', 'language' => 'en', 'image' => '/share.jpg', 'logo' => '/logo.png'];` Only `url` is required; `image` (for shared links) and `logo` are files in `public/`. |
 | `public/` | Served as is: CSS, pictures, fonts. Hidden files are not published. |
-| `data/` | Files `app/` reads; each upload replaces them. Write visitors' data to `\Mortise\root('storage/orders.jsonl')`, after `mkdir()`; never build such a path from `__DIR__`. |
+| `data/` | Files `src/app/` reads; each upload replaces them. Write visitors' data to `\Mortise\root('storage/orders.jsonl')`, after `mkdir()`; never build such a path from `__DIR__`. |
 | `dist/` | Written by `mortise build`. Never edit. |
 
 ## Commands
@@ -22,7 +22,7 @@ A site is pages, layouts and components in `.mor` files, rendered by PHP. Pages 
 vendor/bin/mortise dev                     # http://127.0.0.1:8000, recompiles on change
 vendor/bin/mortise check --json            # renders every page and tries live components; [] means clean
 vendor/bin/mortise render /contact --post name=Ann  # status and HTML, no server; --post really runs submit()
-vendor/bin/mortise context                 # start here: pages, components, app/ classes, files, as JSON
+vendor/bin/mortise context                 # start here: pages, components, src/app/ classes, files, as JSON
 vendor/bin/mortise build                   # writes dist/
 vendor/bin/mortise build --static          # plain files, no PHP on the host; no dynamic; or submit(); url may have a path
 vendor/bin/mortise make:page blog/[slug]   # a page that passes check
@@ -33,13 +33,13 @@ vendor/bin/mortise test                    # runs tests/*.test on live component
 vendor/bin/mortise guide live              # one part of the reference; no topic lists them
 ```
 
-A report is `{"code","file","line","message","fix"}`. Codes starting with `W` are warnings. `check` renders every page and also reads what did not run (`submit()`, untaken branches) for names that do not exist: variables without `$`, `$this->` members, classes, `Class::method()`, `$request->` and `$head->` methods. A function that nothing calls and is not a hook is an error. It parses `<Client>` and `client/` when Node is installed. It does not run that code: a wrong argument or a wrong method on your own object shows only when run, so try pages and forms with `render`.
+A report is `{"code","file","line","message","fix"}`. Codes starting with `W` are warnings. `check` renders every page and also reads what did not run (`submit()`, untaken branches) for names that do not exist: variables without `$`, `$this->` members, classes, `Class::method()`, `$request->` and `$head->` methods. A function that nothing calls and is not a hook is an error. It parses `<Client>` and `src/client/` when Node is installed. It does not run that code: a wrong argument or a wrong method on your own object shows only when run, so try pages and forms with `render`.
 
 ## A file
 
 `<Server>`, `<style>`, `<Live>` and `<Client>` start at the beginning of a line; `<Server>` goes first and the rest is markup. A component cannot be named `Server`, `Live` or `Client`. **A screen that follows state (counter, search, cart) is a `<Live>` component: read [LIVE.md](LIVE.md).**
 
-```mor components/Card.mor
+```mor src/components/Card.mor
 <Server>
   prop string $title;
   prop ?string $note = null;
@@ -64,11 +64,11 @@ Only these are allowed:
 
 - `prop TYPE $name;` a value from outside. Without `= default` it is required.
 - `state TYPE $name;` a value the file sets itself, usually in `load()`. Give a default or set it.
-- `layout other;` uses `layouts/other.mor`. Pages only.
+- `layout other;` uses `src/layouts/other.mor`. Pages only.
 - `dynamic;` renders on each request. Pages only: a component on a dynamic page may call `request()`.
 - `function name()` and `static function name()`. No `public` or `private`. No other statements, no `use`.
 
-Inside functions, read and write `$this->name`. In markup, write `$name`. Strict types are on. Classes from `app/` are used by their full name. Superglobals (`$_GET` and the rest) are refused: use `request()`.
+Inside functions, read and write `$this->name`. In markup, write `$name`. Strict types are on. Classes from `src/app/` are used by their full name. Superglobals (`$_GET` and the rest) are refused: use `request()`.
 
 Reserved names: `this`, `client`, `slot`, `errors`, `old`, `render`, and anything starting with `__`.
 
@@ -99,7 +99,7 @@ Markup may use props, state, loop variables and `$this`. Pages also have `$error
 
 Quoted text is for `string` props. Anything else needs `{}`: `count={3}`, `items={$list}`. A bare attribute passes `true` to a `bool` prop. A component takes only its declared props (plus `client` on islands); it does not pass `class` through.
 
-```mor pages/services.mor
+```mor src/pages/services.mor
 <Server>
   state array $services;
 
@@ -145,11 +145,11 @@ These are habits from other template languages; all are errors.
 
 ## Pages and URLs
 
-`pages/index.mor` is `/`, `pages/about.mor` is `/about`, `pages/blog/index.mor` is `/blog`. `[name]` in a file or folder name matches one URL segment and fills the prop of that name (`string` or `int`). Names are letters, numbers, `_` and `-`. `pages/404.mor` is the not-found page. `/about/` redirects to `/about`.
+`src/pages/index.mor` is `/`, `src/pages/about.mor` is `/about`, `src/pages/blog/index.mor` is `/blog`. `[name]` in a file or folder name matches one URL segment and fills the prop of that name (`string` or `int`). Names are letters, numbers, `_` and `-`. `src/pages/404.mor` is the not-found page. `/about/` redirects to `/about`.
 
 A static page with `[name]` must list its values in `paths()`:
 
-```mor pages/blog/[slug].mor
+```mor src/pages/blog/[slug].mor
 <Server>
   prop string $slug;
   state string $heading;
@@ -182,7 +182,7 @@ Static pages are rendered once, by `build`. They cannot call `request()`. Conten
 
 Add `dynamic;` for a page that depends on the request. A dynamic page with `[name]` also needs `static function sample(): array`, one example set of values, so `check` can render it.
 
-```mor pages/search.mor
+```mor src/pages/search.mor
 <Server>
   dynamic;
 
@@ -228,7 +228,7 @@ Structured data has helpers. A wrong value is reported (E024); on a live page it
 
 Arguments after the semicolon are optional. Dates are `'2026-03-01'` or `'2026-03-01T09:30+00:00'` (not a database's `'2026-03-01 09:30:00'`). `price` is a number such as `4.5`; `currency` a code such as `'EUR'`; `availability` one of `InStock OutOfStock PreOrder BackOrder PreSale SoldOut Discontinued InStoreOnly OnlineOnly LimitedAvailability MadeToOrder Reserved`. `hours` is `'Mo-Fr 07:00-16:00'` or a list of those. `type` is a schema.org name such as `'Bakery'`. Text goes in quotes, `postalCode` too. `localBusiness` needs `name` in `config/site.php`.
 
-```mor pages/rye-bread.mor
+```mor src/pages/rye-bread.mor
 <Server>
   state array $questions;
 
@@ -253,7 +253,7 @@ Arguments after the semicolon are optional. Dates are `'2026-03-01'` or `'2026-0
 {/each}
 ```
 
-```mor pages/news.mor
+```mor src/pages/news.mor
 <Server>
   function head(Head $head): void
   {
@@ -266,7 +266,7 @@ Arguments after the semicolon are optional. Dates are `'2026-03-01'` or `'2026-0
 <h1>Our new oven</h1>
 ```
 
-```mor pages/visit.mor
+```mor src/pages/visit.mor
 <Server>
   function head(Head $head): void
   {
@@ -289,9 +289,9 @@ A layout is a file with `<slot />` where the page goes. A page hands it values w
 
 ## Forms
 
-A page with `function submit(Request $request)` accepts a `method="post"` form. It works on static pages too. Cross-site posts are refused automatically; there is no token to add. `submit()` must end with `redirect()` or `invalid()`: do not give it a return type. Sending mail, saving data and spam protection are your code, in `app/`.
+A page with `function submit(Request $request)` accepts a `method="post"` form. It works on static pages too. Cross-site posts are refused automatically; there is no token to add. `submit()` must end with `redirect()` or `invalid()`: do not give it a return type. Sending mail, saving data and spam protection are your code, in `src/app/`.
 
-```mor pages/contact.mor
+```mor src/pages/contact.mor
 <Server>
   function submit(Request $request)
   {
@@ -317,7 +317,7 @@ A page with `function submit(Request $request)` accepts a `method="post"` form. 
 </form>
 ```
 
-```mor pages/thanks.mor
+```mor src/pages/thanks.mor
 <Server>
   function head(Head $head): void
   {
@@ -333,7 +333,7 @@ A page with `function submit(Request $request)` accepts a `method="post"` form. 
 
 ## Images
 
-```mor components/Hero.mor
+```mor src/components/Hero.mor
 <Server>
   prop string $title;
 </Server>
@@ -354,7 +354,7 @@ A page with `function submit(Request $request)` accepts a `method="post"` form. 
 
 A component with `<Client>` is an island. Its markup needs exactly one HTML element around it. `<Client>` is one plain ES module, served as written (no build step, no npm packages), and must export `mount`; it may export `destroy(el)`.
 
-```mor components/Counter.mor
+```mor src/components/Counter.mor
 <Server>
   prop int $start = 0;
 
@@ -379,7 +379,7 @@ export function mount(el, { data, state, on }) {
 </Client>
 ```
 
-```mor pages/counter.mor
+```mor src/pages/counter.mor
 <Server>
   function head(Head $head): void
   {
@@ -394,7 +394,7 @@ export function mount(el, { data, state, on }) {
 - `el` is the element. `data` is what `clientData()` returned, and nothing else of the component reaches the browser.
 - `state(object, onChange)` calls `onChange` after each assignment.
 - `on(event, selector, (event, match) => …)` listens inside the island.
-- Shared code is in `client/`: `client/money.js` is imported with `import { price } from 'client/money.js'`, always that full name, never `./`. Needs Safari 16.4; a strict Content-Security-Policy must allow the inline import map, and `connect-src 'self'` for a live `fetch`.
+- Shared code is in `src/client/`: `src/client/money.js` is imported with `import { price } from 'client/money.js'`, always that full name, never `./`. Needs Safari 16.4; a strict Content-Security-Policy must allow the inline import map, and `connect-src 'self'` for a live `fetch`.
 - `store(name, initial, onChange, { persist: true })` is one object for every island of the page. `onChange(object)` runs at once, then after each change (top-level keys only). A saved copy replaces the initial value, so read a key with a fallback. `persist` keeps it in `localStorage`: pass it in every island that uses the store, and treat what it holds as visitor input.
 - `client="load"`, `"idle"` or `"visible"` (default) says when it starts.
 - Treat `data` as untrusted: never put it into `innerHTML`. If you print visitor HTML with `{@html}`, the sanitizer must remove `data-island`, `data-when`, `data-props`, `data-m`, `data-live` and comments.

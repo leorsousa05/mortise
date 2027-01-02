@@ -14,7 +14,7 @@ final class SeoTest extends SiteTestCase
         $this->write([
             'config/site.php' => "<?php return ['url' => 'https://site.test/', 'name' => 'Café & Co', 'language' => 'en', 'image' => '/share picture.svg'];",
             'public/share picture.svg' => '<svg/>', 'public/own.svg' => '<svg/>',
-            'pages/index.mor' => self::page('Home'),
+            'src/pages/index.mor' => self::page('Home'),
         ]);
     }
 
@@ -40,14 +40,14 @@ final class SeoTest extends SiteTestCase
 
     private function assertRefused(string $call): void
     {
-        $this->write(['pages/index.mor' => self::page('Home', $call)]);
+        $this->write(['src/pages/index.mor' => self::page('Home', $call)]);
         $found = array_map(fn ($d) => [$d->code, $d->file, $d->line], (new Builder($this->root))->build());
-        $this->assertSame([['E024', 'pages/index.mor', 2]], $found, $call);
+        $this->assertSame([['E024', 'src/pages/index.mor', 2]], $found, $call);
     }
 
     public function testAPageGetsItsCanonicalAndShareTags(): void
     {
-        $this->build(['pages/café.mor' => self::page('Menu "A"')]);
+        $this->build(['src/pages/café.mor' => self::page('Menu "A"')]);
         $body = $this->get('/caf%C3%A9', ['x' => '1']);
         foreach ([
             '<link rel="canonical" href="https://site.test/caf%C3%A9">',
@@ -69,7 +69,7 @@ final class SeoTest extends SiteTestCase
 
     public function testThePagesOwnValuesWin(): void
     {
-        $this->build(['pages/a.mor' => self::page('A', "\$head->canonical('/b'); \$head->meta('OG:Title', 'Mine'); \$head->meta('og:image', '/own.svg');")]);
+        $this->build(['src/pages/a.mor' => self::page('A', "\$head->canonical('/b'); \$head->meta('OG:Title', 'Mine'); \$head->meta('og:image', '/own.svg');")]);
         $body = $this->get('/a');
         $this->assertStringContainsString('<link rel="canonical" href="https://site.test/b">', $body);
         $this->assertStringContainsString('<meta property="og:url" content="https://site.test/b">', $body);
@@ -79,7 +79,7 @@ final class SeoTest extends SiteTestCase
 
     public function testHiddenAnd404PagesGetNothing(): void
     {
-        $this->build(['pages/a.mor' => self::page('A', "\$head->meta('robots', 'noindex');"), 'pages/404.mor' => self::page('Lost')]);
+        $this->build(['src/pages/a.mor' => self::page('A', "\$head->meta('robots', 'noindex');"), 'src/pages/404.mor' => self::page('Lost')]);
         foreach (['/a', '/nope'] as $path) {
             $this->assertDoesNotMatchRegularExpression('/canonical|og:|twitter:|ld\+json/', $this->get($path), $path);
         }
@@ -88,8 +88,8 @@ final class SeoTest extends SiteTestCase
     public function testRobotsNoneHidesAPageAndItsPreviewSettingDoesNot(): void
     {
         $this->build([
-            'pages/a.mor' => self::page('A', "\$head->meta('robots', 'None');"),
-            'pages/b.mor' => self::page('B', "\$head->meta('robots', 'max-image-preview:none');"),
+            'src/pages/a.mor' => self::page('A', "\$head->meta('robots', 'None');"),
+            'src/pages/b.mor' => self::page('B', "\$head->meta('robots', 'max-image-preview:none');"),
         ]);
         $this->assertStringNotContainsString('canonical', $this->get('/a'));
         $this->assertStringContainsString('canonical', $this->get('/b'));
@@ -101,8 +101,8 @@ final class SeoTest extends SiteTestCase
     public function testAnEmptyOrUnsafeCanonicalIsNotShared(): void
     {
         $this->build([
-            'pages/a.mor' => self::page('A', "\$head->canonical('');"),
-            'pages/b.mor' => self::page('B', "\$head->canonical('javascript:alert(1)');"),
+            'src/pages/a.mor' => self::page('A', "\$head->canonical('');"),
+            'src/pages/b.mor' => self::page('B', "\$head->canonical('javascript:alert(1)');"),
         ]);
         $this->assertStringContainsString('<link rel="canonical" href="https://site.test/a">', $this->get('/a'));
         $this->assertStringNotContainsString('javascript', $this->get('/b'));
@@ -111,7 +111,7 @@ final class SeoTest extends SiteTestCase
 
     public function testASentValueIsCutShortInTheLog(): void
     {
-        $this->build(['pages/live.mor' => self::page('Live', "\$head->meta('og:image', request()->param('p'));", 'dynamic;')]);
+        $this->build(['src/pages/live.mor' => self::page('Live', "\$head->meta('og:image', request()->param('p'));", 'dynamic;')]);
         $before = ini_set('error_log', "{$this->root}/log");
         try {
             $this->get('/live', ['p' => str_repeat('a', 100000)]);
@@ -134,12 +134,12 @@ final class SeoTest extends SiteTestCase
         foreach (['own.svg', '/gone.svg', '//cdn.test/a.jpg', ''] as $picture) {
             $this->assertRefused("\$head->meta('og:image', '$picture');");
         }
-        $this->build(['pages/index.mor' => self::page('Home', "\$head->meta('og:image', 'https://cdn.test/a.jpg');")]);
+        $this->build(['src/pages/index.mor' => self::page('Home', "\$head->meta('og:image', 'https://cdn.test/a.jpg');")]);
     }
 
     public function testOnALivePageAWrongPictureIsLoggedAndLeftOut(): void
     {
-        $this->build(['pages/live.mor' => self::page('Live', "\$head->meta('og:image', request()->param('p'));", 'dynamic;')]);
+        $this->build(['src/pages/live.mor' => self::page('Live', "\$head->meta('og:image', request()->param('p'));", 'dynamic;')]);
         $before = ini_set('error_log', "{$this->root}/log");
         try {
             $body = $this->get('/live', ['p' => '/gone.svg']);
@@ -179,10 +179,10 @@ final class SeoTest extends SiteTestCase
     {
         $paths = fn (string $list) => "static function paths(): array { return [$list]; }";
         $this->build([
-            'pages/help/opening-hours/index.mor' => self::page('When we open'),
-            'pages/help/opening-hours/holidays.mor' => self::page('Holidays </script>'),
-            'pages/shop/[cat]/index.mor' => self::page('Category', '', 'prop string $cat; ' . $paths("['cat' => 'shoes']")),
-            'pages/shop/[cat]/[item].mor' => self::page('Item', '', 'prop string $cat; prop string $item; ' . $paths("['cat' => 'shoes', 'item' => 'red'], ['cat' => 'hats', 'item' => 'top']")),
+            'src/pages/help/opening-hours/index.mor' => self::page('When we open'),
+            'src/pages/help/opening-hours/holidays.mor' => self::page('Holidays </script>'),
+            'src/pages/shop/[cat]/index.mor' => self::page('Category', '', 'prop string $cat; ' . $paths("['cat' => 'shoes']")),
+            'src/pages/shop/[cat]/[item].mor' => self::page('Item', '', 'prop string $cat; prop string $item; ' . $paths("['cat' => 'shoes', 'item' => 'red'], ['cat' => 'hats', 'item' => 'top']")),
         ]);
         $home = ['Café & Co', 'https://site.test/'];
         $this->assertSame([$home, ['Opening hours', 'https://site.test/help/opening-hours'], ['Holidays </script>', 'https://site.test/help/opening-hours/holidays']], $this->trail('/help/opening-hours/holidays'));
@@ -195,15 +195,15 @@ final class SeoTest extends SiteTestCase
     public function testAParentThatMayNotBeThereIsLeftOut(): void
     {
         $this->build([
-            'pages/u/[id].mor' => self::page('User', '', 'prop string $id; dynamic; static function sample(): array { return ["id" => "1"]; } function load() { $this->id === "1" || notFound(); }'),
-            'pages/u/[id]/posts.mor' => self::page('Posts', '', 'prop string $id; dynamic;'),
+            'src/pages/u/[id].mor' => self::page('User', '', 'prop string $id; dynamic; static function sample(): array { return ["id" => "1"]; } function load() { $this->id === "1" || notFound(); }'),
+            'src/pages/u/[id]/posts.mor' => self::page('Posts', '', 'prop string $id; dynamic;'),
         ]);
         $this->assertSame([['Café & Co', 'https://site.test/'], ['Posts', 'https://site.test/u/zzz/posts']], $this->trail('/u/zzz/posts'));
     }
 
     public function testAPageCanWriteItsOwnTrail(): void
     {
-        $this->build(['pages/a.mor' => self::page('A', "\$head->breadcrumbs(['Start' => '/', '2024' => '/a']);")]);
+        $this->build(['src/pages/a.mor' => self::page('A', "\$head->breadcrumbs(['Start' => '/', '2024' => '/a']);")]);
         $this->assertSame([['Start', 'https://site.test/'], ['2024', 'https://site.test/a']], $this->trail('/a'));
         foreach (['[]', "['X' => '/a?tag=x']", "['X' => '/a#top']", "['X' => 'about']", "['' => '/']", "['/a']", 'null'] as $trail) {
             $this->assertRefused("\$head->breadcrumbs($trail);");
@@ -212,14 +212,14 @@ final class SeoTest extends SiteTestCase
 
     public function testHandWrittenDataReplacesTheSameType(): void
     {
-        $this->build(['pages/index.mor' => self::page('Home', "\$head->jsonLd(['@context' => 'https://schema.org', '@graph' => [['@type' => ['WebSite', 'Thing'], 'name' => 'Mine']]]);")]);
+        $this->build(['src/pages/index.mor' => self::page('Home', "\$head->jsonLd(['@context' => 'https://schema.org', '@graph' => [['@type' => ['WebSite', 'Thing'], 'name' => 'Mine']]]);")]);
         $body = $this->get('/');
         $this->assertSame([1, 1], [substr_count($body, '"WebSite"'), substr_count($body, '"Organization"')]);
     }
 
     public function testArticle(): void
     {
-        $this->build(['pages/a.mor' => self::page('Post', "\$head->article(author: 'Ana', published: '2026-03-01', modified: '2026-03-02T10:00:00+00:00', image: '/own.svg');")]);
+        $this->build(['src/pages/a.mor' => self::page('Post', "\$head->article(author: 'Ana', published: '2026-03-01', modified: '2026-03-02T10:00:00+00:00', image: '/own.svg');")]);
         $body = $this->get('/a');
         $this->assertSame([
             '@context' => 'https://schema.org', '@type' => 'Article', 'headline' => 'Post', 'author' => ['@type' => 'Person', 'name' => 'Ana'],
@@ -233,8 +233,8 @@ final class SeoTest extends SiteTestCase
     public function testProductAndThePageBeatsAComponent(): void
     {
         $this->build([
-            'components/Card.mor' => "<Server>\nfunction head(Head \$head): void { \$head->product(price: 9, currency: 'USD'); \$head->faq(['2024' => 'Yes']); }\n</Server>\n<i></i>",
-            'pages/a.mor' => self::page('Bread', "\$head->product(price: 4.5, currency: 'EUR', availability: 'InStock', brand: 'Us'); \$head->faq(['Fresh?' => 'Daily']);", '', '<Card />'),
+            'src/components/Card.mor' => "<Server>\nfunction head(Head \$head): void { \$head->product(price: 9, currency: 'USD'); \$head->faq(['2024' => 'Yes']); }\n</Server>\n<i></i>",
+            'src/pages/a.mor' => self::page('Bread', "\$head->product(price: 4.5, currency: 'EUR', availability: 'InStock', brand: 'Us'); \$head->faq(['Fresh?' => 'Daily']);", '', '<Card />'),
         ]);
         $data = $this->ld($this->get('/a'));
         $this->assertSame([
@@ -250,7 +250,7 @@ final class SeoTest extends SiteTestCase
     public function testLocalBusinessReplacesTheOrganization(): void
     {
         $call = "\$head->localBusiness(street: 'Rua A 1', city: 'Porto', postalCode: '4000-001', country: 'PT', phone: '+351 1', hours: ['Mo-Fr 07:00-16:00', 'Sa 08:00-12:00'], type: 'Bakery');";
-        $this->build(['pages/index.mor' => self::page('Home', $call)]);
+        $this->build(['src/pages/index.mor' => self::page('Home', $call)]);
         $data = $this->ld($this->get('/'));
         $this->assertSame(['WebSite', 'Bakery'], array_keys($data));
         $this->assertSame([
@@ -287,14 +287,14 @@ final class SeoTest extends SiteTestCase
 
     public function testAZeroPriceAndAClosingTimeAtMidnightAreFine(): void
     {
-        $this->build(['pages/a.mor' => self::page('A', "\$head->product(price: round(-0.001, 2), currency: 'EUR'); \$head->localBusiness(street: 'S', city: 'C', postalCode: '1', country: 'PT', hours: 'Mo-Su 00:00-24:00');")]);
+        $this->build(['src/pages/a.mor' => self::page('A', "\$head->product(price: round(-0.001, 2), currency: 'EUR'); \$head->localBusiness(street: 'S', city: 'C', postalCode: '1', country: 'PT', hours: 'Mo-Su 00:00-24:00');")]);
         $data = $this->ld($this->get('/a'));
         $this->assertSame(['0', 'Mo-Su 00:00-24:00'], [$data['Product']['offers']['price'], $data['LocalBusiness']['openingHours']]);
     }
 
     public function testOnlyTheKindOfAWrongPictureIsLogged(): void
     {
-        $this->build(['pages/live.mor' => self::page('Live', "\$head->article(author: 'A', published: '2026-01-01', image: [str_repeat('secret', 10000)]);", 'dynamic;')]);
+        $this->build(['src/pages/live.mor' => self::page('Live', "\$head->article(author: 'A', published: '2026-01-01', image: [str_repeat('secret', 10000)]);", 'dynamic;')]);
         $before = ini_set('error_log', "{$this->root}/log");
         try {
             $this->get('/live');
@@ -308,7 +308,7 @@ final class SeoTest extends SiteTestCase
 
     public function testAMissingValueNeverTakesALivePageDown(): void
     {
-        $this->build(['pages/live.mor' => self::page('Live', "\$head->product(price: null, currency: 'EUR'); \$head->article(author: null, published: '2026-01-01');", 'dynamic;')]);
+        $this->build(['src/pages/live.mor' => self::page('Live', "\$head->product(price: null, currency: 'EUR'); \$head->article(author: null, published: '2026-01-01');", 'dynamic;')]);
         $before = ini_set('error_log', "{$this->root}/log");
         try {
             $body = $this->get('/live');
@@ -323,9 +323,9 @@ final class SeoTest extends SiteTestCase
     public function testWritesLlmsTxt(): void
     {
         $this->build([
-            'pages/b.mor' => self::page('A [new]  start'),
-            'pages/hidden.mor' => self::page('Hidden', "\$head->meta('robots', 'noindex');"),
-            'pages/live.mor' => self::page('Live', '', 'dynamic;'),
+            'src/pages/b.mor' => self::page('A [new]  start'),
+            'src/pages/hidden.mor' => self::page('Hidden', "\$head->meta('robots', 'noindex');"),
+            'src/pages/live.mor' => self::page('Live', '', 'dynamic;'),
         ]);
         $file = "{$this->root}/dist/public/llms.txt";
         $this->assertSame(
@@ -343,7 +343,7 @@ final class SeoTest extends SiteTestCase
 
     public function testALinkToLlmsTxtIsFineOnlyWhenItIsWritten(): void
     {
-        $this->write(['pages/index.mor' => self::page('Home', '', '', '<a href="/llms.txt">x</a>')]);
+        $this->write(['src/pages/index.mor' => self::page('Home', '', '', '<a href="/llms.txt">x</a>')]);
         $this->assertSame([], (new Builder($this->root))->check());
         $this->write(['config/site.php' => "<?php return ['url' => 'https://site.test'];"]);
         $this->assertSame('E020', (new Builder($this->root))->check()[0]->code);
@@ -352,9 +352,9 @@ final class SeoTest extends SiteTestCase
     public function testAnyNoindexInTheMarkupKeepsAPageOutOfTheLists(): void
     {
         $this->build([
-            'pages/two.mor' => self::page('Two', '', '', '<meta name="robots" content="noindex"><meta name="robots" content="max-snippet:5">'),
-            'pages/body.mor' => self::page('Body', '', '', '<meta name="robots" content="noindex">'),
-            'pages/property.mor' => self::page('Property', '', '', '<meta property="robots" content="noindex">'),
+            'src/pages/two.mor' => self::page('Two', '', '', '<meta name="robots" content="noindex"><meta name="robots" content="max-snippet:5">'),
+            'src/pages/body.mor' => self::page('Body', '', '', '<meta name="robots" content="noindex">'),
+            'src/pages/property.mor' => self::page('Property', '', '', '<meta property="robots" content="noindex">'),
         ]);
         foreach (['sitemap.xml', 'llms.txt'] as $name) {
             $list = file_get_contents("{$this->root}/dist/public/$name");
@@ -367,15 +367,15 @@ final class SeoTest extends SiteTestCase
 
     public function testNoindexWrittenInTheLayoutAddsNothing(): void
     {
-        $this->build(['layouts/main.mor' => '<!doctype html><html lang="en"><head><meta name="robots" content="noindex"></head><body><slot /></body></html>']);
+        $this->build(['src/layouts/main.mor' => '<!doctype html><html lang="en"><head><meta name="robots" content="noindex"></head><body><slot /></body></html>']);
         $this->assertDoesNotMatchRegularExpression('/canonical|og:|ld\+json/', $this->get('/'));
     }
 
     public function testACopyIsNotListedAndAnUnencodedCanonicalIsStillItsOwn(): void
     {
         $this->build([
-            'pages/café.mor' => self::page('Cafe', "\$head->canonical('/café');"),
-            'pages/print.mor' => self::page('Print', "\$head->canonical('/café');"),
+            'src/pages/café.mor' => self::page('Cafe', "\$head->canonical('/café');"),
+            'src/pages/print.mor' => self::page('Print', "\$head->canonical('/café');"),
         ]);
         foreach (['sitemap.xml', 'llms.txt'] as $name) {
             $list = file_get_contents("{$this->root}/dist/public/$name");
@@ -386,9 +386,9 @@ final class SeoTest extends SiteTestCase
 
     public function testAMissingArgumentDoesNotShowTheBuildFolder(): void
     {
-        $this->write(['pages/index.mor' => self::page('Home', "\$head->article(author: 'A');")]);
+        $this->write(['src/pages/index.mor' => self::page('Home', "\$head->article(author: 'A');")]);
         $found = (new Builder($this->root))->build();
-        $this->assertSame(['pages/index.mor', 2], [$found[0]->file, $found[0]->line]);
+        $this->assertSame(['src/pages/index.mor', 2], [$found[0]->file, $found[0]->line]);
         $this->assertStringContainsString('article()', $found[0]->message);
         $this->assertStringNotContainsString('compiled', $found[0]->message);
     }

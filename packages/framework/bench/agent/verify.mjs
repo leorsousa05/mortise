@@ -278,7 +278,7 @@ const tests = {
       ok(page.status === 200 && /"@type":\s*"(Article|BlogPosting)"/.test(page.body), `${slug}: ${page.status} or no article data`);
     }
     ok((await get('/blog/nope')).status === 404, 'an unknown slug is found');
-    ok(existsSync(join(project, 'app')), 'no app/');
+    ok(existsSync(join(project, 'src/app')), 'no src/app/');
   },
   async search() {
     const names = (html) => items(html).filter((t) => /Sourdough|Rye|Focaccia/.test(t)).map((t) => t.trim());

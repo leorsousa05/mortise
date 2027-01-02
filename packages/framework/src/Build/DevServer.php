@@ -59,7 +59,7 @@ final class DevServer
             }
         }
 
-        App::classes("{$this->root}/app");
+        App::classes("{$this->root}/src/app");
 
         // The host is one of ours, so a form posted to either name passes.
         $builder = new Builder($this->root);
@@ -77,7 +77,7 @@ final class DevServer
         foreach ($manifest['routes'] as $pattern => $class) {
             $router->add($pattern, $class);
         }
-        $page = $manifest['sources'][$router->match($request->path)?->value ?? ''] ?? 'pages';
+        $page = $manifest['sources'][$router->match($request->path)?->value ?? ''] ?? 'src/pages';
 
         return $this->problems([$builder->diagnose($error, $manifest['sources'], $page, "$folder/")], (string) $error);
     }
@@ -105,7 +105,7 @@ final class DevServer
         foreach (Files::all(dirname(__DIR__)) as $file => $path) {
             $state .= "$file " . filemtime($path) . "\n";
         }
-        foreach (['client', 'components', 'layouts', 'pages', 'config', 'public'] as $name) {
+        foreach (['src/client', 'src/components', 'src/layouts', 'src/pages', 'config', 'public'] as $name) {
             foreach (Files::all("{$this->root}/$name") as $file => $path) {
                 // Sources by content: a quick edit can keep both size and time. Pictures are too big for that.
                 $version = $name === 'public' ? filemtime($path) . ' ' . filesize($path) : hash_file('xxh128', $path);

@@ -47,7 +47,7 @@ final class TestRunnerNestedTest extends SiteTestCase
 
     private function board(string $steps, string $board = self::BOARD): array
     {
-        $this->write(['components/Star.mor' => self::STAR, 'components/Row.mor' => self::ROW, 'components/Board.mor' => $board, 'tests/board.test' => $steps]);
+        $this->write(['src/components/Star.mor' => self::STAR, 'src/components/Row.mor' => self::ROW, 'src/components/Board.mor' => $board, 'tests/board.test' => $steps]);
 
         return (new TestRunner($this->root))->run();
     }
@@ -55,8 +55,8 @@ final class TestRunnerNestedTest extends SiteTestCase
     public function testWhatPhpPrintsOnceIsTestedAroundButNotRun(): void
     {
         $this->write([
-            'components/Tag.mor' => "<Server>\n  prop string \$text;\n  function load(): void { file_put_contents(dirname(__DIR__) . '/x', ''); }\n</Server>\n<b>{\$text}</b>\n",
-            'components/Box.mor' => "<Live>\n  state n = 0;\n</Live>\n<div><Image src=\"/a.jpg\" alt=\"A\" /><Tag text=\"kept\" /><button on:click={n += 1}>Add</button><p>{n} added</p></div>\n",
+            'src/components/Tag.mor' => "<Server>\n  prop string \$text;\n  function load(): void { file_put_contents(dirname(__DIR__) . '/x', ''); }\n</Server>\n<b>{\$text}</b>\n",
+            'src/components/Box.mor' => "<Live>\n  state n = 0;\n</Live>\n<div><Image src=\"/a.jpg\" alt=\"A\" /><Tag text=\"kept\" /><button on:click={n += 1}>Add</button><p>{n} added</p></div>\n",
             'tests/box.test' => "test \"around\"\n  render <Box />\n  click \"Add\"\n  expect text \"1 added\"\n  expect text \"kept\"\n",
         ]);
 
@@ -66,9 +66,9 @@ final class TestRunnerNestedTest extends SiteTestCase
     public function testMarksInsideWhatPhpPrintedBelongToOthers(): void
     {
         $this->write([
-            'components/Inner.mor' => "<Live>\n  state n = 0;\n</Live>\n<div><button on:click={n += 1}>inner</button> <p>inner {n}</p></div>\n",
-            'components/Wrap.mor' => "<div>{@html '<svg><path d=\"M0\"/></svg>'}<Inner client=\"load\" /></div>\n",
-            'components/Box.mor' => "<Server>\n  prop array \$rows = [1];\n</Server>\n<Live>\n  fromServer rows: [number];\n  state hits = 0;\n</Live>\n<div><button on:click={hits += 1}>outer</button><ul>{#each rows as r (r)}<li><Wrap /></li>{/each}</ul><p>hits {hits}</p></div>\n",
+            'src/components/Inner.mor' => "<Live>\n  state n = 0;\n</Live>\n<div><button on:click={n += 1}>inner</button> <p>inner {n}</p></div>\n",
+            'src/components/Wrap.mor' => "<div>{@html '<svg><path d=\"M0\"/></svg>'}<Inner client=\"load\" /></div>\n",
+            'src/components/Box.mor' => "<Server>\n  prop array \$rows = [1];\n</Server>\n<Live>\n  fromServer rows: [number];\n  state hits = 0;\n</Live>\n<div><button on:click={hits += 1}>outer</button><ul>{#each rows as r (r)}<li><Wrap /></li>{/each}</ul><p>hits {hits}</p></div>\n",
             'tests/box.test' => "test \"own buttons\"\n  render <Box />\n  click \"outer\"\n  expect text \"hits 1\"\n",
         ]);
 
@@ -81,7 +81,7 @@ final class TestRunnerNestedTest extends SiteTestCase
 
     public function testContextSaysWhatAComponentEmits(): void
     {
-        $this->write(['components/Star.mor' => self::STAR, 'components/Row.mor' => self::ROW]);
+        $this->write(['src/components/Star.mor' => self::STAR, 'src/components/Row.mor' => self::ROW]);
         $components = array_column((new \Mortise\Cli\Project($this->root))->context()['components'], null, 'name');
 
         $this->assertSame(['picked'], $components['Row']['live']['emits']);
@@ -98,12 +98,12 @@ final class TestRunnerNestedTest extends SiteTestCase
 
     public function testRandomUseFindsWhatAChildBreaks(): void
     {
-        $this->write(['components/Star.mor' => self::STAR, 'components/Row.mor' => self::ROW, 'components/Board.mor' => str_replace('last = event', 'rows = addItem(rows, rows[0])', self::BOARD)]);
+        $this->write(['src/components/Star.mor' => self::STAR, 'src/components/Row.mor' => self::ROW, 'src/components/Board.mor' => str_replace('last = event', 'rows = addItem(rows, rows[0])', self::BOARD)]);
         $runner = new TestRunner($this->root);
         $problems = $runner->explore();
 
         $this->assertCount(1, $problems);
-        $this->assertSame('components/Board.mor', $problems[0]->file);
+        $this->assertSame('src/components/Board.mor', $problems[0]->file);
         $this->assertStringContainsString('have the key', $problems[0]->message);
     }
 
@@ -111,8 +111,8 @@ final class TestRunnerNestedTest extends SiteTestCase
     {
         $log = str_replace('\\', '/', $this->root) . '/loads';
         $this->write([
-            'components/Once.mor' => "<Server>\n  state int \$n = 0;\n  function load() { file_put_contents('$log', 'x', FILE_APPEND); }\n</Server>\n<Live>\n  state k = 0;\n</Live>\n<button on:click={k += 1}>{k}</button>\n",
-            'components/Holder.mor' => "<Live>\n  state n = 0;\n</Live>\n<div><button on:click={n += 1}>More</button> <Once /></div>\n",
+            'src/components/Once.mor' => "<Server>\n  state int \$n = 0;\n  function load() { file_put_contents('$log', 'x', FILE_APPEND); }\n</Server>\n<Live>\n  state k = 0;\n</Live>\n<button on:click={k += 1}>{k}</button>\n",
+            'src/components/Holder.mor' => "<Live>\n  state n = 0;\n</Live>\n<div><button on:click={n += 1}>More</button> <Once /></div>\n",
         ]);
         (new TestRunner($this->root))->explore();
 

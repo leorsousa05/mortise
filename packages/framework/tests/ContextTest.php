@@ -14,12 +14,12 @@ final class ContextTest extends SiteTestCase
     public function testListsWhatAnAgentWouldOtherwiseOpenFilesFor(): void
     {
         $this->write([
-            'pages/blog/[slug].mor' => "<Server>\nprop string \$slug;\ndynamic;\nfunction submit(Request \$request): void { redirect('/'); }\n</Server>\n<p>{\$slug}</p>",
-            'pages/404.mor' => self::HEAD . '<p>no</p>',
-            'components/Card.mor' => "<Server>\nprop string \$title;\nprop int \$n = 2;\n</Server>\n<div><slot /><slot name=\"foot\" /></div>",
-            'layouts/main.mor' => "<Server>\nprop string \$section = 'x';\n</Server>\n<html><body><slot /></body></html>",
-            'app/Posts.php' => "<?php\nfinal class Posts\n{\n    public const N = 1;\n    public static function all(): array { return array_map(fn (\$a) => \$a, []); }\n    public function find(string \$slug, ?int \$n = null): ?array { return null; }\n    private static function secret(): void {}\n}\nfunction helper(): int { return 1; }\n",
-            'client/money.js' => "export function money(n) {}\nexport const EUR = 'EUR';\nfunction hidden() {}\n",
+            'src/pages/blog/[slug].mor' => "<Server>\nprop string \$slug;\ndynamic;\nfunction submit(Request \$request): void { redirect('/'); }\n</Server>\n<p>{\$slug}</p>",
+            'src/pages/404.mor' => self::HEAD . '<p>no</p>',
+            'src/components/Card.mor' => "<Server>\nprop string \$title;\nprop int \$n = 2;\n</Server>\n<div><slot /><slot name=\"foot\" /></div>",
+            'src/layouts/main.mor' => "<Server>\nprop string \$section = 'x';\n</Server>\n<html><body><slot /></body></html>",
+            'src/app/Posts.php' => "<?php\nfinal class Posts\n{\n    public const N = 1;\n    public static function all(): array { return array_map(fn (\$a) => \$a, []); }\n    public function find(string \$slug, ?int \$n = null): ?array { return null; }\n    private static function secret(): void {}\n}\nfunction helper(): int { return 1; }\n",
+            'src/client/money.js' => "export function money(n) {}\nexport const EUR = 'EUR';\nfunction hidden() {}\n",
             'public/site.css' => 'a{}',
             'public/.env' => 'KEY=1',
             'config/site.php' => "<?php return ['url' => 'https://x.example', 'name' => 'X', 'token' => 'do-not-print'];",
@@ -28,12 +28,12 @@ final class ContextTest extends SiteTestCase
 
         $this->assertSame(['url' => 'https://x.example', 'name' => 'X'], $context['site']);
         $pages = array_column($context['pages'], null, 'file');
-        $this->assertSame(['url' => '/blog/[slug]', 'file' => 'pages/blog/[slug].mor', 'layout' => 'main', 'props' => ['string $slug'], 'dynamic' => true, 'form' => true], $pages['pages/blog/[slug].mor']);
-        $this->assertNull($pages['pages/404.mor']['url']);
-        $this->assertSame([['name' => 'main', 'file' => 'layouts/main.mor', 'props' => ["string \$section = 'x'"], 'slots' => ['default']]], $context['layouts']);
-        $this->assertSame([['name' => 'Card', 'file' => 'components/Card.mor', 'props' => ['string $title', 'int $n = 2'], 'slots' => ['default', 'foot']]], $context['components']);
-        $this->assertSame([['file' => 'app/Posts.php', 'declares' => ['final class Posts', 'public static function all(): array', 'public function find(string $slug, ?int $n = null): ?array', 'function helper(): int']]], $context['app']);
-        $this->assertSame([['file' => 'client/money.js', 'exports' => ['money', 'EUR']]], $context['client']);
+        $this->assertSame(['url' => '/blog/[slug]', 'file' => 'src/pages/blog/[slug].mor', 'layout' => 'main', 'props' => ['string $slug'], 'dynamic' => true, 'form' => true], $pages['src/pages/blog/[slug].mor']);
+        $this->assertNull($pages['src/pages/404.mor']['url']);
+        $this->assertSame([['name' => 'main', 'file' => 'src/layouts/main.mor', 'props' => ["string \$section = 'x'"], 'slots' => ['default']]], $context['layouts']);
+        $this->assertSame([['name' => 'Card', 'file' => 'src/components/Card.mor', 'props' => ['string $title', 'int $n = 2'], 'slots' => ['default', 'foot']]], $context['components']);
+        $this->assertSame([['file' => 'src/app/Posts.php', 'declares' => ['final class Posts', 'public static function all(): array', 'public function find(string $slug, ?int $n = null): ?array', 'function helper(): int']]], $context['app']);
+        $this->assertSame([['file' => 'src/client/money.js', 'exports' => ['money', 'EUR']]], $context['client']);
         $this->assertContains('site.css', $context['public']);
         $this->assertNotContains('.env', $context['public']);
         $this->assertSame([], $context['problems']);
@@ -41,31 +41,31 @@ final class ContextTest extends SiteTestCase
 
     public function testABrokenFileIsNamedAndTheRestIsStillListed(): void
     {
-        $this->write(['pages/bad.mor' => "<Server>\nnope;\n</Server>", 'components/Bad.mor' => "<Server>\nnope;\n</Server>", 'config/site.php' => '<?php return [']);
+        $this->write(['src/pages/bad.mor' => "<Server>\nnope;\n</Server>", 'src/components/Bad.mor' => "<Server>\nnope;\n</Server>", 'config/site.php' => '<?php return [']);
         $context = $this->context();
         $files = array_map(fn ($d) => $d->file, $context['problems']);
         sort($files);
-        $this->assertSame(['components/Bad.mor', 'config/site.php', 'pages/bad.mor'], $files);
-        $this->assertContains('pages/index.mor', array_column($context['pages'], 'file'));
+        $this->assertSame(['config/site.php', 'src/components/Bad.mor', 'src/pages/bad.mor'], $files);
+        $this->assertContains('src/pages/index.mor', array_column($context['pages'], 'file'));
     }
 
     public function testABodyIsNeverPrinted(): void
     {
-        $this->write(['app/A.php' => "<?php\nfinal class A\n{\n    public function open(string \$a {\n        \$password = 'hunter2';\n    }\n}\n"]);
+        $this->write(['src/app/A.php' => "<?php\nfinal class A\n{\n    public function open(string \$a {\n        \$password = 'hunter2';\n    }\n}\n"]);
         $context = $this->context();
         $this->assertStringNotContainsString('hunter2', json_encode($context));
-        $this->assertSame(['app/A.php'], array_map(fn ($d) => $d->file, $context['problems']));
+        $this->assertSame(['src/app/A.php'], array_map(fn ($d) => $d->file, $context['problems']));
     }
 
     public function testDeclarationsAsPhpReadsThem(): void
     {
-        $this->write(['app/A.php' => "<?php\nnamespace Shop;\n\nuse function strlen;\n\nfinal class A\n{\n    public function list(/* a note */ int \$n): array\n    {\n        \$o = new class { public function inner(): void {} };\n        return [];\n    }\n}\n"]);
+        $this->write(['src/app/A.php' => "<?php\nnamespace Shop;\n\nuse function strlen;\n\nfinal class A\n{\n    public function list(/* a note */ int \$n): array\n    {\n        \$o = new class { public function inner(): void {} };\n        return [];\n    }\n}\n"]);
         $this->assertSame(['namespace Shop', 'final class A', 'public function list( int $n): array'], $this->context()['app'][0]['declares']);
     }
 
     public function testEveryFormOfExport(): void
     {
-        $this->write(['client/a.js' => "// export function old() {}\n/*\nexport const gone = 1;\n*/\nexport var v = 1;\nexport function *gen() {}\nconst a = 1, b = 2;\nexport { a, b as c };\nexport default a;\n"]);
+        $this->write(['src/client/a.js' => "// export function old() {}\n/*\nexport const gone = 1;\n*/\nexport var v = 1;\nexport function *gen() {}\nconst a = 1, b = 2;\nexport { a, b as c };\nexport default a;\n"]);
         $this->assertSame(['v', 'gen', 'a', 'c', 'default'], $this->context()['client'][0]['exports']);
     }
 
@@ -75,13 +75,13 @@ final class ContextTest extends SiteTestCase
             $this->markTestSkipped('Windows makes no link to nothing');
         }
         $this->write([
-            'components/Card.mor' => '<p></p>', 'components/form/Card.mor' => '<p></p>',
-            'pages/blog.mor' => self::HEAD . '<p></p>', 'pages/blog/index.mor' => self::HEAD . '<p></p>',
+            'src/components/Card.mor' => '<p></p>', 'src/components/form/Card.mor' => '<p></p>',
+            'src/pages/blog.mor' => self::HEAD . '<p></p>', 'src/pages/blog/index.mor' => self::HEAD . '<p></p>',
         ]);
-        symlink('/nowhere', "{$this->root}/pages/gone.mor");
+        symlink('/nowhere', "{$this->root}/src/pages/gone.mor");
         $files = array_map(fn ($d) => $d->file, $this->context()['problems']);
         sort($files);
-        $this->assertSame(['components/form/Card.mor', 'pages/blog/index.mor', 'pages/gone.mor'], $files);
+        $this->assertSame(['src/components/form/Card.mor', 'src/pages/blog/index.mor', 'src/pages/gone.mor'], $files);
     }
 
     public function testAConfigThatStopsPhpStillAnswersInJson(): void

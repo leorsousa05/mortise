@@ -18,8 +18,8 @@ abstract class SiteTestCase extends TestCase
                 . ';',
             'config/site.php' => "<?php return ['url' => 'https://site.test', 'name' => 'Site', 'image' => '/share.svg'];",
             'public/share.svg' => '<svg/>',
-            'layouts/main.mor' => '<!doctype html><html lang="en"><head></head><body><a href="/">home</a><slot /></body></html>',
-            'pages/index.mor' => self::HEAD . '<p>home</p>',
+            'src/layouts/main.mor' => '<!doctype html><html lang="en"><head></head><body><a href="/">home</a><slot /></body></html>',
+            'src/pages/index.mor' => self::HEAD . '<p>home</p>',
         ]);
         require_once "{$this->root}/vendor/autoload.php";
     }

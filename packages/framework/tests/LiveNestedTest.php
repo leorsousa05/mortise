@@ -22,12 +22,12 @@ final class LiveNestedTest extends TestCase
     {
         $map = new ComponentMap('Nested' . ++self::$next . '_');
         foreach ($sources as $name => $source) {
-            $map->add($name, "components/$name.mor", $source);
+            $map->add($name, "src/components/$name.mor", $source);
         }
         $classes = [];
         foreach ($sources as $name => $source) {
             $classes[$name] = $class = $map->className($name);
-            $code = (new Compiler($map))->compile($source, "components/$name.mor", $class);
+            $code = (new Compiler($map))->compile($source, "src/components/$name.mor", $class);
             $file = tempnam(sys_get_temp_dir(), 'live');
             file_put_contents($file, $code);
             require $file;
@@ -68,12 +68,12 @@ final class LiveNestedTest extends TestCase
     public function testTheParentImportsTheChildByItsHash(): void
     {
         [, $map] = self::compile(['Row' => self::ROW, 'Board' => self::BOARD]);
-        $module = Compiler::island(self::BOARD, 'components/Board.mor', 'en', $map);
+        $module = Compiler::island(self::BOARD, 'src/components/Board.mor', 'en', $map);
 
         $this->assertMatchesRegularExpression("~import \{ mount as c_Row \} from './row-[0-9a-f]+\.js';~", $module['code']);
 
         [, $other] = self::compile(['Row' => str_replace('>+<', '>add<', self::ROW), 'Board' => self::BOARD]);
-        $this->assertNotSame($module['url'], Compiler::island(self::BOARD, 'components/Board.mor', 'en', $other)['url']);
+        $this->assertNotSame($module['url'], Compiler::island(self::BOARD, 'src/components/Board.mor', 'en', $other)['url']);
     }
 
     public function testTheStylesOfAChildAreSentWhenItsListIsEmpty(): void
@@ -83,7 +83,7 @@ final class LiveNestedTest extends TestCase
         $map = new ComponentMap();
         $layout = 'NestedLayout' . ++self::$next;
         $file = tempnam(sys_get_temp_dir(), 'live');
-        file_put_contents($file, (new Compiler($map))->compile("<html><head></head><body><slot /></body></html>\n", 'layouts/main.mor', $layout));
+        file_put_contents($file, (new Compiler($map))->compile("<html><head></head><body><slot /></body></html>\n", 'src/layouts/main.mor', $layout));
         require $file;
         unlink($file);
 

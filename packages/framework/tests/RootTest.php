@@ -19,7 +19,7 @@ final class RootTest extends SiteTestCase
     {
         parent::setUp();
         $this->before = Context::$root;
-        $this->write(['pages/where.mor' => self::PAGE]);
+        $this->write(['src/pages/where.mor' => self::PAGE]);
     }
 
     protected function tearDown(): void

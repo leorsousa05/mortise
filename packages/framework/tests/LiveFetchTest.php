@@ -26,7 +26,7 @@ final class LiveFetchTest extends SiteTestCase
 
     private function tests(string $steps, string $component = self::PRICES): array
     {
-        $this->write(['components/Prices.mor' => $component, 'tests/p.test' => $steps]);
+        $this->write(['src/components/Prices.mor' => $component, 'tests/p.test' => $steps]);
 
         return (new TestRunner($this->root))->run();
     }
@@ -79,9 +79,9 @@ final class LiveFetchTest extends SiteTestCase
     public function testFetchedDataNeedsAValueBeforeAChildTakesIt(string $declared, string $passed): void
     {
         $this->write([
-            'components/Kid.mor' => "<Server>\n  prop array \$rows = [];\n</Server>\n<Live>\n  fromServer rows: [number];\n</Live>\n<div>{length(rows)}</div>\n",
-            'components/Prices.mor' => "<Live>\n  fetch found: {items: [number]} from '/found.json';\n  $declared\n</Live>\n<div><Kid rows=$passed /></div>\n",
-            'pages/index.mor' => self::PAGE . '<Prices client="load" />',
+            'src/components/Kid.mor' => "<Server>\n  prop array \$rows = [];\n</Server>\n<Live>\n  fromServer rows: [number];\n</Live>\n<div>{length(rows)}</div>\n",
+            'src/components/Prices.mor' => "<Live>\n  fetch found: {items: [number]} from '/found.json';\n  $declared\n</Live>\n<div><Kid rows=$passed /></div>\n",
+            'src/pages/index.mor' => self::PAGE . '<Prices client="load" />',
             'public/found.json' => '{"items":[1]}',
         ]);
 
@@ -91,8 +91,8 @@ final class LiveFetchTest extends SiteTestCase
     public function testTheCheckReadsTheFileAsABrowserWould(): void
     {
         $this->write([
-            'components/Prices.mor' => "<Live>\n  fetch a: [number] from '/a%20b.json?v=2';\n</Live>\n<div>{length(a)}</div>\n",
-            'pages/index.mor' => self::PAGE . '<Prices client="load" />',
+            'src/components/Prices.mor' => "<Live>\n  fetch a: [number] from '/a%20b.json?v=2';\n</Live>\n<div>{length(a)}</div>\n",
+            'src/pages/index.mor' => self::PAGE . '<Prices client="load" />',
             'public/a b.json' => "\xEF\xBB\xBF[1]",
         ]);
 
@@ -123,7 +123,7 @@ final class LiveFetchTest extends SiteTestCase
     #[DataProvider('mistakes')]
     public function testMistakes(string $component, string $message): void
     {
-        $this->write(['components/Prices.mor' => $component, 'pages/index.mor' => self::PAGE . '<Prices client="load" />', 'public/prices.json' => '[{"id":1,"price":2}]']);
+        $this->write(['src/components/Prices.mor' => $component, 'src/pages/index.mor' => self::PAGE . '<Prices client="load" />', 'public/prices.json' => '[{"id":1,"price":2}]']);
         $said = implode("\n", array_column((new Builder($this->root))->check(), 'message'));
 
         $this->assertStringContainsString($message, $said);
@@ -131,7 +131,7 @@ final class LiveFetchTest extends SiteTestCase
 
     public function testAGoodSiteChecksBuildsAndContextNamesTheFetch(): void
     {
-        $this->write(['components/Prices.mor' => self::PRICES, 'pages/index.mor' => self::PAGE . '<Prices client="load" />', 'public/prices.json' => '[{"id":1,"price":2}]']);
+        $this->write(['src/components/Prices.mor' => self::PRICES, 'src/pages/index.mor' => self::PAGE . '<Prices client="load" />', 'public/prices.json' => '[{"id":1,"price":2}]']);
 
         $this->assertSame([], array_values(array_filter((new Builder($this->root))->check(), fn ($p) => $p->code[0] === 'E')));
         $this->assertSame([], array_values(array_filter((new Builder($this->root))->build(), fn ($p) => $p->code[0] === 'E')));

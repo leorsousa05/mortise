@@ -16,7 +16,7 @@ final class LiveSharedTest extends SiteTestCase
 
     private function tests(string $steps, array $more = []): array
     {
-        $this->write(['components/Buy.mor' => self::BUY, 'components/Basket.mor' => self::BASKET, 'tests/cart.test' => $steps] + $more);
+        $this->write(['src/components/Buy.mor' => self::BUY, 'src/components/Basket.mor' => self::BASKET, 'tests/cart.test' => $steps] + $more);
 
         return (new TestRunner($this->root))->run();
     }
@@ -33,7 +33,7 @@ final class LiveSharedTest extends SiteTestCase
     {
         $this->assertSame([], $this->tests(
             "test \"nested\"\n  render <Shop />\n  click \"Buy\"\n  expect text \"1 in the basket\"\n  expect text \"1 chosen\"\n",
-            ['components/Shop.mor' => "<Live>\n  " . self::DECLARE . "</Live>\n<div><p>{length(cart)} chosen</p><Buy /><Basket /></div>\n"],
+            ['src/components/Shop.mor' => "<Live>\n  " . self::DECLARE . "</Live>\n<div><p>{length(cart)} chosen</p><Buy /><Basket /></div>\n"],
         ));
     }
 
@@ -41,7 +41,7 @@ final class LiveSharedTest extends SiteTestCase
     {
         $box = "<Live>\n  saved box: [number] = [];\n  action add() = box = addItem(box, 1);\n</Live>\n<div><button on:click={add()}>Put</button><p>{length(box)} kept</p></div>\n";
         $this->write([
-            'components/Box.mor' => $box,
+            'src/components/Box.mor' => $box,
             'tests/box.test' => "test \"put\"\n  render <Box />\n  click \"Put\"\n  expect text \"1 kept\"\n",
         ]);
 
@@ -60,16 +60,16 @@ final class LiveSharedTest extends SiteTestCase
             'wrong value' => [$one("shared n: number = 'a';"), 'holds a number, not text'],
             'read by a first value' => [$one("shared n: number = 0;\n  state m = n;"), 'is shared'],
             'a field no object may have' => [$one('shared n: {__proto__: text} = {__proto__: \'a\'};'), 'cannot be a field'],
-            'saved in one file only' => [$one('saved cart: [{id: number, qty: number}] = [];'), 'components/Buy.mor'],
-            'other shape' => [$one('shared cart: [number] = [];'), 'components/Buy.mor'],
-            'other first value' => [$one('shared cart: [{id: number, qty: number}] = [{id: 1, qty: 1}];'), 'components/Buy.mor'],
+            'saved in one file only' => [$one('saved cart: [{id: number, qty: number}] = [];'), 'src/components/Buy.mor'],
+            'other shape' => [$one('shared cart: [number] = [];'), 'src/components/Buy.mor'],
+            'other first value' => [$one('shared cart: [{id: number, qty: number}] = [{id: 1, qty: 1}];'), 'src/components/Buy.mor'],
         ];
     }
 
     #[DataProvider('mistakes')]
     public function testMistakes(string $component, string $message): void
     {
-        $this->write(['components/Buy.mor' => self::BUY, 'components/Other.mor' => $component, 'pages/index.mor' => self::HEAD . '<Buy />']);
+        $this->write(['src/components/Buy.mor' => self::BUY, 'src/components/Other.mor' => $component, 'src/pages/index.mor' => self::HEAD . '<Buy />']);
         $said = implode("\n", array_map(fn ($p) => "$p->file $p->message", (new Builder($this->root))->check()));
 
         $this->assertStringContainsString($message, $said);
@@ -77,7 +77,7 @@ final class LiveSharedTest extends SiteTestCase
 
     public function testThePageShowsTheFirstValueAndContextNamesIt(): void
     {
-        $this->write(['components/Basket.mor' => self::BASKET, 'pages/index.mor' => self::HEAD . '<Basket client="load" />']);
+        $this->write(['src/components/Basket.mor' => self::BASKET, 'src/pages/index.mor' => self::HEAD . '<Basket client="load" />']);
         $answer = (new Builder($this->root))->answer('/');
 
         $this->assertSame([], $answer['problems']);

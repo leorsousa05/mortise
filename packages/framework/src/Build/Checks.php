@@ -254,7 +254,7 @@ final class Checks
             $this->language($page['url'], $page['file'], $facts['lang']);
             $this->data($page['url'], $page['file'], $page['html'], $html);
             // What follows matters only for pages that are meant to be found.
-            if ($page['file'] === 'pages/404.mor' || $facts['noindex']) {
+            if ($page['file'] === 'src/pages/404.mor' || $facts['noindex']) {
                 continue;
             }
             // A copy that names another page as the real one may say the same as it.
@@ -428,10 +428,10 @@ final class Checks
             }
         }
         foreach ($this->shared as $file => $code) {
-            $scripts[] = [$file, 1, $code];
+            $scripts[] = ["src/$file", 1, $code];
         }
         // Comments and strings are matched and skipped, so that what they quote is not taken for an import.
-        $import = '~(?:\bfrom|\bimport\s*\(?)\s*(["\'])((?:client/|\./)[^"\'\n]*)\1(?!\s*\+)'
+        $import = '~(?:\bfrom|\bimport\s*\(?)\s*(["\'])((?:(?:src/)?client/|\./)[^"\'\n]*)\1(?!\s*\+)'
             . '|(?://[^\n]*|/\*.*?\*/|"(?:[^"\\\\\n]|\\\\.)*+"|\'(?:[^\'\\\\\n]|\\\\.)*+\'|`(?:[^`\\\\]|\\\\.)*+`)(*SKIP)(*F)~s';
         foreach ($scripts as [$file, $first, $code]) {
             preg_match_all($import, $code, $found, PREG_OFFSET_CAPTURE);
@@ -471,7 +471,7 @@ final class Checks
             $this->report(Code::PageHead, $file, 1, "$url has no title");
         }
         // Nobody sees the description of a page that search engines are told to skip.
-        $hidden = $file === 'pages/404.mor' || $noindex;
+        $hidden = $file === 'src/pages/404.mor' || $noindex;
         if (!$hidden && ($meta['description'] ?? '') === '') {
             $this->report(Code::PageHead, $file, 1, "$url has no description");
         }

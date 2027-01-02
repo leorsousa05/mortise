@@ -23,14 +23,14 @@ final class ExactErrorsTest extends SiteTestCase
 
     private function page(string $server, string $markup = '<p>x</p>', string $name = 'p'): void
     {
-        $this->write(["pages/$name.mor" => "<Server>\n$server" . self::HEAD_FN . "</Server>\n$markup\n"]);
+        $this->write(["src/pages/$name.mor" => "<Server>\n$server" . self::HEAD_FN . "</Server>\n$markup\n"]);
     }
 
     public function testEveryMistakeInAFileIsReportedAtOnce(): void
     {
         $this->page('', "<p>{\$a}</p>\n<p>{\$b}</p>\n<Nope />\n{#each [1] as \$n}<p>{\$n}{\$c}</p>{/each}");
         $this->assertSame([
-            ['E013', 'pages/p.mor', 4], ['E013', 'pages/p.mor', 5], ['E011', 'pages/p.mor', 6], ['E013', 'pages/p.mor', 7],
+            ['E013', 'src/pages/p.mor', 4], ['E013', 'src/pages/p.mor', 5], ['E011', 'src/pages/p.mor', 6], ['E013', 'src/pages/p.mor', 7],
         ], $this->errors());
     }
 
@@ -38,24 +38,24 @@ final class ExactErrorsTest extends SiteTestCase
     {
         $this->page('', '<p>{$a}</p>', 'p');
         $this->page("function load(): void { nope(); }\n", '<p>x</p>', 'q');
-        $this->assertSame([['E013', 'pages/p.mor', 4], ['E023', 'pages/q.mor', 2]], $this->errors());
+        $this->assertSame([['E013', 'src/pages/p.mor', 4], ['E023', 'src/pages/q.mor', 2]], $this->errors());
     }
 
     public function testAnErrorInAppNamesTheAppFile(): void
     {
-        $this->write(['app/Sums.php' => "<?php\nfinal class Sums\n{\n    public static function all(): int\n    {\n        return intdiv(1, 0);\n    }\n}\n"]);
+        $this->write(['src/app/Sums.php' => "<?php\nfinal class Sums\n{\n    public static function all(): int\n    {\n        return intdiv(1, 0);\n    }\n}\n"]);
         $this->page("function load(): void { \\Sums::all(); }\n");
         $problems = (new Builder($this->root))->check();
-        $this->assertSame(['E032', 'app/Sums.php', 6], [$problems[0]->code, $problems[0]->file, $problems[0]->line]);
-        $this->assertStringContainsString('pages/p.mor:2', $problems[0]->message);
+        $this->assertSame(['E032', 'src/app/Sums.php', 6], [$problems[0]->code, $problems[0]->file, $problems[0]->line]);
+        $this->assertStringContainsString('src/pages/p.mor:2', $problems[0]->message);
     }
 
     public function testABadLayoutPropNamesThePage(): void
     {
         $this->page("function layoutProps(): array { return ['titel' => 'x']; }\n");
         [$problem] = array_values(array_filter((new Builder($this->root))->check(), fn ($d) => $d->code[0] === 'E'));
-        $this->assertSame(['pages/p.mor', 2], [$problem->file, $problem->line]);
-        $this->assertStringContainsString('layouts/main.mor', $problem->message);
+        $this->assertSame(['src/pages/p.mor', 2], [$problem->file, $problem->line]);
+        $this->assertStringContainsString('src/layouts/main.mor', $problem->message);
     }
 
     public function testAMissingValueSaysWhatToDo(): void
@@ -68,17 +68,17 @@ final class ExactErrorsTest extends SiteTestCase
 
     public function testDevNamesTheSourceLine(): void
     {
-        $this->write(['pages/p.mor' => "<Server>\ndynamic;\nfunction load(): void {\n    intdiv(1, 0);\n}\n</Server>\n<p>x</p>"]);
+        $this->write(['src/pages/p.mor' => "<Server>\ndynamic;\nfunction load(): void {\n    intdiv(1, 0);\n}\n</Server>\n<p>x</p>"]);
         $response = (new DevServer($this->root, 'http://127.0.0.1:8000'))->handle(new Request('GET', '/p', headers: ['host' => '127.0.0.1:8000']));
         $this->assertSame(500, $response->status);
-        $this->assertStringContainsString('pages/p.mor:4', $response->body);
+        $this->assertStringContainsString('src/pages/p.mor:4', $response->body);
     }
 
     public function testDevNamesThePageForABadLayoutProp(): void
     {
-        $this->write(['pages/p.mor' => "<Server>\nfunction layoutProps(): array { return ['titel' => 'x']; }\n" . self::HEAD_FN . "</Server>\n<p>x</p>"]);
+        $this->write(['src/pages/p.mor' => "<Server>\nfunction layoutProps(): array { return ['titel' => 'x']; }\n" . self::HEAD_FN . "</Server>\n<p>x</p>"]);
         $response = (new DevServer($this->root, 'http://127.0.0.1:8000'))->handle(new Request('GET', '/p', headers: ['host' => '127.0.0.1:8000']));
-        $this->assertStringContainsString('pages/p.mor:2', $response->body);
+        $this->assertStringContainsString('src/pages/p.mor:2', $response->body);
     }
 
     public function testValidCssAndMarkupThatLookWrongPass(): void
@@ -92,7 +92,7 @@ final class ExactErrorsTest extends SiteTestCase
     {
         $this->page('', "<p>x</p>\n<style scoped>\np { color: red; }\n</style>");
         [$problem] = (new Builder($this->root))->check();
-        $this->assertSame(['E014', 'pages/p.mor', 5], [$problem->code, $problem->file, $problem->line]);
+        $this->assertSame(['E014', 'src/pages/p.mor', 5], [$problem->code, $problem->file, $problem->line]);
         $this->assertStringContainsString('attributes', $problem->message);
     }
 
@@ -100,7 +100,7 @@ final class ExactErrorsTest extends SiteTestCase
     {
         $this->page('', "<p>x</p>\n<style>\np { color: red; }\n// a note\nem { color: red; }\n</style>");
         [$problem] = (new Builder($this->root))->check();
-        $this->assertSame(['pages/p.mor', 7], [$problem->file, $problem->line]);
+        $this->assertSame(['src/pages/p.mor', 7], [$problem->file, $problem->line]);
         $this->assertStringContainsString('/* */', $problem->message);
 
         foreach (['body { margin: 0; }', ':root { --a: 1; }', 'p, html:hover { color: red; }'] as $css) {
@@ -112,7 +112,7 @@ final class ExactErrorsTest extends SiteTestCase
     public function testCssThatWorksIsLeftAlone(): void
     {
         $this->page('', "<p class=\"a\">x</p>\n<style>\n/* // */\nhtml.dark .a, body > .a { background: url(//x.example/i.png); }\n.body { color: red; }\n</style>");
-        $this->write(['layouts/main.mor' => "<html lang=\"en\"><head></head><body><slot /></body></html>\n<style>\nbody { margin: 0; }\n:root { --a: 1; }\n</style>\n"]);
+        $this->write(['src/layouts/main.mor' => "<html lang=\"en\"><head></head><body><slot /></body></html>\n<style>\nbody { margin: 0; }\n:root { --a: 1; }\n</style>\n"]);
         $this->assertSame([], $this->errors());
     }
 }

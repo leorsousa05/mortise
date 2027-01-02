@@ -15,7 +15,7 @@ final class DevServerTest extends SiteTestCase
     public function testServesPagesAndPicksUpChanges(): void
     {
         $this->assertStringContainsString('<p>home</p>', $this->get('/')->body);
-        $this->write(['pages/index.mor' => self::HEAD . '<p>changed!</p>']);
+        $this->write(['src/pages/index.mor' => self::HEAD . '<p>changed!</p>']);
         clearstatcache();
         $this->assertStringContainsString('<p>changed!</p>', $this->get('/')->body);
         $this->assertCount(1, glob("{$this->root}/.mortise-cache/dev/*"));
@@ -53,30 +53,30 @@ final class DevServerTest extends SiteTestCase
 
     public function testSeesAnEditThatKeepsSizeAndTime(): void
     {
-        $this->write(['pages/index.mor' => self::HEAD . '<p>aaa</p>']);
+        $this->write(['src/pages/index.mor' => self::HEAD . '<p>aaa</p>']);
         $this->assertStringContainsString('aaa', $this->get('/')->body);
-        $time = filemtime("{$this->root}/pages/index.mor");
-        $this->write(['pages/index.mor' => self::HEAD . '<p>bbb</p>']);
-        touch("{$this->root}/pages/index.mor", $time);
+        $time = filemtime("{$this->root}/src/pages/index.mor");
+        $this->write(['src/pages/index.mor' => self::HEAD . '<p>bbb</p>']);
+        touch("{$this->root}/src/pages/index.mor", $time);
         clearstatcache();
         $this->assertStringContainsString('bbb', $this->get('/')->body);
     }
 
     public function testShowsProblemsAndRecovers(): void
     {
-        $this->write(['pages/index.mor' => "\n<Nope />"]);
+        $this->write(['src/pages/index.mor' => "\n<Nope />"]);
         $response = $this->get('/');
         $this->assertSame(500, $response->status);
-        $this->assertStringContainsString('pages/index.mor:2', $response->body);
+        $this->assertStringContainsString('src/pages/index.mor:2', $response->body);
         $this->assertStringContainsString('&lt;Nope&gt;', $response->body);
 
-        $this->write(['pages/index.mor' => self::HEAD . '<p>fixed</p>']);
+        $this->write(['src/pages/index.mor' => self::HEAD . '<p>fixed</p>']);
         $this->assertStringContainsString('<p>fixed</p>', $this->get('/')->body);
     }
 
     public function testDynamicPagesAndFormPosts(): void
     {
-        $this->write(['pages/s.mor' => "<Server>dynamic; function submit() { redirect('/'); }</Server>\n<p>{request()->param('q')}</p>"]);
+        $this->write(['src/pages/s.mor' => "<Server>dynamic; function submit() { redirect('/'); }</Server>\n<p>{request()->param('q')}</p>"]);
         $this->assertStringContainsString('<p>x</p>', $this->get('/s', ['q' => 'x'])->body);
         $post = new Request('POST', '/s', headers: ['host' => 'localhost:8000', 'origin' => 'http://localhost:8000']);
         $this->assertSame(303, (new DevServer($this->root, 'http://127.0.0.1:8000'))->handle($post)->status);
@@ -85,8 +85,8 @@ final class DevServerTest extends SiteTestCase
     public function testAnAddressPathsDoesNotListIsNotFound(): void
     {
         $this->write([
-            'app/Posts.php' => '<?php final class DevPosts {}',
-            'pages/blog/[slug].mor' => "<Server>\nprop string \$slug;\nstatic function paths(): array { return [['slug' => 'a']]; }\nfunction head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n</Server>\n<p>{\$slug}</p>",
+            'src/app/Posts.php' => '<?php final class DevPosts {}',
+            'src/pages/blog/[slug].mor' => "<Server>\nprop string \$slug;\nstatic function paths(): array { return [['slug' => 'a']]; }\nfunction head(Head \$head): void { \$head->title('T'); \$head->description('D'); }\n</Server>\n<p>{\$slug}</p>",
         ]);
         $this->assertSame(200, $this->get('/blog/a')->status);
         $this->assertSame(404, $this->get('/blog/nope')->status);
@@ -107,8 +107,8 @@ final class DevServerTest extends SiteTestCase
     {
         $this->write([
             'public/app.css' => 'body{}', 'public/.env' => 'SECRET', 'public/docs/index.html' => 'manual', 'secret.txt' => 'SECRET',
-            'components/I.mor' => "<i></i>\n<Client>\nexport function mount() {}\n</Client>\n",
-            'pages/index.mor' => self::HEAD . '<I client="load" />',
+            'src/components/I.mor' => "<i></i>\n<Client>\nexport function mount() {}\n</Client>\n",
+            'src/pages/index.mor' => self::HEAD . '<I client="load" />',
         ]);
         symlink("{$this->root}/secret.txt", "{$this->root}/public/link.txt");
         symlink("{$this->root}/public/.env", "{$this->root}/public/alias.txt");

@@ -80,7 +80,7 @@ final class Site
         'A picture without alt text' => ['<img src="/site.css">', 'E019', 'An <img> has no alt: /site.css', 'Add alt="..." saying what the picture shows, or alt="" if it is decoration.'],
         'A link to a page that is not there' => ['<a href="/menu">Menu</a>', 'E020', "'/menu' is neither a page nor a file in public/", 'Point it at a page or at a file in public/.'],
         'A variable nobody declared' => ['<p>{$price}</p>', 'E013', 'Unknown variable $price', 'Declare it as a prop or state in <Server>, or fix the spelling.'],
-        'A component that does not exist' => ['<Card />', 'E011', 'Unknown component <Card>', 'Create components/<Name>.mor, or use a lower-case HTML tag.'],
+        'A component that does not exist' => ['<Card />', 'E011', 'Unknown component <Card>', 'Create src/components/<Name>.mor, or use a lower-case HTML tag.'],
         'Reading visitor input the unsafe way' => ['<p>{$_GET["q"]}</p>', 'E004', '$_GET is not allowed', 'Use request() instead of PHP superglobals.'],
     ];
 }

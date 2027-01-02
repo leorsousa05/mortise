@@ -54,7 +54,7 @@ final class TestRunner
      */
     public function run(?string $only = null): array
     {
-        App::classes("{$this->root}/app");
+        App::classes("{$this->root}/src/app");
         $files = $only !== null ? [$only] : array_map(
             fn ($name) => "tests/$name",
             array_values(array_filter(array_keys(Files::all("{$this->root}/tests")), fn ($name) => str_ends_with($name, '.test'))),
@@ -204,11 +204,11 @@ final class TestRunner
     {
         $map = new ComponentMap($prefix);
         $sources = [];
-        foreach (Files::all("{$this->root}/components") as $path => $full) {
+        foreach (Files::all("{$this->root}/src/components") as $path => $full) {
             if (str_ends_with($path, '.mor')) {
                 $source = file_get_contents($full);
-                $map->add(basename($path, '.mor'), "components/$path", $source);
-                $sources["components/$path"] = $source;
+                $map->add(basename($path, '.mor'), "src/components/$path", $source);
+                $sources["src/components/$path"] = $source;
             }
         }
 
@@ -268,7 +268,7 @@ final class TestRunner
      */
     public function explore(int $runs = 5, int $length = 30): array
     {
-        App::classes("{$this->root}/app");
+        App::classes("{$this->root}/src/app");
         $this->ready = [];
         $problems = [];
         foreach ($this->sources()[1] as $file => $source) {

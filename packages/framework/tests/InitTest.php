@@ -33,7 +33,7 @@ final class InitTest extends TestCase
 
         [$written, $kept] = $this->init();
 
-        $this->assertContains('pages/index.mor', $written);
+        $this->assertContains('src/pages/index.mor', $written);
         $this->assertContains('.gitignore', $written);
         $this->assertSame(['config/site.php'], $kept);
         $this->assertSame('mine', file_get_contents("{$this->root}/config/site.php"));
@@ -55,7 +55,9 @@ final class InitTest extends TestCase
     {
         $outside = "{$this->root}-outside";
         mkdir($outside);
-        symlink($outside, "{$this->root}/pages");
+        is_dir("{$this->root}/src") || mkdir("{$this->root}/src");
+        is_dir("{$this->root}/src/pages") && \Mortise\Build\Files::delete("{$this->root}/src/pages");
+        symlink($outside, "{$this->root}/src/pages");
         try {
             $this->init();
             $this->fail('a link out of the project was followed');

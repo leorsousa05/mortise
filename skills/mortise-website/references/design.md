@@ -30,7 +30,7 @@ Pick the one that could belong to no other business, and say why. Do not blend t
 - **Controls** are drawn for this site. No browser defaults, and not the shapes you used last.
 - **Pictures.** With no photos, make something with real detail in the direction's own manner. A flat icon-style drawing is the default; choose another way on purpose. Never invent a photo, a face or a customer.
 
-Write the CSS from an empty file: replace the starter's `public/site.css` and change `layouts/main.mor` freely. The starter's single centred column is not a decision you made.
+Write the CSS from an empty file: replace the starter's `public/site.css` and change `src/layouts/main.mor` freely. The starter's single centred column is not a decision you made.
 
 ## 5. Look at it, then push it
 
