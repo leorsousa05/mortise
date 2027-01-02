@@ -284,6 +284,7 @@ final class Builder
         }
         App::classes("{$this->root}/src/app");
         array_push($this->problems, ...Checks::missingFunctions($compiled));
+        array_push($this->problems, ...Checks::ownPaths($this->files('src/app', '.php'), $compiled));
         foreach ($this->shared() as $file => $code) {
             if ($wrong = Checks::javascript($code)) {
                 $this->problem("src/$file", $wrong[0], $wrong[1], Code::BadClient);

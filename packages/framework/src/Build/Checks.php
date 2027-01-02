@@ -32,6 +32,31 @@ final class Checks
     ) {}
 
     /**
+     * A path built on __DIR__ that leads out of src/. A page or component runs from its compiled copy,
+     * which is never in src/, so there every use is one.
+     * @param array<string, string> $app code by file
+     * @param array<string, string> $compiled source file by compiled path
+     * @return list<Diagnostic>
+     */
+    public static function ownPaths(array $app, array $compiled): array
+    {
+        foreach ($compiled as $path => $file) {
+            $app[$file] = file_get_contents($path);
+        }
+        $found = [];
+        $code = Code::OutsideSource;
+        foreach ($app as $file => $source) {
+            foreach (OwnPaths::uses($source, $file) as $use) {
+                if ($use['out'] || str_ends_with($file, '.mor')) {
+                    $found["$file {$use['line']}"] = new Diagnostic($code->value, $file, $use['line'], 'This path is built on __DIR__ and does not lead to the top of the project', $code->fix());
+                }
+            }
+        }
+
+        return array_values($found);
+    }
+
+    /**
      * Names that are not there, also in code that no page ran, such as submit() or an untaken {#if}.
      * Compiled files keep the line numbers of their sources.
      * @param array<string, string> $compiled source file by compiled path
