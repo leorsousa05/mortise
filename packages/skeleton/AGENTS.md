@@ -20,4 +20,4 @@ A new site reports one warning, W003: it has no picture for shared links. Ask th
 - Run the site: `vendor/bin/mortise dev`. Write `dist/` for publishing: `vendor/bin/mortise build`.
 - New page: `vendor/bin/mortise make:page about`. New component: `vendor/bin/mortise make:component Card`.
 - Components that already exist: `vendor/bin/mortise list`.
-- Do not edit `dist/`, `vendor/` or `.mortise-cache/`: they are generated.
+- Do not edit `dist/`, `vendor/` or `.mortise/`: they are generated.

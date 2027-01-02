@@ -1,5 +1,5 @@
 vendor/
 dist/
 dist.*/
-.mortise-cache/
+.mortise/
 storage/

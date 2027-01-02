@@ -84,8 +84,8 @@ final class PublishingTest extends SiteTestCase
 
     public function testASecondRunWaitsForTheFirst(): void
     {
-        mkdir("{$this->root}/.mortise-cache");
-        $holder = "\$f = fopen('{$this->root}/.mortise-cache/lock', 'c'); flock(\$f, LOCK_EX); echo \"held\\n\"; usleep(700000);";
+        mkdir("{$this->root}/.mortise");
+        $holder = "\$f = fopen('{$this->root}/.mortise/lock', 'c'); flock(\$f, LOCK_EX); echo \"held\\n\"; usleep(700000);";
         $process = proc_open([PHP_BINARY, '-r', $holder], [1 => ['pipe', 'w']], $pipes);
         $this->assertSame("held\n", fgets($pipes[1]));
         $problems = (new Builder($this->root))->check();

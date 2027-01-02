@@ -14,18 +14,19 @@ final class DevServerTest extends SiteTestCase
 
     public function testServesPagesAndPicksUpChanges(): void
     {
+        $this->assertDirectoryDoesNotExist("{$this->root}/.mortise-cache");
         $this->assertStringContainsString('<p>home</p>', $this->get('/')->body);
         $this->write(['src/pages/index.mor' => self::HEAD . '<p>changed!</p>']);
         clearstatcache();
         $this->assertStringContainsString('<p>changed!</p>', $this->get('/')->body);
-        $this->assertCount(1, glob("{$this->root}/.mortise-cache/dev/*"));
+        $this->assertCount(1, glob("{$this->root}/.mortise/dev/*"));
         $this->assertSame(404, $this->get('/nope')->status);
     }
 
     public function testWaitsForAnotherServerOfTheSameProject(): void
     {
         $this->get('/');
-        $holder = "\$f = fopen('{$this->root}/.mortise-cache/dev.lock', 'c'); flock(\$f, LOCK_EX); echo \"held\\n\"; usleep(700000);";
+        $holder = "\$f = fopen('{$this->root}/.mortise/dev.lock', 'c'); flock(\$f, LOCK_EX); echo \"held\\n\"; usleep(700000);";
         $process = proc_open([PHP_BINARY, '-r', $holder], [1 => ['pipe', 'w']], $pipes);
         $this->assertSame("held\n", fgets($pipes[1]));
         $start = microtime(true);
@@ -36,7 +37,7 @@ final class DevServerTest extends SiteTestCase
 
     public function testAnUpgradedFrameworkCompilesAgain(): void
     {
-        $cache = fn () => glob("{$this->root}/.mortise-cache/dev/*");
+        $cache = fn () => glob("{$this->root}/.mortise/dev/*");
         $this->get('/');
         $before = $cache();
         $file = dirname(__DIR__) . '/src/Code.php';
