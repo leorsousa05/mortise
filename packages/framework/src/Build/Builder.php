@@ -247,8 +247,8 @@ final class Builder
     private function inWorkFolder(\Closure $use): void
     {
         // Released when the handle goes out of scope.
-        is_dir("{$this->root}/.mortise-cache") || mkdir("{$this->root}/.mortise-cache");
-        $lock = fopen("{$this->root}/.mortise-cache/lock", 'c');
+        is_dir("{$this->root}/.mortise") || mkdir("{$this->root}/.mortise");
+        $lock = fopen("{$this->root}/.mortise/lock", 'c');
         // Agents run commands side by side, so this one waits its turn.
         for ($waited = 0; !flock($lock, LOCK_EX | LOCK_NB); $waited++) {
             if ($waited >= $this->patience) {
@@ -301,7 +301,7 @@ final class Builder
 
     private function manifest(array $site, array $pages, array $layouts, ?string $notFound): array
     {
-        $images = ImageOptimizer::optimize("{$this->root}/public", "{$this->root}/.mortise-cache");
+        $images = ImageOptimizer::optimize("{$this->root}/public", "{$this->root}/.mortise");
         foreach (['image', 'logo'] as $key) {
             if ($site[$key] !== null && !isset($images[$site[$key]])) {
                 $this->problem('config/site.php', 1, "'$key' is not a picture in public/; write it like /share.jpg");
@@ -389,7 +389,7 @@ final class Builder
         }
         foreach ($images as $image) {
             foreach ($image['variants'] as $variant) {
-                Files::copy("{$this->root}/.mortise-cache$variant", $public . $variant);
+                Files::copy("{$this->root}/.mortise$variant", $public . $variant);
             }
         }
         $this->writeSitemap($site['url'], $public);

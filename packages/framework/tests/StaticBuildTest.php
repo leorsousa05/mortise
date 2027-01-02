@@ -75,7 +75,7 @@ final class StaticBuildTest extends SiteTestCase
     {
         $this->assertSame([['E017', 'config/site.php']], $this->codes((new Builder($this->root))->build()));
         $this->assertSame([['E017', 'config/site.php']], $this->codes((new Builder($this->root))->check()));
-        $this->assertSame([], (new Builder($this->root))->compileTo("{$this->root}/.mortise-cache/x", 'Mx_'));
+        $this->assertSame([], (new Builder($this->root))->compileTo("{$this->root}/.mortise/x", 'Mx_'));
     }
 
     public function testAFileThatWouldReplaceAPageOrShowPhpSourceIsReported(): void

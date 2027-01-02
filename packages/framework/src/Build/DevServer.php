@@ -41,7 +41,7 @@ final class DevServer
 
         // Held until the request is answered: another "dev" on this project would otherwise delete
         // what is being compiled or read here.
-        $cache = "{$this->root}/.mortise-cache";
+        $cache = "{$this->root}/.mortise";
         is_dir($cache) || @mkdir($cache) || is_dir($cache);
         $lock = fopen("$cache/dev.lock", 'c');
         flock($lock, LOCK_EX);
@@ -53,7 +53,7 @@ final class DevServer
 
         if (str_starts_with($path, '/_mortise/')) {
             // Scripts come from this compile, pictures from the cache the build shares.
-            $file = self::file("$folder/public", $path) ?? self::file("{$this->root}/.mortise-cache", $path);
+            $file = self::file("$folder/public", $path) ?? self::file("{$this->root}/.mortise", $path);
             if ($file) {
                 return $this->send($file);
             }
@@ -113,12 +113,12 @@ final class DevServer
             }
         }
         $id = substr(hash('sha256', $state), 0, 12);
-        $folder = "{$this->root}/.mortise-cache/dev/$id";
+        $folder = "{$this->root}/.mortise/dev/$id";
         if (is_file("$folder/private/manifest.php")) {
             return [$folder, []];
         }
 
-        Files::delete("{$this->root}/.mortise-cache/dev");
+        Files::delete("{$this->root}/.mortise/dev");
         $problems = (new Builder($this->root))->compileTo($folder, "M{$id}_");
         if ($problems) {
             Files::delete($folder);

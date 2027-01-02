@@ -203,8 +203,8 @@ final class BuilderTest extends TestCase
 
     public function testOneBuildAtATime(): void
     {
-        mkdir("{$this->root}/.mortise-cache");
-        $lock = fopen("{$this->root}/.mortise-cache/lock", 'c');
+        mkdir("{$this->root}/.mortise");
+        $lock = fopen("{$this->root}/.mortise/lock", 'c');
         flock($lock, LOCK_EX);
         $builder = new \Mortise\Build\Builder($this->root);
         $builder->patience = 2;
