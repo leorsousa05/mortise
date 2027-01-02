@@ -1,8 +1,8 @@
 # This site is built with Mortise
 
-Read `LANGUAGE.md` before writing or changing a `.mor` file. It is the whole language, and it is short. Mortise is not Blade, Vue or Svelte: do not assume their syntax.
+Read `docs/mortise/LANGUAGE.md` before writing or changing a `.mor` file. It is the whole language, and it is short. Mortise is not Blade, Vue or Svelte: do not assume their syntax.
 
-Before building or restyling pages, or publishing, read `skills/mortise-website/SKILL.md`: what makes a good site.
+Before building or restyling pages, or publishing, read `docs/mortise/website/SKILL.md`: what makes a good site.
 
 Start with `vendor/bin/mortise context`: it says what the site already has, so you need not open every file.
 

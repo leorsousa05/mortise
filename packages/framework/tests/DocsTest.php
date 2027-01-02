@@ -74,19 +74,20 @@ final class DocsTest extends SiteTestCase
 
     public function testSyncBringsTheReferenceAndSkills(): void
     {
-        $project = new Project($this->root);
-        $written = $project->sync(self::AI);
-        sort($written);
-        $this->assertSame(['LANGUAGE.md', 'LIVE.md'], $written);
-        $written = $project->sync(self::SKILLS, 'skills/');
+        $written = (new Project($this->root))->guides();
         // SKILL.md names every reference file, and names no file that is not there.
         preg_match_all('~references/\w+\.md~', file_get_contents(self::SKILLS . '/mortise-website/SKILL.md'), $named);
-        $expected = array_map(fn ($file) => "skills/mortise-website/$file", [...$named[0], 'SKILL.md']);
+        $expected = ['docs/mortise/LANGUAGE.md', 'docs/mortise/LIVE.md',
+            ...array_map(fn ($file) => "docs/mortise/website/$file", [...$named[0], 'SKILL.md'])];
         sort($expected);
         sort($written);
         $this->assertSame($expected, $written);
-        foreach (['/AGENTS.md' => __DIR__ . '/../../skeleton', '/LANGUAGE.md' => self::AI] as $file => $folder) {
-            $this->assertStringContainsString('skills/mortise-website/SKILL.md', file_get_contents($folder . $file), $file);
+        $skill = self::SKILLS . '/mortise-website/SKILL.md';
+        foreach ([__DIR__ . '/../../skeleton/AGENTS.md', self::AI . '/LANGUAGE.md'] as $file) {
+            $this->assertStringContainsString('docs/mortise/website/SKILL.md', file_get_contents($file), $file);
+        }
+        foreach ([__DIR__ . '/../../skeleton/AGENTS.md', $skill] as $file) {
+            $this->assertStringContainsString('docs/mortise/LANGUAGE.md', file_get_contents($file), $file);
         }
         $this->assertLessThanOrEqual(400, count(file(self::AI . '/LANGUAGE.md')));
     }
